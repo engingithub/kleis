@@ -1,5 +1,6 @@
 {
   "kleis.serverPath": "/Users/eatik_1/git/cee/kleis/target/release/kleis",
   "kleis.replPath": "/Users/eatik_1/git/cee/kleis/target/release/repl",
-  "kleis.trace.server": "verbose"
+  "kleis.trace.server": "verbose",
+  "sonarlint.pathToCompileCommands": "${workspaceFolder}/examples/games/tak4_match/bellman_compiled/compile_commands.json"
 }

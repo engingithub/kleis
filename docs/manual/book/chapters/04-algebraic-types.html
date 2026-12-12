@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -258,16 +258,10 @@ data Result(T, E) = Ok(value : T) | Err(error : E)
 <h2 id="recursive-types"><a class="header" href="#recursive-types">Recursive Types</a></h2>
 <p>Types can refer to themselves:</p>
 <pre><code class="language-kleis">// A list is either empty (Nil) or a value followed by another list (Cons)
-data List(T) {
-    Nil
-    Cons(head : T, tail : List(T))
-}
+data List(T) = Nil | Cons(head : T, tail : List(T))
 
 // A binary tree
-data Tree(T) {
-    Leaf(value : T)
-    Node(left : Tree(T), value : T, right : Tree(T))
-}
+data Tree(T) = Leaf(value : T) | Node(left : Tree(T), value : T, right : Tree(T))
 </code></pre>
 <h2 id="the-mathematical-perspective"><a class="header" href="#the-mathematical-perspective">The Mathematical Perspective</a></h2>
 <p>Why “algebraic”?</p>

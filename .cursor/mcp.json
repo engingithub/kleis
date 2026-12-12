@@ -14,7 +14,13 @@
       "args": [
         "theory-mcp",
         "--verbose"
-      ]
+      ],
+      "env": {
+        "KLEIS_Z3_TIMEOUT_MS": "4294967000",
+        "KLEIS_Z3_MEMORY_MB": "16384",
+        "KLEIS_Z3_PRE_SIMPLIFY": "1",
+        "KLEIS_Z3_DEBUG": "1"
+      }
     },
     "kleis-review-rust": {
       "command": "/Users/eatik_1/bin/kleis",

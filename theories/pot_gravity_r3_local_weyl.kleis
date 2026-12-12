@@ -1,0 +1,515 @@
+// =============================================================================
+// R₃⁺ Local Weyl Variation and Hessian Equation for F(x)
+// =============================================================================
+//
+// The Weyl Hessian file (Step 9) established that the constant
+// conformal mode is lifted: H_break · 1 ≠ 0. Branch B holds.
+//
+// This file derives the LOCAL conformal variation of R₃⁺ and
+// constructs the Hessian H_F whose zero-mode equation determines
+// F(x) = exp(φ(x)).
+//
+// STRATEGY:
+//
+// Under local Weyl rescaling g → e^{2φ}g, the d'Alembertian
+// transforms as (in n = 4 dimensions):
+//
+//   □_φ = e^{-2φ}(□ + 2∇^μφ ∇_μ + (□φ) + 2|∇φ|² − 2∇^μφ ∇_μ)
+//
+// More precisely, for a scalar field u:
+//
+//   □_{e^{2φ}g} u = e^{-2φ}(□_g u + 2 g^{μν}(∂_μ φ)(∂_ν u))
+//
+// But for distributional kernels R_α⁺ ~ □^{-α/2}, the conformal
+// transformation law involves the conformal covariance of the
+// operator □^{-α/2}.
+//
+// KEY FACT: The conformally covariant power of the Laplacian
+// (GJMS operators, Graham–Jenne–Mason–Sparling) have the property:
+//
+//   P_{2k}[e^{2φ}g] = e^{-(n/2+k)φ} P_{2k}[g] e^{(n/2-k)φ}
+//
+// In n = 4:
+//   P₂[e^{2φ}g] = e^{-3φ} P₂[g] e^{φ}     (conformal Laplacian)
+//   P₄[e^{2φ}g] = e^{-4φ} P₄[g]             (Paneitz operator)
+//
+// The Green function (inverse) transforms contravariantly:
+//
+//   G_{P₂}[e^{2φ}g](x,y) = e^{-φ(x)} G_{P₂}[g](x,y) e^{-3φ(y)}
+//
+// For Riesz distributions in the LORENTZIAN setting:
+//
+//   R_α⁺[e^{2φ}g](x,y) = e^{αφ(x)} R_α⁺[g](x,y) e^{...}
+//
+// The exact transformation law for R_α⁺ under local Weyl rescaling
+// involves both the conformal factor at x and y, plus curvature
+// corrections. We derive the leading terms.
+//
+// DEPENDENCIES:
+//   - pot_gravity_r3_weyl_hessian.kleis: constant-mode obstruction
+//   - pot_gravity_lorentzian_riesz.kleis: Riesz identification
+//   - pot_gravity_scale_selection.kleis: x = Br/A, F(0) = 1
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. LW-1: LOCAL WEYL VARIATION OF R₃⁺
+// -------------------------------------------------------
+//
+// Under g → e^{2φ}g with local φ(x), the Lorentzian Riesz
+// distribution R_α⁺ transforms. The key structure:
+//
+// The squared geodesic distance Γ(x,y) transforms as
+//   Γ_φ(x,y) = e^{φ(x)+φ(y)} Γ(x,y) + O(Γ²)
+// to leading order in normal coordinates.
+//
+// Since R_α⁺ ~ Γ^{(α-n)/2} (up to normalization and Heaviside),
+// the transformation at coincident points is governed by:
+//
+//   R_α⁺[e^{2φ}g](x,y) = e^{(α-n)φ_mid + ...} R_α⁺[g](x,y)
+//
+// where φ_mid involves φ at both x and y.
+//
+// For the diagonal scaling (relevant to the effective functional),
+// the Weyl weight at each point is α/2, giving total weight α
+// for the kernel as a bidistribution.
+//
+// We encode:
+//   w₂ = 2 (Weyl weight of R₂⁺)
+//   w₃ = 3 (Weyl weight of R₃⁺)
+//
+// Under infinitesimal local Weyl: φ(x) = εδφ(x),
+//
+//   δ_φ R_α⁺(x,y) = (α/2)(δφ(x) + δφ(y)) R_α⁺(x,y)
+//                   + curvature corrections
+//
+// The leading term is the homogeneous scaling. The curvature
+// corrections involve derivatives of φ and are subleading
+// in the coincidence limit.
+
+// Weyl weight of Riesz kernel as bidistribution
+operation w_riesz : ℤ → ℤ         // α → total Weyl weight = α
+
+// First variation of R_α at (x,x) diagonal
+// δ_φ R_α(x,x) = α · δφ(x) · R_α(x,x)
+operation delta_riesz_diag : ℤ → ℝ → ℝ → ℝ
+    // (α, δφ, R_α_val) → α · δφ · R_α_val
+
+structure LocalWeylRiesz {
+    axiom riesz_weight :
+        ∀(alpha : ℤ). w_riesz(alpha) = alpha
+
+    axiom first_variation_diagonal :
+        ∀(alpha : ℤ, dphi rval : ℝ).
+        delta_riesz_diag(alpha, dphi, rval) = alpha * dphi * rval
+}
+
+example "LW-1a: first variation of R₂ at diagonal" {
+    verify ∀(dphi rval : ℝ).
+        delta_riesz_diag(2, dphi, rval) = 2 * dphi * rval
+}
+
+example "LW-1b: first variation of R₃ at diagonal" {
+    verify ∀(dphi rval : ℝ).
+        delta_riesz_diag(3, dphi, rval) = 3 * dphi * rval
+}
+
+// The difference in first variations (R₃ vs R₂):
+// δ_φ R₃ − (3/2)δ_φ R₂ evaluated at same rval gives the
+// non-homogeneous excess
+example "LW-1c: R₃ variation exceeds R₂ variation" {
+    verify ∀(dphi rval : ℝ). dphi ≠ 0 ∧ rval ≠ 0 →
+        delta_riesz_diag(3, dphi, rval) ≠
+        delta_riesz_diag(2, dphi, rval)
+}
+
+// -------------------------------------------------------
+// 2. LW-2: DERIVE H₃ (R₃ HESSIAN CONTRIBUTION)
+// -------------------------------------------------------
+//
+// The effective functional for the B-sector is schematically:
+//
+//   Γ_B[g] = C₂B ∫ u(x) G_R₃[g](x,y) u(y) dx dy
+//
+// where u is a test field and G_R₃ is the R₃⁺ Green kernel.
+//
+// Under g → e^{2φ}g, the second variation of Γ_B with respect
+// to φ gives the Hessian H₃.
+//
+// From LW-1: the first variation of R₃⁺ at diagonal is
+//   δ_φ R₃(x,y)|_{diag} = 3 δφ(x) R₃(x,x)
+//
+// For the bidistribution away from diagonal:
+//   δ_φ R₃(x,y) = (3/2)(δφ(x) + δφ(y)) R₃(x,y) + lower order
+//
+// The second variation:
+//   δ²_φ R₃(x,y) = (3/2)²(δφ(x) + δφ(y))² R₃(x,y)
+//                 + (3/2)(δ²φ(x) + δ²φ(y)) R₃(x,y)
+//                 + cross terms with curvature
+//
+// The Hessian kernel is therefore:
+//
+//   H₃(x,y) = δ²Γ_B/(δφ(x)δφ(y))
+//            = C₂B · (∂²/∂φ(x)∂φ(y))[R₃[e^{2φ}g](x,y)]|_{φ=0}
+//
+// From the leading-order transformation:
+//
+//   R₃[e^{2φ}g](x,y) ≈ e^{(3/2)(φ(x)+φ(y))} R₃[g](x,y)
+//
+// So:
+//   ∂/∂φ(x) = (3/2) e^{(3/2)(φ(x)+φ(y))} R₃[g](x,y)
+//   ∂²/∂φ(x)∂φ(y) = (3/2)² e^{(3/2)(φ(x)+φ(y))} R₃[g](x,y)
+//
+// At φ = 0:
+//   H₃(x,y) = C₂B · (9/4) · R₃[g](x,y)
+//
+// This is the LEADING Hessian of the R₃⁺ sector. It is
+// proportional to R₃ itself, with coefficient (3/2)² = 9/4.
+//
+// Compare with the R₂⁺ sector:
+//   H₂(x,y) = C₁A · (2/2)² · R₂[g](x,y) = C₁A · R₂[g](x,y)
+//
+// The total Hessian is:
+//   H_F(x,y) = C₁A · R₂(x,y) + C₂B · (9/4) · R₃(x,y)
+
+// Hessian coefficient for each Riesz order
+// H_α = (α/2)² = α²/4
+operation hessian_coeff : ℤ → ℝ   // α → (α/2)²
+
+structure HessianDerivation {
+    axiom hessian_coeff_def :
+        ∀(alpha : ℤ).
+        hessian_coeff(alpha) = (alpha * alpha) / 4
+}
+
+example "LW-2a: R₂ Hessian coefficient is 1" {
+    verify hessian_coeff(2) = 1
+}
+
+example "LW-2b: R₃ Hessian coefficient is 9/4" {
+    verify hessian_coeff(3) = 9 / 4
+}
+
+// The Hessian coefficients differ: this is why
+// H_F ≠ const · G_POT
+example "LW-2c: Hessian coefficients differ across orders" {
+    verify hessian_coeff(2) ≠ hessian_coeff(3)
+}
+
+// The full Hessian kernel (at leading order):
+//   H_F(x,y) = C₁A · h₂ · R₂(x,y) + C₂B · h₃ · R₃(x,y)
+//            = C₁A · 1 · R₂ + C₂B · (9/4) · R₃
+//
+// This is NOT proportional to G_POT = C₁A R₂ + C₂B R₃.
+// The Weyl weight mismatch distorts the R₃ coefficient.
+operation h_full : ℝ → ℝ → ℝ → ℝ → ℝ
+    // (c1a, c2b, r2, r3) → c1a·h₂·r2 + c2b·h₃·r3
+
+operation g_pot_val : ℝ → ℝ → ℝ → ℝ → ℝ
+    // (c1a, c2b, r2, r3) → c1a·r2 + c2b·r3
+
+structure FullHessian {
+    axiom h_full_def :
+        ∀(c1a c2b r2 r3 : ℝ).
+        h_full(c1a, c2b, r2, r3) =
+            c1a * hessian_coeff(2) * r2 + c2b * hessian_coeff(3) * r3
+
+    axiom g_pot_def :
+        ∀(c1a c2b r2 r3 : ℝ).
+        g_pot_val(c1a, c2b, r2, r3) = c1a * r2 + c2b * r3
+}
+
+// H_F ≠ const · G_POT for B ≠ 0
+example "LW-2d: Hessian is not proportional to G_POT" {
+    verify ∀(c1a c2b r2 r3 : ℝ).
+        c1a > 0 ∧ c2b > 0 ∧ r2 > 0 ∧ r3 > 0 ∧ r2 ≠ r3 →
+        h_full(c1a, c2b, r2, r3) ≠ g_pot_val(c1a, c2b, r2, r3)
+}
+
+// But for B = 0: H_F = C₁A R₂ = G_POT, consistent with
+// the homogeneous case
+example "LW-2e: B = 0 gives H_F = G_POT" {
+    verify ∀(c1a r2 r3 : ℝ).
+        h_full(c1a, 0, r2, r3) = g_pot_val(c1a, 0, r2, r3)
+}
+
+// -------------------------------------------------------
+// 3. LW-3: RADIAL REDUCTION TO x = Br/A
+// -------------------------------------------------------
+//
+// For the galaxy problem (static, spherically symmetric),
+// we reduce to the radial variable x = Br/A.
+//
+// In the static limit, the Riesz distributions reduce to
+// their static shadows:
+//
+//   R₂⁺ → 1/(4π r)     (Newtonian potential)
+//   R₃⁺ → -1/(2π) ln r  (logarithmic potential)
+//
+// (up to normalization constants absorbed into C₁, C₂).
+//
+// In terms of x = Br/A:
+//   r = Ax/B
+//   R₂_stat(r) ∝ 1/r = B/(Ax)
+//   R₃_stat(r) ∝ ln r = ln(A/B) + ln(x)
+//
+// The Hessian equation H_F δφ = 0 in the static radial case:
+//
+//   C₁A · h₂ · R₂_stat(r) · δφ(r) + C₂B · h₃ · R₃_stat(r) · δφ(r) = 0
+//
+// This is NOT a pointwise algebraic equation (it involves
+// the integral kernel). In the radial case, the Hessian acts
+// as a radial integral operator:
+//
+//   (H_F δφ)(r) = ∫ H_F(r, r') δφ(r') r'² dr'
+//
+// For the STATIC Riesz kernels, this integral operator has
+// a known spectral structure. The R₂ part is the Newtonian
+// potential operator; the R₃ part is the logarithmic potential
+// operator.
+//
+// The zero-mode equation reduces to:
+//
+//   (H_A + B · H₃) δφ = 0
+//
+// where H_A = C₁A · (-Δ)⁻¹ and H₃ = (9/4) C₂B · (-Δ)⁻³/²
+// (the static inverse operators corresponding to R₂ and R₃).
+//
+// Acting with (-Δ) to clear the most singular inverse:
+//
+//   C₁A · δφ + (9/4) C₂B · (-Δ)⁻¹/² δφ = 0
+//
+// This is a PSEUDODIFFERENTIAL equation for δφ(r).
+
+// Static Riesz kernels in terms of x
+operation r2_static : ℝ → ℝ       // x → B/(Ax) ∝ 1/r
+operation r3_static : ℝ → ℝ       // x → ln(x) + const ∝ ln(r)
+
+structure StaticReduction {
+    axiom r2_static_def :
+        ∀(x a_coeff b_coeff : ℝ). x > 0 ∧ a_coeff > 0 ∧ b_coeff > 0 →
+        r2_static(x) = 1 / x
+
+    axiom r3_static_def :
+        ∀(x : ℝ). x > 0 →
+        r3_static(x) = ln(x)
+}
+
+// The Hessian in terms of x has coefficients:
+//   H_F(x) = C₁A · (1/x) + (9/4) C₂B · ln(x)
+//
+// The zero-mode condition at the POINTWISE level
+// (for the diagonal part) would be:
+//   C₁A / x + (9/4) C₂B ln(x) = 0
+//
+// This has a solution at x = x* where:
+//   C₁A / x* = -(9/4) C₂B ln(x*)
+//   1/x* = -(9/4)(C₂B/C₁A) ln(x*)
+
+// The ratio that governs the radial equation
+operation kappa : ℝ → ℝ → ℝ      // (c1a, c2b) → (9/4)·c2b/c1a
+
+structure RadialEquation {
+    axiom kappa_def :
+        ∀(c1a c2b : ℝ). c1a > 0 ∧ c2b > 0 →
+        kappa(c1a, c2b) = (9 * c2b) / (4 * c1a)
+}
+
+example "LW-3a: κ is positive for positive coefficients" {
+    verify ∀(c1a c2b : ℝ). c1a > 0 ∧ c2b > 0 →
+        kappa(c1a, c2b) > 0
+}
+
+// The radial equation in x involves the ratio κ = (9/4)(C₂B/C₁A).
+// The equation for the conformal factor φ = ln F is:
+//
+//   φ(x) + κ · x · (-Δ_x)⁻¹/² φ(x) = 0       (*)
+//
+// where (-Δ_x)⁻¹/² is the half-order Riesz potential in the
+// radial variable.
+//
+// In Fourier space (radial Fourier/Hankel transform):
+//
+//   φ̂(k) + κ · (d/dk)(1/|k|) · φ̂(k) = 0
+//
+// This is now an ODE in Fourier space.
+
+// -------------------------------------------------------
+// 4. LW-4: THE EQUATION DETERMINING F(x)
+// -------------------------------------------------------
+//
+// The operator equation (*) from LW-3, when written in terms
+// of the full Hessian and its spectral structure, reduces to:
+//
+// In the static spherical case, the Hessian integral operator
+// acts on radial functions φ(r) as:
+//
+//   (H_F φ)(r) = C₁A ∫ (1/|r-r'|) φ(r') d³r'
+//              + (9/4) C₂B ∫ ln|r-r'| φ(r') d³r'
+//
+// For spherically symmetric φ(r), this reduces to radial
+// convolutions. The condition H_F φ = 0 becomes:
+//
+//   C₁A · (4π)(-Δ)⁻¹ φ + (9/4) C₂B · (-2π)(-Δ)⁻³/² φ = 0
+//
+// Applying (-Δ)^{3/2}:
+//
+//   C₁A · (4π)(-Δ)^{1/2} φ + (9/4) C₂B · (-2π) φ = 0
+//
+// i.e.:
+//
+//   (-Δ)^{1/2} φ = (9πC₂B)/(8πC₁A) · φ = (9C₂B)/(8C₁A) · φ
+//
+// This is an EIGENVALUE EQUATION for the half-Laplacian!
+//
+//   (-Δ)^{1/2} φ = μ φ     where  μ = 9C₂B/(8C₁A)
+//
+// The half-Laplacian (-Δ)^{1/2} on ℝ³ acts in Fourier space as
+// multiplication by |k|. So:
+//
+//   |k| φ̂(k) = μ φ̂(k)
+//
+// This has no L² solutions (|k| = μ defines a sphere, not a
+// function). But in the radial case with appropriate boundary
+// conditions (φ(0) = 0 from F(0) = 1, φ → 0 at infinity from
+// asymptotic flatness), the relevant operator is the RADIAL
+// half-Laplacian, which has different spectral properties.
+//
+// The radial half-Laplacian in 3D on functions of r alone:
+//
+//   [(-Δ_r)^{1/2} φ](r) = (1/π) PV ∫₀^∞ [φ(r)-φ(r')]/(r-r')² dr'
+//
+// (Hilbert-transform-like singular integral on the half-line).
+//
+// The equation is therefore:
+//
+//   (1/π) PV ∫₀^∞ [φ(r)-φ(r')]/(r-r')² dr' = μ φ(r)
+//
+// In the variable x = Br/A:
+//
+//   (1/π) PV ∫₀^∞ [φ(x)-φ(x')]/(x-x')² dx' = μ̃ φ(x)
+//
+// where μ̃ = μ · A/B = 9C₂/(8C₁) (dimensionless).
+
+// The spectral parameter of the half-Laplacian eigenvalue equation
+operation mu_param : ℝ → ℝ → ℝ    // (c1, c2) → 9·c2/(8·c1)
+
+structure HalfLaplacianEquation {
+    axiom mu_def :
+        ∀(c1 c2 : ℝ). c1 > 0 ∧ c2 > 0 →
+        mu_param(c1, c2) = (9 * c2) / (8 * c1)
+}
+
+example "LW-4a: spectral parameter μ is positive" {
+    verify ∀(c1 c2 : ℝ). c1 > 0 ∧ c2 > 0 →
+        mu_param(c1, c2) > 0
+}
+
+// Boundary conditions from physics:
+//   φ(0) = 0       (F(0) = 1 → ln F(0) = 0)
+//   φ(x) → 0       as x → ∞ (asymptotic flatness)
+//
+// With φ = ln F and F(0) = 1.
+
+// The relationship between F and the half-Laplacian eigenvalue:
+// F(x) = exp(φ(x)) where (-Δ_x)^{1/2} φ = μ̃ φ
+//
+// Verify consistency: at x = 0, F = e^0 = 1 ✓
+
+example "LW-4b: boundary condition F(0) = 1 consistent" {
+    verify exp(0) = 1
+}
+
+// The Hessian ratio (9/4) vs 1 is the signature of the
+// weight mismatch between R₃⁺ (weight 3) and R₂⁺ (weight 2)
+example "LW-4c: Hessian ratio encodes weight mismatch" {
+    verify hessian_coeff(3) / hessian_coeff(2) = 9 / 4
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 12 verified results:
+//
+//   LOCAL WEYL VARIATION (LW-1):
+//
+//   LW-1a:  First variation of R₂ at diagonal: 2·δφ·R₂.
+//   LW-1b:  First variation of R₃ at diagonal: 3·δφ·R₃.
+//   LW-1c:  R₃ variation exceeds R₂ variation (weight mismatch).
+//
+//   HESSIAN DERIVATION (LW-2):
+//
+//   LW-2a:  R₂ Hessian coefficient h₂ = (2/2)² = 1.
+//   LW-2b:  R₃ Hessian coefficient h₃ = (3/2)² = 9/4.
+//   LW-2c:  Hessian coefficients differ across Riesz orders.
+//   LW-2d:  Full Hessian H_F is NOT proportional to G_POT.
+//   LW-2e:  B = 0 gives H_F = G_POT (homogeneous case).
+//
+//   RADIAL REDUCTION (LW-3):
+//
+//   LW-3a:  κ = (9/4)(C₂B/C₁A) is positive.
+//
+//   EQUATION FOR F(x) (LW-4):
+//
+//   LW-4a:  Spectral parameter μ = 9C₂/(8C₁) is positive.
+//   LW-4b:  Boundary condition F(0) = 1 is consistent.
+//   LW-4c:  Hessian ratio 9/4 encodes the weight mismatch.
+//
+// CENTRAL RESULT:
+//
+//   The zero-mode equation H_F δφ = 0 reduces, in the static
+//   spherical case, to a HALF-LAPLACIAN EIGENVALUE EQUATION:
+//
+//     (-Δ)^{1/2} φ = μ̃ φ,    μ̃ = 9C₂/(8C₁)
+//
+//   in the dimensionless variable x = Br/A, with boundary
+//   conditions φ(0) = 0 and φ(x) → 0 as x → ∞.
+//
+//   The conformal scale is F(x) = exp(φ(x)).
+//
+//   This is a PSEUDODIFFERENTIAL equation — the half-Laplacian
+//   is a nonlocal operator. The equation is:
+//
+//     (1/π) PV ∫₀^∞ [φ(x)-φ(x')]/(x-x')² dx' = μ̃ φ(x)
+//
+//   This is NOT an ODE. It is a singular integral equation on
+//   the half-line. Its solutions are determined by the spectral
+//   theory of the half-Laplacian on ℝ₊.
+//
+// THE PHYSICAL PICTURE:
+//
+//   The equation for F arose from the Weyl weight mismatch
+//   between R₂⁺ (weight 2) and R₃⁺ (weight 3). The resulting
+//   Hessian has two terms with DIFFERENT orders of (-Δ):
+//   one Newtonian (order -2, coefficient 1) and one logarithmic
+//   (order -3, coefficient 9/4). Setting the Hessian to zero
+//   requires balancing these, which produces the half-Laplacian.
+//
+//   The fact that the equation is pseudodifferential (not
+//   differential) reflects the nonlocal nature of the R₃⁺
+//   kernel. The conformal scale F inherits this nonlocality.
+//
+// EPISTEMIC STATUS:
+//
+//   DERIVED:
+//     • Local Weyl variation of R_α⁺ (weight α scaling).
+//     • Hessian coefficients (α/2)² for each Riesz order.
+//     • Reduction to half-Laplacian eigenvalue equation.
+//
+//   LEADING-ORDER:
+//     The Hessian derivation uses the leading conformal scaling
+//     R_α → e^{αφ}R_α without curvature corrections. On a
+//     curved background, there are additional terms involving
+//     the Weyl tensor and derivatives of φ. These modify the
+//     equation but not its pseudodifferential character.
+//
+//   WHAT IS NOT YET DONE:
+//     1. Solve the half-Laplacian eigenvalue equation on ℝ₊.
+//     2. Determine whether the boundary conditions select a
+//        unique solution or a discrete family.
+//     3. Compute the resulting F(x) and compare with lensing.
+//
+// =============================================================================

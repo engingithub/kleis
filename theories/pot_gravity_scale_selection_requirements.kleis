@@ -1,0 +1,285 @@
+// =============================================================================
+// Scale-Selection Requirements: Necessary Conditions for a Stationary F
+// =============================================================================
+//
+// The origin sign theorem (FIR-3) rules out the pure-kernel self-energy
+// functional Γ[φ] = ∬ G_φ dV₀ dV₀ with u = 1.  This file classifies
+// which modifications could remove the obstruction and proves that
+// several natural candidates cannot.
+//
+// STATUS OF THE PROGRAM:
+//
+//   G^R_POT = C₁A R₂⁺ + C₂B R₃⁺    (STANDS — kernel, causal, Riesz, Cartan)
+//
+//   The failed step is ONLY the downstream map:
+//     (G_POT, [g])  →  g   via Γ[φ] with u = 1, dV_{g₀}
+//
+// PREREQUISITES:
+//   pot_gravity_four_integral_radial.kleis  (FIR-3: origin sign theorem)
+//   pot_gravity_effective_functional.kleis  (EF-1 through EF-4)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// SSR-1: THE ORIGIN SIGN STRUCTURE
+// =============================================================================
+//
+// The parameter-free four-integral equation at x = 0:
+//
+//   LHS(0) = F⁻¹ N₃(0) + 3 F⁻³ N₁(0) > 0       (Newtonian sector)
+//   RHS(0) = (1/2) F⁻¹/² L_{7/2}(0)
+//          + (7/2) F⁻⁷/² L_{1/2}(0)   < 0       (logarithmic sector)
+//
+// where:
+//   N_p(0) = ∫₀ˣ x' F(x')⁻ᵖ dx' > 0
+//   L_p(0) = ∫₀ˣ ln(x'/X) F(x')⁻ᵖ x'² dx' < 0
+//
+// The obstruction is: LHS - RHS > 0 for every positive continuous F.
+//
+// Any viable scale-selection mechanism must change this sign structure.
+// We now classify what can and cannot do so.
+
+// =============================================================================
+// SSR-2: POSITIVE SOURCE DENSITY CANNOT CURE THE OBSTRUCTION
+// =============================================================================
+//
+// Generalize to a source profile u(x') ≥ 0.  The logarithmic integral
+// becomes:
+//
+//   L_p^(u)(0) = ∫₀ˣ ln(x'/X) · u(x') · F(x')⁻ᵖ · x'² dx'
+//
+// For 0 < x' < X:
+//   ln(x'/X) < 0,  u(x') ≥ 0,  F(x')⁻ᵖ > 0,  x'² ≥ 0.
+//
+// The integrand is nonpositive, and strictly negative on any interval
+// where u > 0.  Therefore:
+//
+//   u ≥ 0, u ≢ 0  ⟹  L_p^(u)(0) < 0.
+//
+// The Newtonian integral N_p^(u)(0) similarly remains positive:
+//
+//   N_p^(u)(0) = ∫₀ˣ x' · u(x') · F(x')⁻ᵖ dx' > 0.
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  THEOREM SSR-2:                                              │
+// │                                                              │
+// │  Adding a nonnegative source density u(x') ≥ 0 to the      │
+// │  functional cannot remove the origin sign obstruction.       │
+// │  Positive baryonic matter, dark matter halos, or any         │
+// │  u ≥ 0 profile leaves L_p^(u)(0) < 0 and N_p^(u)(0) > 0.  │
+// │                                                              │
+// │  This rules out the "add matter and see" approach.          │
+// └──────────────────────────────────────────────────────────────┘
+
+operation u_val : ℝ
+operation xp : ℝ
+operation X_val : ℝ
+operation Fp : ℝ
+
+structure PositiveSource {
+    axiom u_nonneg : u_val >= 0
+    axiom xp_pos   : xp > 0
+    axiom xp_lt    : xp < X_val
+    axiom X_pos    : X_val > 0
+    axiom F_pos    : Fp > 0
+}
+
+example "SSR-2a: integrand of L_p^(u)(0) is nonpositive" {
+    verify xp / X_val < 1
+    // ln(x'/X) < 0, so ln(x'/X) · u · F⁻ᵖ · x'² ≤ 0.
+    // The algebraic precondition x'/X < 1 is what Z3 can verify.
+}
+
+// =============================================================================
+// SSR-3: VARYING THE INTEGRATION MEASURE
+// =============================================================================
+//
+// Replace dV_{g₀} with the metric volume dV_g = F^n dV_{g₀} (n = 4).
+//
+// The functional derivative gains an extra term from δ(dV_g)/δφ,
+// which shifts the endpoint weights by +n = +4.
+//
+// Under the GJMS weight identity (FV-5), the source + field weights are:
+//
+//   w_s + w_f = n = 4   (fixed background measure)
+//
+// With metric measure, each endpoint picks up +4, so the effective
+// weights become:
+//
+//   R₂: w_s' = 1 + 4 = 5,  w_f' = 3 + 4 = 7
+//   R₃: w_s' = 1/2 + 4 = 9/2,  w_f' = 7/2 + 4 = 15/2
+//
+// The stationarity equation becomes:
+//
+//   F⁻⁵ N₇ + 7 F⁻⁷ N₅ = (9/2) F⁻⁹/² L_{15/2} + (15/2) F⁻¹⁵/² L_{9/2}
+//
+// The sign structure is UNCHANGED:
+//   LHS involves N_p(0) > 0 with positive F-powers → LHS > 0.
+//   RHS involves L_p(0) < 0 with positive F-powers → RHS < 0.
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  THEOREM SSR-3:                                              │
+// │                                                              │
+// │  Switching from fixed to metric volume measure shifts the   │
+// │  endpoint weights but preserves the origin sign structure.  │
+// │  The metric-measure functional also has no stationary F.    │
+// │                                                              │
+// │  More generally, ANY measure of the form F^s dV_{g₀} with  │
+// │  s ≥ 0 preserves the sign obstruction, because it only     │
+// │  multiplies both sides by additional positive F-powers.     │
+// └──────────────────────────────────────────────────────────────┘
+
+// =============================================================================
+// SSR-4: CONFORMAL WEIGHT ON THE SOURCE
+// =============================================================================
+//
+// Let u carry conformal weight w: u_g = F^{-w} u₀.
+//
+// This multiplies the integrand by F(x')^{-w} at each point.
+// Since F > 0, this is a positive factor. The sign of N_p and L_p
+// is unaffected:
+//
+//   N_p^(w)(0) = ∫₀ˣ x' F⁻ᵖ F⁻ʷ dx' > 0   (unchanged sign)
+//   L_p^(w)(0) = ∫₀ˣ ln(x'/X) F⁻ᵖ F⁻ʷ x'² dx' < 0  (unchanged sign)
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  THEOREM SSR-4:                                              │
+// │                                                              │
+// │  Assigning a conformal weight to the source cannot remove   │
+// │  the origin sign obstruction. The conformal weight merely   │
+// │  changes F⁻ᵖ → F⁻⁽ᵖ⁺ʷ⁾, a positive rescaling that       │
+// │  preserves signs.                                            │
+// └──────────────────────────────────────────────────────────────┘
+
+// =============================================================================
+// SSR-5: WHAT COULD WORK — NECESSARY CONDITIONS
+// =============================================================================
+//
+// The origin sign theorem has the form:
+//
+//   ∫ [positive kernel] · [positive weight] dx' =
+//   ∫ [negative kernel] · [positive weight] dx'
+//
+// To violate the obstruction, a viable mechanism must introduce a
+// contribution whose sign at x = 0 is OPPOSITE to the Newtonian sector
+// (i.e., negative) or same-sign as the logarithmic sector.
+//
+// The surviving candidates fall into three categories:
+//
+// (A) DERIVATIVE / KINETIC TERM
+//     A term involving (∇φ)² or Δφ in the functional.
+//     The variation of ∫ (∇φ)² dV produces terms proportional to
+//     -Δφ, which can have either sign depending on the curvature
+//     of φ.  At the origin of a monotonically decreasing F,
+//     F''(0) < 0, hence Δφ evaluated at x = 0 can be negative.
+//     This is the only mechanism that introduces a genuinely new
+//     sign at x = 0.
+//
+//     Example: Γ_kin[φ] = ∫ |∇φ|² dV adds -2Δφ to the
+//     stationarity equation.  For F concave at the origin,
+//     this contributes a NEGATIVE term to the LHS.
+//
+// (B) SCALAR CURVATURE COUPLING
+//     A term ∫ R_g · φ dV_g or ∫ R_g dV_g (Yamabe-type functional).
+//     The variation of the scalar curvature under conformal change
+//     produces terms involving Δφ and |∇φ|².  In dimension 4,
+//     the conformal Laplacian is the Paneitz operator P₄, and
+//     its variation has the structure needed to flip signs.
+//
+//     This is naturally suggested by the GJMS framework already
+//     underlying the Riesz distributions.
+//
+// (C) SIGN-INDEFINITE SOURCE
+//     A source u(x') that takes negative values somewhere in (0,X).
+//     Then L_p^(u)(0) is no longer sign-definite.
+//
+//     While mathematically possible, this has no obvious physical
+//     interpretation (negative energy density).
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  NECESSARY CONDITION (SSR-5):                                │
+// │                                                              │
+// │  Any viable scale-selection functional must contain at       │
+// │  least one term whose variation at x = 0 is NEGATIVE,       │
+// │  i.e., of the same sign as the logarithmic sector.          │
+// │                                                              │
+// │  Among physically motivated candidates, only derivative     │
+// │  terms (∇φ, Δφ) or curvature couplings (R_g, P₄) can       │
+// │  contribute with the needed sign.                            │
+// │                                                              │
+// │  Pure source modifications (u ≥ 0, conformal weight,        │
+// │  measure change) cannot.                                     │
+// └──────────────────────────────────────────────────────────────┘
+
+// =============================================================================
+// SSR-6: QUANTITATIVE DEFICIT AT THE ORIGIN
+// =============================================================================
+//
+// For F = 1, X = 5, the deficit is:
+//
+//   LHS(0) - RHS(0) = 4N(0) - 4L(0)
+//                    = 4(X²/2) + 4(X³/9)
+//                    = 2X² + (4/9)X³
+//                    = 50 + 55.56 = 105.56
+//
+// For a kinetic term to compensate, we need roughly:
+//
+//   |kinetic contribution at origin| ≳ O(X²)
+//
+// Since the kinetic term is local (involving Δφ at x = 0) while the
+// integrals N, L are nonlocal (integrated over [0,X]), the required
+// balance is between a local and a nonlocal quantity.  This suggests
+// the kinetic coupling constant is NOT a free parameter but is
+// determined by matching the nonlocal integrals — another eigenvalue.
+
+example "SSR-6: Quantitative deficit for F=1" {
+    let x_max = 5.0 in
+    let np0 = x_max * x_max / 2.0 in
+    let lp0 = 0.0 - x_max * x_max * x_max / 9.0 in
+
+    let lhs = 4.0 * np0 in
+    let rhs = 4.0 * lp0 in
+    let deficit = lhs - rhs in
+
+    out("=== SSR-6: Origin deficit ===")
+    out("LHS(0) =")
+    out(lhs)
+    out("RHS(0) =")
+    out(rhs)
+    out("Deficit = LHS - RHS =")
+    out(deficit)
+    out("2X² =")
+    out(2.0 * x_max * x_max)
+    out("(4/9)X³ =")
+    out(4.0 / 9.0 * x_max * x_max * x_max)
+}
+
+// =============================================================================
+// SUMMARY: DECISION TREE FOR SCALE-SELECTION
+// =============================================================================
+//
+//   ┌────────────────────────────┐
+//   │ Origin sign obstruction    │
+//   │ N > 0, L < 0, N + L ≠ 0   │
+//   └────────────┬───────────────┘
+//                │
+//    ┌───────────┴───────────┐
+//    │                       │
+//    ▼                       ▼
+//  Can source fix it?     Can structure fix it?
+//    │                       │
+//    ├─ u ≥ 0 → NO (SSR-2)  ├─ ∇φ / Δφ term → YES (A)
+//    ├─ w(u) → NO (SSR-4)   ├─ R_g coupling → YES (B)
+//    └─ dV_g → NO (SSR-3)   └─ P₄ (GJMS) → YES (B)
+//
+//   The gravity kernel G^R_POT is NOT implicated.
+//   The functional Γ[φ] requires derivative/curvature structure.
+//
+//   Natural candidate: the GJMS / Paneitz framework that already
+//   defines the Riesz distributions provides exactly such terms.
+//   The scale-selection functional may be the Paneitz Q-curvature
+//   action rather than the pure kernel self-energy.
+//
+// =============================================================================

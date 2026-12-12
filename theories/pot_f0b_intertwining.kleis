@@ -1,0 +1,100 @@
+// =============================================================================
+// F-0b: TRACE-INTERTWINING ARGUMENT
+// =============================================================================
+//
+// The extraction map E_spin intertwines the lifted CO₊(1,1)/spin
+// action.  Under g ∈ CO₊(1,1) with spin representation ρ(g):
+//
+//   A → Ω^w ρ A ρ⁻¹
+//
+// Taking trace:  tr(ρAρ⁻¹) = tr(A)  (cyclic property).
+// Therefore:     tr A → Ω^w tr A.
+//
+// The scalar part c = ½ tr A transforms as an ordinary conformal
+// covector.  At an isotropy-fixed kernel germ, c is fixed by the
+// isotropy action.  F-0a: (V*)^{CO₊(1,1)} = {0}.  Hence c = 0.
+//
+// The virtue of this argument: the kernel may contain spin transport,
+// Van Vleck data, curvature derivatives, and other covariant
+// information.  None of that matters because tr(ρ·ρ⁻¹) = tr(·)
+// regardless of the matrix content.
+//
+// DEPENDENCIES:
+//   pot_f0_boost_classification.kleis  (F-0a: fixed-point space trivial)
+//   pot_fermionic_clifford_forcing.kleis  (F-0 statement)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+data MatTag = Mat(ℤ)
+
+operation mmul : MatTag → MatTag → MatTag
+operation mtr : MatTag → Scalar
+
+structure TraceConjugation {
+    element rho : MatTag
+    element rho_inv : MatTag
+    element A : MatTag
+    element I2 : MatTag
+
+    axiom rho_invertible : mmul(rho, rho_inv) = I2
+    axiom rho_inv_invertible : mmul(rho_inv, rho) = I2
+    axiom mul_id_r : mmul(A, I2) = A
+    axiom mul_id_l : mmul(I2, A) = A
+
+    axiom tr_cyclic_rho_A : mtr(mmul(rho, mmul(A, rho_inv))) = mtr(mmul(mmul(A, rho_inv), rho))
+    axiom assoc_A_rhoinv_rho : mmul(mmul(A, rho_inv), rho) = mmul(A, mmul(rho_inv, rho))
+}
+
+operation mscale : Scalar → MatTag → MatTag
+
+structure ConformalScaling {
+    element omega_w : Scalar
+    axiom omega_positive : omega_w > 0.0
+    axiom scale_trace : mtr(mscale(omega_w, A)) = omega_w * mtr(A)
+    axiom scale_conj : mscale(omega_w, mmul(rho, mmul(A, rho_inv))) = mmul(rho, mmul(mscale(omega_w, A), rho_inv))
+}
+
+structure TraceScaleConjugated {
+    element rhoArho_inv : MatTag
+    axiom conj_is : rhoArho_inv = mmul(rho, mmul(A, rho_inv))
+    axiom scale_trace_conj : mtr(mscale(omega_w, rhoArho_inv)) = omega_w * mtr(rhoArho_inv)
+}
+
+structure BoostFixedPoint {
+    element ch : Scalar
+    element sh : Scalar
+    axiom boost_id : ch * ch - sh * sh = 1.0
+    axiom nontrivial : ch > 1.0
+}
+
+
+// =============================================================================
+// VERIFIED EXAMPLES
+// =============================================================================
+
+// F0b-0: Trace kills conjugation.
+// tr(ρAρ⁻¹) = tr(Aρ⁻¹ρ) = tr(AI) = tr(A).
+// This is the core algebraic fact: regardless of what A contains,
+// the trace projection erases the spin representation.
+
+example "F0b-0: tr(rho A rho_inv) = tr(A)" {
+    verify mtr(mmul(rho, mmul(A, rho_inv))) = mtr(A)
+}
+
+// F0b-1: Trace of conformally conjugated symbol = Ω^w tr(A).
+// Combines scaling + cyclic trace.
+
+example "F0b-1: tr(Omega^w rho A rho_inv) = Omega^w tr(A)" {
+    verify mtr(mscale(omega_w, mmul(rho, mmul(A, rho_inv)))) = omega_w * mtr(A)
+}
+
+// F0b-2: Boost-fixed covector is zero (reconfirms F-0a).
+
+example "F0b-2: boost-fixed covector is zero" {
+    verify not(∃(c0 : Scalar, c1 : Scalar).
+        c0 * (ch - 1.0) + c1 * sh = 0.0 ∧
+        c0 * sh + c1 * (ch - 1.0) = 0.0 ∧
+        (c0 ≠ 0.0 ∨ c1 ≠ 0.0))
+}

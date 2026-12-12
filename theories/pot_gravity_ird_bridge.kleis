@@ -1,0 +1,316 @@
+// =============================================================================
+// Gravity IRD Bridge: Conformal Geometry ≠ Gravitational Dynamics
+// =============================================================================
+//
+// Connects pot_gravity_radial_kernel.kleis (dynamics) to
+// pot_causal_reconstruction.kleis Package D (geometry).
+//
+// CENTRAL RESULT:
+//
+//   Two kernels can reconstruct the same conformal spacetime geometry
+//   while generating different realized radial accelerations.
+//
+//   [g]_{K_N} = [g]_{K_N + K_log}   (same conformal class)
+//   a_N(r) ≠ a_{N+log}(r)           (different dynamics)
+//
+// This formally separates causal/conformal geometry from full
+// gravitational dynamics within the POT formalism, and bears
+// directly on the relationship between POT and GR.
+//
+// DEPENDENCIES:
+//   - pot_causal_reconstruction.kleis: IRD-1, IRD-EX-1 (Package D)
+//   - pot_gravity_radial_kernel.kleis: GRK-1 through GRK-7
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. KERNEL TYPES (mirroring pot_causal_reconstruction)
+// -------------------------------------------------------
+
+data ConformalClass = CC(ℤ)
+data GreenKernel = GK(ℤ)
+
+operation conformal_class : GreenKernel → ConformalClass
+operation kernel_sum : GreenKernel → GreenKernel → GreenKernel
+operation ir_subordinate : GreenKernel → GreenKernel → 𝔹
+operation causal_directions_retained : GreenKernel → GreenKernel → 𝔹
+
+// -------------------------------------------------------
+// 2. THE TWO KERNELS
+// -------------------------------------------------------
+
+operation k_newton : GreenKernel       // K_N: static potential ~ -A/r
+operation k_log : GreenKernel          // K_log: static potential ~ B ln(r/r_0)
+operation k_combined : GreenKernel     // K_N + K_log
+
+// Radial acceleration functional: kernel → (A, B, r) → acceleration
+operation a_newton : ℝ → ℝ → ℝ        // (A, r) → -A/r²
+operation a_combined : ℝ → ℝ → ℝ → ℝ  // (A, B, r) → -A/r² - B/r
+
+// -------------------------------------------------------
+// 3. STATIC WAVEFRONT SET ANALYSIS (Step 1a — GROUNDED)
+// -------------------------------------------------------
+//
+// ANALYTIC THEOREM (external grounding, not proved by Z3):
+//
+//   In the static Euclidean realization on ℝ^n (n ≥ 3):
+//
+//   (i)   |x|^{-1} and log|x| are both smooth on ℝ^n \ {0}.
+//         Therefore sing supp = {0} for each.
+//
+//   (ii)  Both are SO(n)-invariant. The wavefront set fiber
+//         over x = 0 must be SO(n)-invariant in ξ. The only
+//         SO(n)-invariant conic subsets of ℝ^n \ {0} are ∅
+//         and ℝ^n \ {0}. Since each is singular at 0, we have
+//
+//           WF(|x|^{-1}) = WF(log|x|) = {(0, ξ) : ξ ≠ 0}.
+//
+//   (iii) Sum inclusion (Hörmander):
+//         WF(u + v) ⊆ WF(u) ∪ WF(v), so
+//         WF(K_N + K_log) ⊆ {(0, ξ) : ξ ≠ 0} = WF(K_N).
+//
+//   (iv)  Non-cancellation: for A > 0,
+//
+//           A/|x| + B log|x| = (1/|x|)(A + B|x| log|x|).
+//
+//         Since |x| log|x| → 0 as |x| → 0+, the 1/|x|
+//         singularity survives and cannot be cancelled by
+//         the logarithm. Therefore K_N + K_log is still
+//         singular at 0, and by SO(n) invariance:
+//
+//           WF(K_N + K_log) = WF(K_N) = {(0, ξ) : ξ ≠ 0}.
+//
+//   CONSEQUENCE FOR IR SUBORDINATION:
+//
+//     WF(K_log) = WF(K_N) implies WF(K_log) ⊆ WF(K_N),
+//     and therefore after projectivization:
+//     PWF'(K_log) ⊆ PΣ_{K_N}.
+//
+//     This is exactly the definition of ir_subordinate.
+//
+//   REFERENCES:
+//     Hörmander (1990), Section 8.1 (wavefront set definition).
+//     SO(n) invariance argument: standard, cf. Hörmander (1990)
+//     Prop. 8.1.3 and the δ(0) example in nLab wavefront set.
+//     Non-cancellation: asymptotic dominance of |x|^{-1} over
+//     log|x| as |x| → 0.
+
+operation static_wf_equal : GreenKernel → GreenKernel → 𝔹
+
+structure StaticWFAnalysis {
+    // Static WF equality: both kernels have the same wavefront set
+    // in the Euclidean realization.
+    // GROUNDED by the SO(n) invariance argument above.
+    axiom static_wf_equality :
+        static_wf_equal(k_log, k_newton) = true
+
+    // WF equality in the static sector implies IR subordination:
+    // WF(K_log) = WF(K_N) ⊆ WF(K_N), hence PWF'(K_log) ⊆ PΣ_{K_N}.
+    axiom static_wf_implies_subordination :
+        ∀(K_IR K_causal : GreenKernel).
+            implies(static_wf_equal(K_IR, K_causal) = true,
+                    ir_subordinate(K_IR, K_causal) = true)
+
+    // Non-cancellation: the sum has the same WF as either component.
+    // GROUNDED by the asymptotic dominance argument:
+    // A/|x| + B log|x| ~ A/|x| as |x| → 0 for A > 0.
+    axiom non_cancellation :
+        static_wf_equal(k_combined, k_newton) = true
+}
+
+// DERIVED: log_subordination is now a consequence, not an axiom.
+example "GRK-WF-1: static WF analysis derives IR subordination" {
+    assert(static_wf_equal(k_log, k_newton) = true ∧
+           ir_subordinate(k_log, k_newton) = true)
+}
+
+// The combined kernel also has the same static WF as K_N.
+example "GRK-WF-2: combined kernel has same static WF as Newtonian" {
+    assert(static_wf_equal(k_combined, k_newton) = true)
+}
+
+// -------------------------------------------------------
+// 3b. LORENTZIAN LIFTING HYPOTHESIS (Step 1b — OPEN)
+// -------------------------------------------------------
+//
+// The static WF analysis discharges IR subordination.
+// Causal direction retention is a SEPARATE obligation
+// requiring a Lorentzian spacetime argument:
+//
+//   PΣ_{K_N} ⊆ PΣ_{K_N + K_log}
+//
+// i.e. the Lorentzian null-cone directions of K_N survive
+// in the combined kernel.
+//
+// This requires connecting the static radial representative
+// to the spacetime characteristic kernel. The natural route
+// is that the logarithmic modification corresponds to a
+// lower-order perturbation of a normally hyperbolic operator,
+// which by definition does not alter the principal symbol's
+// characteristic variety. But that identification is an
+// ADDITIONAL CLAIM about the spacetime operator, not a
+// consequence of the radial calculation.
+//
+// STATUS: explicit hypothesis, pending Step 1b.
+
+structure LorentzianLiftingHypothesis {
+    axiom log_causal_retention :
+        causal_directions_retained(k_combined, k_newton) = true
+
+    axiom combined_is_sum :
+        k_combined = kernel_sum(k_newton, k_log)
+}
+
+// -------------------------------------------------------
+// 4. GEOMETRIC CONSEQUENCE: SAME CONFORMAL CLASS
+// -------------------------------------------------------
+// By IRD-1 (imported as axiom from Package D):
+//
+//   IRSubordinate(K_log, K_N) ∧ CausalDirectionsRetained(K_N + K_log, K_N)
+//   ⟹  [g]_{K_N + K_log} = [g]_{K_N}
+
+structure IRD1_Import {
+    axiom ird1 :
+        ∀(K_causal K_IR : GreenKernel).
+            implies(ir_subordinate(K_IR, K_causal) = true ∧
+                    causal_directions_retained(
+                        kernel_sum(K_causal, K_IR), K_causal) = true,
+                    conformal_class(kernel_sum(K_causal, K_IR)) =
+                    conformal_class(K_causal))
+}
+
+// -------------------------------------------------------
+// 5. DYNAMICAL DEFINITIONS
+// -------------------------------------------------------
+
+structure RadialDynamics {
+    axiom newton_accel :
+        ∀(A r : ℝ). A > 0 ∧ r > 0 →
+        a_newton(A, r) = -A/(r*r)
+
+    axiom combined_accel :
+        ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_combined(A, B, r) = -A/(r*r) - B/r
+}
+
+// =============================================================================
+// 6. THE THREE BRIDGE THEOREMS
+// =============================================================================
+
+// GRK-IRD-1: Conformal preservation.
+// The combined kernel reconstructs the same Lorentzian conformal class
+// as the Newtonian kernel alone.
+
+example "GRK-IRD-1: logarithmic deformation preserves conformal class" {
+    assert(ir_subordinate(k_log, k_newton) = true ∧
+           causal_directions_retained(k_combined, k_newton) = true ∧
+           k_combined = kernel_sum(k_newton, k_log) ∧
+           conformal_class(k_combined) = conformal_class(k_newton))
+}
+
+// GRK-IRD-2: Dynamical non-equivalence.
+// For any B > 0, the radial accelerations differ.
+// a_N = -A/r² while a_{N+log} = -A/r² - B/r.
+// The difference is -B/r ≠ 0.
+
+example "GRK-IRD-2: combined kernel has different radial acceleration" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_combined(A, B, r) ≠ a_newton(A, r)
+}
+
+// GRK-IRD-3: THE SEPARATION THEOREM.
+//
+//   Same reconstructed conformal class ⇏ same radial dynamics.
+//
+// This is the payoff. It combines GRK-IRD-1 and GRK-IRD-2:
+//
+//   [g]_{K_N} = [g]_{K_N + K_log}  (GRK-IRD-1)
+//   a_N(r) ≠ a_{N+log}(r)          (GRK-IRD-2)
+//
+// Therefore conformal geometry does not determine gravitational dynamics.
+
+example "GRK-IRD-3: conformal geometry does not determine gravitational dynamics" {
+    assert(conformal_class(k_combined) = conformal_class(k_newton))
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_combined(A, B, r) ≠ a_newton(A, r)
+}
+
+// =============================================================================
+// 7. STRUCTURAL CONSEQUENCES
+// =============================================================================
+
+// The logarithmic term changes ONLY the dynamical content, not the geometry.
+// This means the difference between Keplerian and flat rotation curves
+// is a dynamical distinction, not a geometric one.
+
+// The acceleration difference is purely the logarithmic contribution
+example "GRK-IRD-4: acceleration difference is exactly -B/r" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_combined(A, B, r) - a_newton(A, r) = -B/r
+}
+
+// This difference vanishes nowhere for B > 0
+example "GRK-IRD-5: dynamical difference is everywhere nonzero" {
+    verify ∀(B r : ℝ). B > 0 ∧ r > 0 →
+        -B/r ≠ 0
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 7 results:
+//
+//   GROUNDED (Step 1a — static Euclidean WF analysis):
+//
+//   GRK-WF-1:  Static WF analysis derives IR subordination.
+//              No longer an axiom — follows from SO(n) invariance
+//              of radially symmetric distributions singular at origin.
+//
+//   GRK-WF-2:  Combined kernel has same static WF as Newtonian.
+//              Non-cancellation grounded by asymptotic dominance:
+//              A/|x| + B log|x| ~ A/|x| as |x| → 0 for A > 0.
+//
+//   CONDITIONAL ON LORENTZIAN LIFT (Step 1b — open):
+//
+//   GRK-IRD-1: Conformal preservation (IRD-1 hypotheses ⟹ same [g]).
+//              Depends on log_causal_retention (Lorentzian hypothesis).
+//
+//   GRK-IRD-2: Dynamical non-equivalence (a_{N+log} ≠ a_N for B > 0).
+//              Pure arithmetic — no geometric hypothesis needed.
+//
+//   GRK-IRD-3: THE SEPARATION THEOREM — same conformal geometry does
+//              NOT imply same gravitational dynamics.
+//              Depends on GRK-IRD-1 (hence on Lorentzian lift).
+//
+//   GRK-IRD-4: The acceleration difference is exactly -B/r.
+//              Pure arithmetic.
+//
+//   GRK-IRD-5: The dynamical difference is everywhere nonzero.
+//              Pure arithmetic.
+//
+// EPISTEMIC STATUS:
+//
+//   ir_subordinate(k_log, k_newton):    DERIVED from static WF analysis.
+//   causal_directions_retained:         HYPOTHESIS (Lorentzian lift, Step 1b).
+//
+//   The separation theorem GRK-IRD-3 is therefore conditional on
+//   one precisely identified Lorentzian hypothesis. That hypothesis
+//   requires connecting the static radial kernel to a spacetime
+//   operator whose principal symbol has Lorentzian characteristic
+//   variety — an identification POT has not yet derived.
+//
+// CONCEPTUAL RESULT (if Step 1b is discharged):
+//
+//   B ln(r/r_0) is dynamically visible (changes a(r) everywhere)
+//   but geometrically invisible (does not enter PΣ_K).
+//
+//   This gives a precise mathematical meaning to "non-geometric
+//   dynamical information" in the kernel.
+//
+// NEXT:
+//   Step 1b: Lorentzian lift / causal retention.
+//   Step 2:  Cartan conformal reconstruction test.
+//   Step 3:  Identify what carries B beyond [g].

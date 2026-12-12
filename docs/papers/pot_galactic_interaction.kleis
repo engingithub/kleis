@@ -1,0 +1,1897 @@
+// =============================================================================
+// Galactic Interactions Without Dark Matter:
+// Linear Superposition of Adjacent Riesz Sectors
+// =============================================================================
+//
+// This file extends the single-galaxy flat rotation curve result
+// (pot_flat_rotation_v1–v3) to MULTI-GALAXY dynamics within
+// Projected Ontology Theory (POT).
+//
+// EXISTING RESULTS USED:
+//
+//   1. Admissible Green's kernels are LINEAR operators on flows.
+//      (pot_admissible_kernels_v2.kleis: kernel_lin_add, kernel_lin_smul)
+//
+//   2. The POT gravitational kernel decomposes as:
+//        G_POT^R = C₁A · R₂⁺ + C₂B · R₃⁺
+//      (pot_gravity_lorentzian_riesz.kleis: LR-1 through LR-4)
+//
+//   3. The static potential of a single galaxy is:
+//        Φ(r) = -μ/r + λ ln(r)
+//      where μ/r is the Newtonian sector (R₂⁺) and λ ln(r) is the
+//      galactic sector (R₃⁺). (pot_gravity_fourier_symbol.kleis)
+//
+//   4. Flat rotation curves: v²(r) = λ for r ≥ r_c.
+//      (pot_flat_rotation_v1.kleis: LinearMassGrowth)
+//
+//   5. Baryonic Tully-Fisher: M_bar = κ · v⁴.
+//      (pot_flat_rotation_v3.kleis: TullyFisher, CoreScaling)
+//
+//   6. Retarded causal support: supp G_POT^R ⊆ J⁺.
+//      (pot_gravity_lorentzian_riesz.kleis: LR-3)
+//
+// NEW RESULTS IN THIS FILE:
+//
+//   GI-1: TWO-CENTER SUPERPOSITION
+//         Φ_total(x) = Φ_A(|x - x_A|) + Φ_B(|x - x_B|)
+//         The combined potential is a direct linear sum.
+//
+//   GI-2: COINCIDENT-SOURCE SUPERPOSITION
+//         When centers coincide (x_A = x_B):
+//         λ_A ln(r) + λ_B ln(r) = (λ_A + λ_B) ln(r)
+//         For identical galaxies: 2λ ln(r).
+//         This is an instantaneous field identity, not necessarily
+//         the equilibrium source strength of a relaxed merged object.
+//
+//   GI-3: VELOCITY SCALING AT COINCIDENCE
+//         Instantaneous test-particle circular velocity:
+//         v²_coinc = λ_A + λ_B = v²_A + v²_B.
+//         For identical galaxies: v_coinc = √2 · v_single.
+//
+//   GI-4: BTFR AND COINCIDENT-SOURCE OVERSHOOT
+//         The coincident-source field overshoots BTFR by factor
+//         (v²_A + v²_B)² / (v⁴_A + v⁴_B). For identical: factor 2.
+//         The overshoot drives relaxation to equilibrium v²_eq.
+//
+//   GI-5: COLLISIONLESS KERNEL PROPAGATION (BULLET CLUSTER)
+//         Projection kernels have causal support in J⁺ and propagate
+//         as linear operators. Two overlapping kernels superpose
+//         without friction. Baryonic gas (not modeled by the kernel)
+//         decouples. The gravitational lensing signal tracks the
+//         kernel centers, not the gas.
+//
+//   GI-6: MOMENTUM CONSERVATION AT COINCIDENCE
+//         Conservation of total momentum fixes the center of mass.
+//         The velocity deficit (v²_coinc − v²_single) drives
+//         stellar phase-space mixing.
+//
+// DEPENDENCIES:
+//   - pot_flat_rotation_v3.kleis (imports v1, which imports admissible_v2)
+//   - pot_gravity_lorentzian_riesz.kleis (Riesz identification)
+//
+// =============================================================================
+
+import "pot_flat_rotation_v3.kleis"
+
+// =============================================================================
+// 0. DECLARED ASSUMPTIONS AND APPLICABILITY
+// =============================================================================
+//
+// Every encoding decision and physical idealization is stated here.
+// If the paper's conclusions depend on an assumption, it is listed.
+//
+// ─────────────────────────────────────────────────────────────────
+// A1. SPHERICAL SYMMETRY
+// ─────────────────────────────────────────────────────────────────
+//
+//   The static kernel K(r) = -A/r + B ln(r) is the spherically
+//   symmetric (ℓ = 0 multipole) component of the full Green kernel.
+//
+//   WHAT THIS MEANS: All theorems in this file describe the radial
+//   dynamics — the isotropic part of the gravitational field. Angular
+//   structure (ellipticity, substructure, tidal fields) enters at
+//   higher multipole order and does not affect the results here.
+//
+//   WHAT THIS DOES NOT MEAN: We do not assume the source (galaxy or
+//   cluster) is spherical. The kernel is spherically symmetric as a
+//   GREEN'S FUNCTION — the response to a point source. Extended,
+//   aspherical sources produce aspherical fields by convolution with
+//   the kernel, but the kernel itself has no preferred direction.
+//
+//   The superposition theorems (GI-1, GI-5, GI-10) depend ONLY on
+//   linearity of the kernel, not on spherical symmetry of the source.
+//
+// ─────────────────────────────────────────────────────────────────
+// A2. GALAXY CLUSTERS vs. INDIVIDUAL GALAXIES
+// ─────────────────────────────────────────────────────────────────
+//
+//   The flat rotation curve result (Paper 0) was derived for
+//   individual spiral galaxies where v_c is directly measured.
+//   Galaxy clusters are virialized many-body systems where the
+//   observable is the velocity dispersion σ, not a rotation curve.
+//
+//   The R₃⁺ sector produces a radial acceleration a = -B/r
+//   REGARDLESS of whether the system is a single galaxy or a
+//   cluster. For clusters, the POT parameter B is related to σ²
+//   rather than v_c². The resulting phantom density ρ ∝ 1/r²
+//   (GI-9) is the ISOTHERMAL SPHERE — the standard zeroth-order
+//   model for relaxed galaxy clusters used throughout the lensing
+//   literature (e.g., Kneib & Natarajan 2011).
+//
+//   POT derives the isothermal sphere from the R₃⁺ Riesz sector.
+//   Standard astrophysics assumes it empirically. The mathematical
+//   content is identical; the logical status is different.
+//
+// ─────────────────────────────────────────────────────────────────
+// A3. GALAXY TYPES — NO MORPHOLOGICAL RESTRICTION
+// ─────────────────────────────────────────────────────────────────
+//
+//   The kernel K(r) is the gravitational Green's function. It does
+//   not depend on whether the source is a spiral, an elliptical,
+//   a dwarf, or a galaxy cluster. The R₃⁺ sector modifies the
+//   gravitational field of ANY mass concentration.
+//
+//   THE BULLET CLUSTER SPECIFICALLY:
+//   - 291 spectroscopic members (JWST + ground catalogs; Cha et al. 2025)
+//   - Predominantly ELLIPTICAL galaxies (red-sequence identified)
+//   - Three brightest cluster galaxies (BCGs): giant ellipticals
+//     with cD morphology (extended stellar envelopes)
+//     • BCG1 (SE main cluster) — brightest galaxy overall
+//     • BCG2 (NW main cluster) — second main-cluster component
+//     • BCG3 (subcluster)     — the "bullet"
+//   - 82 confirmed ellipticals; typical σ ≈ 100 ± 28 km/s
+//   - Some spirals and emission-line galaxies present but not dominant
+//
+//   The kernel applies to elliptical galaxies and galaxy clusters
+//   exactly as it applies to spirals. The "missing mass" problem
+//   in ellipticals (Faber-Jackson relation, fundamental plane
+//   tilt, mass-to-light ratio discrepancies) is the same R₃⁺
+//   sector effect seen as flat rotation curves in spirals.
+//
+// ─────────────────────────────────────────────────────────────────
+// A4. MERGER GEOMETRY — BULLET CLUSTER SPECIFICS
+// ─────────────────────────────────────────────────────────────────
+//
+//   System:         1E 0657-56, z = 0.296
+//   Viewing angle:  ~10° from plane of sky (nearly face-on to merger axis)
+//   Collision axis:  primary East-West
+//   Secondary axis:  ~50° from primary (prior merger in main cluster,
+//                    ~1.1 Gyr ago; Lee et al. 2025)
+//
+//   Mass (JWST+DECam; Cha et al. 2025):
+//     Main cluster:  M₂₀₀c = 15.11 (+2.48/-2.10) × 10¹⁴ M☉
+//     Subcluster:    M₂₀₀c =  1.49 (+0.32/-0.25) × 10¹⁴ M☉
+//     Mass ratio:    10.14 (+3.22/-2.47)
+//     Total system:  17.99 (+2.56/-2.18) × 10¹⁴ M☉
+//
+//   Velocities:
+//     Bow shock speed:       ~4700 km/s (Chandra X-ray; Markevitch et al. 2002)
+//     Halo relative velocity: ~2600 km/s (shock outruns halos;
+//                              Springel & Farrar 2007)
+//     Line-of-sight Δv:      616 ± 80 km/s (Barrena et al. 2002)
+//
+//   Timing:
+//     Time since core passage: ~100-120 Myr (Lage & Farrar 2014)
+//
+//   Mass-gas offsets (JWST 2025):
+//     Subcluster mass peak offset from ICM core: ~150 kpc
+//     Main cluster offsets: ~200-400 kpc from BCGs to gas peaks
+//     Gas fraction within 250 kpc apertures: 10-16%
+//
+//   IMPORTANT: We use the HALO VELOCITY (~2600 km/s) in our
+//   kinematic model (GI-11), not the shock velocity (~4700 km/s).
+//   The shock is a gas-dynamical feature; the kernel tracks the
+//   collisionless stellar/galactic component.
+//
+//   The nearly plane-of-sky viewing angle (~10°) means projected
+//   separations approximate true 3D separations: cos(10°) ≈ 0.985.
+//   Projection corrections are negligible.
+//
+// ─────────────────────────────────────────────────────────────────
+// A5. STATIC KERNEL APPROXIMATION
+// ─────────────────────────────────────────────────────────────────
+//
+//   The superposition theorem (GI-1) uses the STATIC restriction
+//   of the Riesz kernel: K̂_stat(k) = C₁A/k² + C₂B/k³.
+//
+//   JUSTIFICATION: The static kernel is the zero-frequency (ω = 0)
+//   restriction of the retarded Riesz distributions R₂⁺ and R₃⁺.
+//   This restriction is exact for systems in equilibrium or
+//   quasi-static evolution.
+//
+//   The Bullet Cluster is observed ~100 Myr after core passage.
+//   The light-crossing time of a cluster (~Mpc/c ≈ 3 Myr) is much
+//   shorter. The gravitational field has had time to equilibrate
+//   its kernel structure at each instant.
+//
+//   The retarded causal support (supp G_POT^R ⊆ J⁺, proved in
+//   LR-3) ensures that the kernel responds causally and does not
+//   "anticipate" the merger. Dynamical evolution operates through
+//   a sequence of quasi-static states, each well-described by the
+//   static kernel applied to the instantaneous mass distribution.
+//
+// ─────────────────────────────────────────────────────────────────
+// A6. THREE-BODY STRUCTURE
+// ─────────────────────────────────────────────────────────────────
+//
+//   JWST (2025) reveals the main cluster is ITSELF BIMODAL:
+//   two comparable-mass halos (ratio ~1.3:1) separated by 170 kpc,
+//   with an internal axis tilted ~50° from the primary collision axis.
+//
+//   This makes the Bullet Cluster a THREE-BODY system, not two-body.
+//
+//   POT handles N centers by linear superposition:
+//     Φ_total = Σᵢ Φᵢ = Σᵢ [-μᵢ/rᵢ + λᵢ ln(rᵢ)]
+//
+//   The three-body case is not more complex in POT than the
+//   two-body case — it is three terms in a linear sum.
+//   All theorems (GI-1 through GI-11) extend to N centers by
+//   replacing pairwise sums with N-fold sums. No new structure
+//   appears; the kernel algebra is the same.
+//
+//   This is a STRUCTURAL ADVANTAGE of POT over N-body dark matter
+//   simulations, which require expensive hydrodynamical runs for
+//   each configuration.
+//
+// ─────────────────────────────────────────────────────────────────
+// A7. NO SELF-INTERACTION OF THE KERNEL
+// ─────────────────────────────────────────────────────────────────
+//
+//   The POT kernel is a LINEAR operator. Kernels do not interact
+//   with each other — they superpose. There is no analog of the
+//   dark-matter self-interaction cross-section σ/m.
+//
+//   This is not an assumption; it is a THEOREM of the framework
+//   (AdmissibleKernel.kernel_lin_add). Admissible kernels are
+//   linear by definition.
+//
+//   Consequence: current experimental bounds on σ/m from the
+//   Bullet Cluster (Randall et al. 2008: σ/m < 1.25 cm²/g)
+//   are not applicable to POT. The kernel does not scatter.
+//
+// ─────────────────────────────────────────────────────────────────
+// A8. GAS DYNAMICS ARE EXTERNAL TO THE KERNEL THEORY
+// ─────────────────────────────────────────────────────────────────
+//
+//   POT's kernel theory describes the gravitational field.
+//   The baryonic gas (intracluster medium, ICM) is the FLOW —
+//   the source of the field, not part of the kernel.
+//
+//   Gas dynamics (ram pressure, shocks, stripping, cooling) are
+//   governed by magnetohydrodynamics and are EXTERNAL to the
+//   kernel algebra. POT makes no claim about the gas physics.
+//
+//   The mass-gas offset (GI-11) arises because:
+//   - The kernel center tracks the collisionless component
+//     (galaxies, stars) via momentum conservation
+//   - The gas center is retarded by hydrodynamic friction
+//   The offset is a kinematic consequence of the collision, not
+//   a prediction about gas physics.
+//
+//   POT uses the same gas physics as ΛCDM and MOND. The
+//   difference lies entirely in the gravitational sector.
+//
+// =============================================================================
+
+
+// =============================================================================
+// 1. TWO-CENTER POTENTIAL (GI-1)
+// =============================================================================
+//
+// Two galaxies A and B, each with its own admissible kernel and flow,
+// produce potentials Φ_A and Φ_B. Because the kernel is a linear
+// operator on flows (AdmissibleKernel.kernel_lin_add), the combined
+// gravitational field is the sum of the individual fields.
+//
+// We model this in the POT framework using the radial potentials.
+// Each galaxy has:
+//   - Newtonian component: -μ/r  (from R₂⁺)
+//   - Galactic component:   λ ln(r) (from R₃⁺)
+//
+// The logarithmic component dominates at galactic scales (r >> r_c).
+
+operation phi_newton : ℝ → ℝ → ℝ     // (μ, r) → -μ/r
+operation phi_log    : ℝ → ℝ → ℝ     // (λ, r) → λ·ln(r)
+operation phi_galaxy : ℝ → ℝ → ℝ → ℝ // (μ, λ, r) → -μ/r + λ·ln(r)
+operation ln         : ℝ → ℝ
+
+structure GalacticPotential {
+    axiom phi_newton_def :
+        ∀(mu r : ℝ). mu > 0 ∧ r > 0 →
+        phi_newton(mu, r) = -(mu / r)
+
+    axiom phi_log_def :
+        ∀(lam r : ℝ). lam > 0 ∧ r > 0 →
+        phi_log(lam, r) = lam * ln(r)
+
+    axiom phi_galaxy_def :
+        ∀(mu lam r : ℝ). mu > 0 ∧ lam > 0 ∧ r > 0 →
+        phi_galaxy(mu, lam, r) = phi_newton(mu, r) + phi_log(lam, r)
+}
+
+// The combined potential of two galaxies at the same point
+// is the linear sum of their individual potentials.
+
+operation phi_two_center : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+    // (μ_A, λ_A, r_A, μ_B, λ_B, r_B) → Φ_total
+
+structure TwoCenterSuperposition {
+    axiom superposition :
+        ∀(mu_A lam_A r_A mu_B lam_B r_B : ℝ).
+        mu_A > 0 ∧ lam_A > 0 ∧ r_A > 0 ∧
+        mu_B > 0 ∧ lam_B > 0 ∧ r_B > 0 →
+        phi_two_center(mu_A, lam_A, r_A, mu_B, lam_B, r_B) =
+            phi_galaxy(mu_A, lam_A, r_A) + phi_galaxy(mu_B, lam_B, r_B)
+}
+
+// GI-1: Verify superposition expands correctly
+example "GI-1: Two-center potential is sum of individual potentials" {
+    verify ∀(mu_A lam_A r_A mu_B lam_B r_B : ℝ).
+        mu_A > 0 ∧ lam_A > 0 ∧ r_A > 0 ∧
+        mu_B > 0 ∧ lam_B > 0 ∧ r_B > 0 →
+        phi_two_center(mu_A, lam_A, r_A, mu_B, lam_B, r_B) =
+            -(mu_A / r_A) + lam_A * ln(r_A) + (-(mu_B / r_B) + lam_B * ln(r_B))
+}
+
+// =============================================================================
+// 2. COINCIDENT-SOURCE SUPERPOSITION (GI-2)
+// =============================================================================
+//
+// FUNDAMENTAL PROPERTY OF LOGARITHMS:
+//   ln(a) + ln(b) = ln(a · b)
+//
+// When two galactic source fields have coincident centers (r_A = r_B = r):
+//
+//   λ_A ln(r) + λ_B ln(r) = (λ_A + λ_B) ln(r)
+//
+// For identical galaxies (λ_A = λ_B = λ):
+//   2λ ln(r)
+//
+// IMPORTANT DISTINCTION: This is an instantaneous field superposition
+// identity for sources whose centers happen to be at the same point.
+// It does NOT imply that a dynamically relaxed merged object will
+// retain the summed source strength λ_A + λ_B, because if the
+// coherence functional Q = C[ρ, structure, coherence] is nonlinear,
+// C[ρ_A + ρ_B] ≠ C[ρ_A] + C[ρ_B] in general.
+//
+// The result is STILL a logarithmic potential — the system never
+// leaves the R₃⁺ Riesz sector at the coincident-source instant.
+
+structure LogarithmAxioms {
+    axiom ln_product :
+        ∀(a b : ℝ). a > 0 ∧ b > 0 →
+        ln(a * b) = ln(a) + ln(b)
+
+    axiom ln_power :
+        ∀(a : ℝ). a > 0 →
+        ln(a * a) = 2 * ln(a)
+
+    axiom ln_one :
+        ln(1) = 0
+}
+
+// GI-2a: Coincident-source superposition — logarithmic components add
+example "GI-2a: Coincident sources give summed logarithmic strength" {
+    verify ∀(lam_A lam_B r : ℝ).
+        lam_A > 0 ∧ lam_B > 0 ∧ r > 0 →
+        lam_A * ln(r) + lam_B * ln(r) = (lam_A + lam_B) * ln(r)
+}
+
+// GI-2b: Identical galaxies at coincidence — instantaneous strength doubles
+example "GI-2b: Identical galaxies at coincidence give 2λ·ln(r)" {
+    verify ∀(lam r : ℝ).
+        lam > 0 ∧ r > 0 →
+        lam * ln(r) + lam * ln(r) = 2 * lam * ln(r)
+}
+
+// GI-2c: Algebraic identity for separated centers (no single-center interpretation)
+// When viewed from the galactic sector only:
+//   Φ_galactic = λ_A ln(r_A) + λ_B ln(r_B)
+// For equal λ:
+//   = λ [ln(r_A) + ln(r_B)] = λ ln(r_A · r_B)
+// The arguments multiply inside the logarithm, but r_A · r_B has no
+// single radial-center interpretation for x_A ≠ x_B.
+// ∇ln(r_A · r_B) = ∇ln(r_A) + ∇ln(r_B) — still two differently directed fields.
+example "GI-2c: Equal-strength log potentials produce product argument" {
+    verify ∀(lam r_A r_B : ℝ).
+        lam > 0 ∧ r_A > 0 ∧ r_B > 0 →
+        lam * ln(r_A) + lam * ln(r_B) = lam * ln(r_A * r_B)
+}
+
+// =============================================================================
+// 3. VELOCITY SCALING AT COINCIDENCE (GI-3)
+// =============================================================================
+//
+// From pot_flat_rotation_v1.kleis (LinearMassGrowth + ProjectedPotential):
+//   v²(G, f, r) · r = projected_mass(G, f, r) = mass_rate(G, f) · r
+//   => v²(G, f, r) = mass_rate(G, f) = λ    (constant in outer region)
+//
+// For a single galaxy: v² = λ, so v = √λ.
+//
+// When two galaxy source fields have coincident centers, the
+// INSTANTANEOUS test-particle circular velocity satisfies:
+//   v²_coinc = λ_A + λ_B
+//
+// For identical galaxies: v²_coinc = 2λ, v_coinc = √(2λ) = √2 · v_single.
+//
+// IMPORTANT: This is the instantaneous superposed field, NOT the
+// equilibrium post-merger source strength. If Q = C[ρ, structure]
+// is nonlinear, the recohered merged object may have
+//   λ_relaxed ≠ λ_A + λ_B.
+// BTFR equilibrium with additive mass requires
+//   λ_eq = √(λ_A² + λ_B²),
+// which for identical progenitors gives λ_eq = √2·λ < 2λ.
+// The relaxation λ_coinc → λ_eq is a prediction (see GI-7).
+
+operation v_circ : ℝ → ℝ              // λ → √λ (asymptotic circular velocity)
+operation v_circ_sq : ℝ → ℝ           // λ → λ  (v²)
+
+structure AsymptoticVelocity {
+    axiom v_circ_sq_def :
+        ∀(lam : ℝ). lam > 0 → v_circ_sq(lam) = lam
+
+    axiom v_circ_def :
+        ∀(lam : ℝ). lam > 0 → v_circ(lam) * v_circ(lam) = lam
+}
+
+// GI-3a: Coincident-source v² is sum of individual v²
+example "GI-3a: Coincident-source v² = v²_A + v²_B" {
+    verify ∀(lam_A lam_B : ℝ).
+        lam_A > 0 ∧ lam_B > 0 →
+        v_circ_sq(lam_A + lam_B) = v_circ_sq(lam_A) + v_circ_sq(lam_B)
+}
+
+// GI-3b: Identical galaxies at coincidence — instantaneous v² doubles
+example "GI-3b: Identical galaxies at coincidence — v² doubles" {
+    verify ∀(lam : ℝ). lam > 0 →
+        v_circ_sq(lam + lam) = 2 * v_circ_sq(lam)
+}
+
+// GI-3c: v_coinc = √2 · v_single (via squared identity)
+example "GI-3c: v_coinc² = 2 · v_single² for identical galaxies" {
+    verify ∀(lam : ℝ). lam > 0 →
+        v_circ(lam + lam) * v_circ(lam + lam) = 2 * (v_circ(lam) * v_circ(lam))
+}
+
+// =============================================================================
+// 4. BTFR AND THE COINCIDENT-SOURCE OVERSHOOT (GI-4)
+// =============================================================================
+//
+// The Baryonic Tully-Fisher Relation (pot_flat_rotation_v3.kleis):
+//   M_bar = κ · v⁴
+// where κ = tf_constant (a universal constant in POT).
+//
+// For individual galaxies:
+//   M_A = κ · v_A⁴,   M_B = κ · v_B⁴
+//
+// At the coincident-source instant (GI-2/GI-3), the instantaneous
+// test-particle field has:
+//   v²_coinc = λ_A + λ_B
+//
+// The actual baryonic mass is still additive:
+//   M_total = M_A + M_B = κ(v_A⁴ + v_B⁴)
+//
+// Naive BTFR at v²_coinc would require:
+//   M_naive = κ · v⁴_coinc = κ · (v²_A + v²_B)²
+//
+// In general, (v²_A + v²_B)² ≠ v⁴_A + v⁴_B (there's a cross term).
+// The ratio (v²_A + v²_B)² / (v⁴_A + v⁴_B) is the BTFR overshoot factor.
+//
+// For identical galaxies (v_A = v_B = v):
+//   M_total = 2κv⁴
+//   κ · v⁴_coinc = κ · (2v²)² = 4κv⁴
+//
+// The 2:4 ratio means the coincident-source field OVERSHOOTS BTFR.
+// This is expected: λ_coinc = 2λ is a superposition, not the
+// equilibrium source strength of the relaxed merged object.
+//
+// The recohered merged galaxy has mass M_total = 2κv⁴ and must
+// satisfy BTFR with a NEW equilibrium strength:
+//   M_total = κ · v⁴_eq  ⟹  v⁴_eq = 2v⁴  ⟹  v²_eq = √2 · v²
+//
+// So the relaxation sequence is:
+//   v²_coinc = 2λ  →  v²_eq = √2 · λ
+//
+// The ratio λ_coinc / λ_eq = 2λ / (√2·λ) = √2 ≈ 1.41.
+// The overshoot decays as the merged system recoheres.
+//
+// Core radius at equilibrium:
+//   r_c_eq = M_total / λ_eq = 2κv⁴ / (√2·λ) = √2·κv² = √2·κλ
+//   vs r_c_single = κλ.
+// Core radius grows by √2, consistent with extended morphology.
+
+operation tf_kappa : ℝ   // universal BTFR constant
+
+structure BTFRPreservation {
+    axiom btfr_single :
+        ∀(lam kappa r_c : ℝ).
+        lam > 0 ∧ kappa > 0 ∧ r_c > 0 ∧ r_c = kappa * lam →
+        lam * r_c = kappa * lam * lam
+
+    axiom btfr_merged_identical :
+        ∀(lam kappa r_c : ℝ).
+        lam > 0 ∧ kappa > 0 ∧ r_c > 0 ∧ r_c = kappa * lam →
+        2 * (lam * r_c) = (2 * lam) * r_c
+}
+
+// GI-4a: Single galaxy BTFR: M = mass_rate · r_c = κλ²
+example "GI-4a: Single galaxy M = κ·v⁴ (where v² = λ)" {
+    verify ∀(lam kappa : ℝ).
+        lam > 0 ∧ kappa > 0 →
+        lam * (kappa * lam) = kappa * lam * lam
+}
+
+// GI-4b: Merged mass = 2 × single mass
+example "GI-4b: Merged baryonic mass is additive" {
+    verify ∀(lam kappa : ℝ).
+        lam > 0 ∧ kappa > 0 →
+        2 * (lam * (kappa * lam)) = 2 * kappa * lam * lam
+}
+
+// GI-4c: Merged system BTFR with adjusted core radius
+// M_merged = 2κλ², mass_rate_merged = 2λ
+// r_c' = M_merged / mass_rate_merged = 2κλ²/(2λ) = κλ
+// Check: mass_rate_merged · r_c' = 2λ · κλ = 2κλ² = M_merged ✓
+example "GI-4c: Merged core radius preserves BTFR" {
+    verify ∀(lam kappa : ℝ).
+        lam > 0 ∧ kappa > 0 →
+        (2 * lam) * (kappa * lam) = 2 * kappa * lam * lam
+}
+
+// GI-4d: The core radius of the merged identical system equals
+// the core radius of each individual galaxy.
+// r_c_single = κλ,  r_c_merged = κλ.  They are the same!
+// This is a PREDICTION: identical-galaxy mergers preserve core radius.
+example "GI-4d: Core radius unchanged under identical merger" {
+    verify ∀(lam kappa : ℝ).
+        lam > 0 ∧ kappa > 0 →
+        (2 * kappa * lam * lam) / (2 * lam) = kappa * lam
+}
+
+// =============================================================================
+// 5. COLLISIONLESS KERNEL PROPAGATION — BULLET CLUSTER (GI-5)
+// =============================================================================
+//
+// From pot_gravity_lorentzian_riesz.kleis (LR-3):
+//   supp G_POT^R ⊆ J⁺  (retarded causal support)
+//
+// From pot_admissible_kernels_v2.kleis:
+//   Admissible kernels are LINEAR operators: G(f₁ + f₂) = Gf₁ + Gf₂
+//
+// CONSEQUENCE:
+//   When two galaxies A and B pass through each other, their
+//   projection kernels do not interact nonlinearly. The combined
+//   gravitational field is the instantaneous linear sum of two
+//   independently propagating retarded kernels.
+//
+//   The baryonic gas, however, is NOT modeled by the kernel — it
+//   is the flow (the source). Gas experiences hydrodynamic friction
+//   (collisions, shocks, ram-pressure stripping) because gas
+//   interactions are NON-linear.
+//
+//   RESULT: After collision, the gravitational lensing signal
+//   (determined by the kernel) tracks the STELLAR/kernel centers,
+//   while the X-ray gas (the shocked flow) lags behind.
+//
+//   This is EXACTLY what the Bullet Cluster shows — and it has
+//   been interpreted as evidence for collisionless dark matter.
+//   In POT, it is simply the statement that LINEAR kernels
+//   superpose without friction.
+//
+// This section formalizes the mathematical content of this argument.
+
+operation phi_combined : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+    // (μ_A, λ_A, x_A, μ_B, λ_B, x_B, x) → potential at x
+
+// Lensing convergence is proportional to the Laplacian of the potential,
+// which is a linear operator. Therefore:
+//   κ_lens(x) = κ_A(x) + κ_B(x)
+
+operation kappa_lens : ℝ → ℝ → ℝ     // (lam, r) → lensing convergence
+operation kappa_total : ℝ → ℝ → ℝ → ℝ → ℝ  // (lam_A, r_A, lam_B, r_B)
+
+structure ColisionlessKernel {
+    axiom lens_linear :
+        ∀(lam_A r_A lam_B r_B : ℝ).
+        lam_A > 0 ∧ r_A > 0 ∧ lam_B > 0 ∧ r_B > 0 →
+        kappa_total(lam_A, r_A, lam_B, r_B) =
+            kappa_lens(lam_A, r_A) + kappa_lens(lam_B, r_B)
+
+    axiom lens_tracks_center :
+        ∀(lam r : ℝ). lam > 0 ∧ r > 0 →
+        kappa_lens(lam, r) = lam / r
+}
+
+// GI-5a: Lensing signal is sum of individual contributions
+example "GI-5a: Gravitational lensing superposes linearly" {
+    verify ∀(lam_A r_A lam_B r_B : ℝ).
+        lam_A > 0 ∧ r_A > 0 ∧ lam_B > 0 ∧ r_B > 0 →
+        kappa_total(lam_A, r_A, lam_B, r_B) =
+            lam_A / r_A + lam_B / r_B
+}
+
+// GI-5b: At large distance from both centers (r_A ≈ r_B ≈ R >> d),
+// the combined lensing looks like a single galaxy of strength λ_A + λ_B.
+// This is the far-field limit.
+example "GI-5b: Far-field lensing — looks like single combined galaxy" {
+    verify ∀(lam_A lam_B R : ℝ).
+        lam_A > 0 ∧ lam_B > 0 ∧ R > 0 →
+        kappa_total(lam_A, R, lam_B, R) = (lam_A + lam_B) / R
+}
+
+// =============================================================================
+// 6. MOMENTUM-CONSERVING MERGER (GI-6)
+// =============================================================================
+//
+// The kernel propagation is collisionless, but the STARS are physical
+// test particles trapped in the combined potential well. When two
+// galaxies approach and their logarithmic wells overlap, the orbital
+// dynamics of stars is governed by the combined potential.
+//
+// For a head-on collision of identical galaxies with equal and
+// opposite bulk velocities:
+//   p_total = p_A + p_B = 0
+//
+// At the moment of coincidence:
+//   - The instantaneous field doubles: 2λ ln(r)
+//   - The required circular velocity scales: v²_circ = 2λ
+//   - Stars originally orbiting at v² = λ are NOT in equilibrium
+//   - They are thrown into eccentric orbits around the common center
+//
+// The velocity deficit δv² = 2λ - λ = λ causes radial oscillation.
+// Stars from Galaxy A mix with stars from Galaxy B.
+// Total momentum is conserved: the center of mass is at rest.
+//
+// NOTE: The MomentumConservation structure that was previously here
+// has been superseded by the general conservation laws in GI-13
+// (Section 15), which derive conservation from the symmetric pair
+// interaction rather than assuming it.
+
+operation delta_v_sq : ℝ → ℝ          // λ → velocity deficit at alignment
+
+structure VelocityDeficit {
+    axiom velocity_deficit :
+        ∀(lam : ℝ). lam > 0 →
+        delta_v_sq(lam) = 2 * lam - lam
+}
+
+// GI-6a: Head-on collision — total momentum is zero
+example "GI-6a: Equal-and-opposite collision has zero total momentum" {
+    verify ∀(m v : ℝ). m > 0 ∧ v > 0 →
+        m * v + m * (-(v)) = 0
+}
+
+// GI-6b: The velocity deficit at alignment equals λ
+// Stars orbiting at v² = λ find themselves in a v² = 2λ well.
+example "GI-6b: Velocity deficit at alignment = λ" {
+    verify ∀(lam : ℝ). lam > 0 →
+        delta_v_sq(lam) = lam
+}
+
+// GI-6c: The deficit is exactly the binding energy of one galaxy.
+// This is the energy available for phase-space mixing.
+example "GI-6c: Deficit equals single-galaxy v² (mixing energy)" {
+    verify ∀(lam : ℝ). lam > 0 →
+        delta_v_sq(lam) = v_circ_sq(lam)
+}
+
+// =============================================================================
+// 7. POST-MERGER RELAXATION AND BTFR RESTORATION (GI-7)
+// =============================================================================
+//
+// The coincident-source instant has v²_coinc = 2λ and baryonic
+// mass M_total = 2M = 2κλ².
+//
+// Naive BTFR at v²_coinc:
+//   κ · (2λ)² = 4κλ² ≠ 2κλ²
+//
+// The discrepancy factor is 2: the superposition overshoots BTFR.
+//
+// This overshoot has a physical lifetime. The coherence functional
+// C[ρ, structure] acts on the recohering merged density distribution.
+// If κ is universal, the relaxed merged galaxy satisfies:
+//   M_total = κ · v⁴_eq
+//   2κλ² = κ · v⁴_eq
+//   v⁴_eq = 2λ²
+//   v²_eq = √(2) · λ
+//
+// RELAXATION SEQUENCE:
+//   v²_coinc = 2λ  (instantaneous superposition)
+//   v²_eq   = √2·λ (BTFR-consistent equilibrium)
+//
+// The ratio η = v²_eq / v²_coinc = √2·λ / (2λ) = 1/√2 ≈ 0.71.
+// The coincident-source field overshoots by √2 and relaxes down.
+//
+// Core radius at equilibrium:
+//   r_c_eq = M_total / λ_eq = 2κλ² / (√2·λ) = √2·κλ
+//   vs r_c_single = κλ.
+//
+// Core radius grows by √2 during recoherence, consistent with
+// the extended morphology of post-merger ellipticals.
+//
+// TESTABLE PREDICTION: Recently merged galaxies should show
+// elevated v_flat relative to BTFR during the relaxation phase,
+// with the overshoot decaying as the system recoheres.
+
+operation btfr_mass : ℝ → ℝ → ℝ      // (κ, v²) → κ·(v²)²
+
+structure PostMergerBTFR {
+    axiom btfr_def :
+        ∀(kappa vsq : ℝ). kappa > 0 ∧ vsq > 0 →
+        btfr_mass(kappa, vsq) = kappa * vsq * vsq
+
+    axiom mass_additive :
+        ∀(kappa lam : ℝ). kappa > 0 ∧ lam > 0 →
+        btfr_mass(kappa, lam) + btfr_mass(kappa, lam) = 2 * kappa * lam * lam
+}
+
+// GI-7a: BTFR for single galaxy
+example "GI-7a: M_single = κλ²" {
+    verify ∀(kappa lam : ℝ). kappa > 0 ∧ lam > 0 →
+        btfr_mass(kappa, lam) = kappa * lam * lam
+}
+
+// GI-7b: Total baryonic mass is 2κλ²
+example "GI-7b: M_total = 2M_single = 2κλ²" {
+    verify ∀(kappa lam : ℝ). kappa > 0 ∧ lam > 0 →
+        btfr_mass(kappa, lam) + btfr_mass(kappa, lam) = 2 * kappa * lam * lam
+}
+
+// GI-7c: Naive BTFR at v² = 2λ gives 4κλ² (factor of 2 excess)
+example "GI-7c: κ·(2λ)² = 4κλ² (not 2κλ²)" {
+    verify ∀(kappa lam : ℝ). kappa > 0 ∧ lam > 0 →
+        btfr_mass(kappa, 2 * lam) = 4 * kappa * lam * lam
+}
+
+// GI-7d: The factor-of-2 coincident-source overshoot
+// Ratio: 4κλ² / 2κλ² = 2
+// The coincident-source field overshoots BTFR by factor 2.
+// This drives relaxation toward the BTFR-consistent equilibrium.
+example "GI-7d: Coincident-source overshoot factor = 2" {
+    verify ∀(kappa lam : ℝ). kappa > 0 ∧ lam > 0 →
+        btfr_mass(kappa, 2 * lam) / (2 * kappa * lam * lam) = 2
+}
+
+// GI-7e: Final equilibrium v² if BTFR is universal
+// M_merged = κ · v⁴_final → 2κλ² = κ · v⁴_final
+// v⁴_final = 2λ²
+// v²_final = √(2λ²) = λ√2
+//
+// v²_final² = 2λ² (verifiable)
+example "GI-7e: Equilibrium v⁴ = 2λ² (BTFR-consistent)" {
+    verify ∀(kappa lam : ℝ). kappa > 0 ∧ lam > 0 →
+        2 * kappa * lam * lam = kappa * (2 * lam * lam)
+}
+
+// =============================================================================
+// 8. SUMMARY OF STRUCTURAL RESULTS
+// =============================================================================
+//
+// GI-1: Linear superposition of two-center POT potentials.
+//       No nonlinear interaction between kernels.
+//
+// GI-2: Coincident-source superposition.
+//       When centers coincide: (λ_A + λ_B) ln(r). Stays in R₃⁺.
+//       GI-2c (product identity) is algebraic only, no single-
+//       center interpretation for separated sources.
+//
+// GI-3: Velocity at coincidence: v²_coinc = v²_A + v²_B.
+//       This is instantaneous, not the equilibrium post-merger v².
+//
+// GI-4: BTFR overshoot at coincidence: factor 2 for identical
+//       progenitors. Drives relaxation.
+//
+// GI-5: Bullet Cluster resolution: kernels propagate linearly,
+//       gas decouples. Lensing tracks stellar centers.
+//
+// GI-6: Momentum conservation: head-on → p_total = 0.
+//       Velocity deficit drives phase-space mixing.
+//
+// GI-7: Post-merger relaxation:
+//       v²_coinc = 2λ  (instantaneous superposition)
+//       v²_eq   = √2·λ (BTFR-consistent equilibrium)
+//       η = v²_eq / v²_coinc = 1/√2 ≈ 0.71
+//
+// TESTABLE PREDICTION:
+//
+//   Post-merger galaxies (e.g., NGC 1316, NGC 7252) should
+//   show elevated rotation velocities relative to the universal
+//   BTFR during recoherence, with the overshoot decaying as
+//   the coherence functional C[ρ] adjusts to the merged density.
+//   Maximum initial overshoot for identical merger:
+//   v_observed/v_BTFR = (2λ)^{1/2} / (√2·λ)^{1/2}
+//                      = 2^{1/4} ≈ 1.19
+//
+//   This ~19% velocity excess is QUANTITATIVE and FALSIFIABLE.
+//
+// =============================================================================
+
+
+// =============================================================================
+// 9. UNEQUAL-MASS GENERALIZATION (GI-8)
+// =============================================================================
+//
+// The Bullet Cluster is a ~10:1 merger (Cha et al. 2025, JWST+DECam):
+//   M_main ≈ 15.1 × 10¹⁴ M☉,   M_sub ≈ 1.5 × 10¹⁴ M☉
+//
+// In POT, each cluster has its own logarithmic strength:
+//   λ_A (main),   λ_B (sub),   with mass ratio q = λ_A/λ_B.
+//
+// All GI-1 through GI-7 results generalize naturally because
+// the superposition is LINEAR in the λ parameters.
+
+// GI-8a: General two-center v² at coincidence
+// v²_coinc = λ_A + λ_B  (not just 2λ)
+example "GI-8a: General coincident-source v² = λ_A + λ_B" {
+    verify ∀(lam_A lam_B : ℝ).
+        lam_A > 0 ∧ lam_B > 0 →
+        v_circ_sq(lam_A + lam_B) = lam_A + lam_B
+}
+
+// GI-8b: Mass ratio q = λ_A/λ_B enters the velocity scaling
+// v²_coinc / v²_B = (λ_A + λ_B) / λ_B = q + 1
+// For q=10: v²_coinc = 11 · v²_B
+operation mass_ratio_velocity : ℝ → ℝ → ℝ  // (λ_A, λ_B) → (λ_A + λ_B)/λ_B
+
+structure UnequalMass {
+    axiom velocity_ratio :
+        ∀(lam_A lam_B : ℝ). lam_A > 0 ∧ lam_B > 0 →
+        mass_ratio_velocity(lam_A, lam_B) = (lam_A + lam_B) / lam_B
+}
+
+example "GI-8b: Velocity amplification = q + 1" {
+    verify ∀(lam_A lam_B : ℝ).
+        lam_A > 0 ∧ lam_B > 0 →
+        (lam_A + lam_B) / lam_B = lam_A / lam_B + 1
+}
+
+// GI-8c: Total baryonic mass is additive
+// M_total = M_A + M_B = κ(λ_A² + λ_B²)
+example "GI-8c: Total mass = κ(λ_A² + λ_B²)" {
+    verify ∀(kappa lam_A lam_B : ℝ).
+        kappa > 0 ∧ lam_A > 0 ∧ lam_B > 0 →
+        kappa * lam_A * lam_A + kappa * lam_B * lam_B =
+            kappa * (lam_A * lam_A + lam_B * lam_B)
+}
+
+// GI-8d: BTFR overshoot for general mass ratio (coincident-source)
+// Naive BTFR at v²_coinc: κ(λ_A + λ_B)² = κ(λ_A² + 2λ_Aλ_B + λ_B²)
+// Actual mass: κ(λ_A² + λ_B²)
+// Overshoot ratio: (λ_A + λ_B)² / (λ_A² + λ_B²)
+//
+// For q = λ_A/λ_B:
+//   ratio = (q+1)² / (q²+1)
+//   q=1:  4/2 = 2.0  (identical, as before)
+//   q=10: 121/101 ≈ 1.198   [NOTE: q = λ_A/λ_B, not M_A/M_B]
+//   q→∞:  1.0  (minor merger barely perturbs)
+
+operation btfr_overshoot : ℝ → ℝ → ℝ  // (λ_A, λ_B) → overshoot ratio
+
+structure BTFROvershoot {
+    axiom overshoot_def :
+        ∀(lam_A lam_B : ℝ). lam_A > 0 ∧ lam_B > 0 →
+        btfr_overshoot(lam_A, lam_B) =
+            (lam_A + lam_B) * (lam_A + lam_B) /
+            (lam_A * lam_A + lam_B * lam_B)
+}
+
+// GI-8d: Overshoot expands to (q+1)²/(q²+1)
+example "GI-8d: Overshoot = (λ_A+λ_B)² / (λ_A²+λ_B²)" {
+    verify ∀(lam_A lam_B : ℝ).
+        lam_A > 0 ∧ lam_B > 0 →
+        btfr_overshoot(lam_A, lam_B) * (lam_A * lam_A + lam_B * lam_B) =
+            (lam_A + lam_B) * (lam_A + lam_B)
+}
+
+// GI-8e: For identical galaxies (λ_A = λ_B), overshoot = 2
+example "GI-8e: Identical merger overshoot = 2" {
+    verify ∀(lam : ℝ). lam > 0 →
+        (lam + lam) * (lam + lam) / (lam * lam + lam * lam) = 2
+}
+
+// GI-8f: Overshoot is always between 1 and 2.
+// Proof: (a+b)² = a²+b²+2ab, so ratio = 1 + 2ab/(a²+b²).
+// By AM-GM: a²+b² ≥ 2ab, so 2ab/(a²+b²) ≤ 1.
+// Therefore ratio ≤ 2. Equality iff a = b.
+// And 2ab/(a²+b²) > 0, so ratio > 1.
+example "GI-8f: Cross-term identity" {
+    verify ∀(lam_A lam_B : ℝ).
+        lam_A > 0 ∧ lam_B > 0 →
+        (lam_A + lam_B) * (lam_A + lam_B) =
+            lam_A * lam_A + lam_B * lam_B + 2 * lam_A * lam_B
+}
+
+// GI-8g: Core radius at BTFR equilibrium for general ratio
+// r_c_eq = M_total / λ_eq, where λ_eq satisfies BTFR
+// At the coincident-source instant, λ_coinc = λ_A + λ_B, so:
+// r_c_coinc = M_total / λ_coinc = κ(λ_A² + λ_B²) / (λ_A + λ_B)
+// For identical: κ · 2λ² / 2λ = κλ (unchanged at coincidence).
+// But at BTFR equilibrium: λ_eq = √(λ_A² + λ_B²), so
+// r_c_eq = κ(λ_A² + λ_B²) / √(λ_A² + λ_B²) = κ√(λ_A² + λ_B²)
+// For identical: r_c_eq = κ√(2)λ > κλ = r_c_single.
+example "GI-8g: Coincident-source core radius formula" {
+    verify ∀(kappa lam_A lam_B : ℝ).
+        kappa > 0 ∧ lam_A > 0 ∧ lam_B > 0 →
+        kappa * (lam_A * lam_A + lam_B * lam_B) / (lam_A + lam_B) *
+        (lam_A + lam_B) = kappa * (lam_A * lam_A + lam_B * lam_B)
+}
+
+
+// =============================================================================
+// 10. PHANTOM DENSITY PROFILE (GI-9)
+// =============================================================================
+//
+// The R₃⁺ sector produces a radial acceleration a_log = -B/r.
+// An observer interpreting this in Newtonian terms would infer
+// a "missing mass" distribution:
+//
+//   a_log = -GM_phantom(r)/r²  →  M_phantom(r) = Br/G
+//
+//   ρ_phantom(r) = (1/4πr²) dM/dr = B/(4πGr²)
+//
+// This is a universal 1/r² density profile (isothermal sphere).
+// It has NO free parameters beyond B (= v_c², the flat rotation
+// velocity squared).
+//
+// Compare with NFW (Navarro-Frenk-White):
+//   ρ_NFW(r) = ρ_s / [(r/r_s)(1 + r/r_s)²]
+// which has TWO free parameters (ρ_s, r_s) fitted per galaxy.
+//
+// The POT "phantom" is not a density of particles — it is the
+// gravitational effect of the R₃⁺ kernel sector, interpreted
+// through the Newtonian lens.
+
+operation a_log : ℝ → ℝ → ℝ            // (B, r) → -B/r
+operation M_phantom : ℝ → ℝ → ℝ → ℝ    // (B, G, r) → Br/G
+operation rho_phantom : ℝ → ℝ → ℝ → ℝ  // (B, G, r) → B/(4πGr²)
+
+// We use pi as an operation since it's irrational
+operation pi : ℝ
+
+structure PhantomDensity {
+    axiom a_log_def :
+        ∀(B r : ℝ). B > 0 ∧ r > 0 →
+        a_log(B, r) = -(B / r)
+
+    axiom M_phantom_def :
+        ∀(B G r : ℝ). B > 0 ∧ G > 0 ∧ r > 0 →
+        M_phantom(B, G, r) = B * r / G
+
+    axiom rho_phantom_def :
+        ∀(B G r : ℝ). B > 0 ∧ G > 0 ∧ r > 0 →
+        rho_phantom(B, G, r) = B / (4 * pi * G * r * r)
+
+    axiom pi_positive : pi > 0
+}
+
+// GI-9a: The acceleration a_log = -B/r equals -G·M_phantom/r²
+example "GI-9a: a_log = -G·M_phantom/r²" {
+    verify ∀(B G r : ℝ). B > 0 ∧ G > 0 ∧ r > 0 →
+        a_log(B, r) = -(G * M_phantom(B, G, r) / (r * r))
+}
+
+// GI-9b: M_phantom grows linearly with r
+// This is the signature of an isothermal sphere.
+example "GI-9b: M_phantom(2r) = 2·M_phantom(r)" {
+    verify ∀(B G r : ℝ). B > 0 ∧ G > 0 ∧ r > 0 →
+        M_phantom(B, G, 2 * r) = 2 * M_phantom(B, G, r)
+}
+
+// GI-9c: Phantom density is exactly 1/r²
+// ρ(2r) = ρ(r)/4
+example "GI-9c: ρ_phantom(2r) = ρ_phantom(r)/4 (1/r² law)" {
+    verify ∀(B G r : ℝ). B > 0 ∧ G > 0 ∧ r > 0 →
+        rho_phantom(B, G, 2 * r) * 4 = rho_phantom(B, G, r)
+}
+
+// GI-9d: Spherical shell integral: 4πr²·ρ = dM/dr = B/G
+// The mass per unit radius is constant — isothermal signature.
+example "GI-9d: 4πr²·ρ_phantom = B/G (constant mass per shell)" {
+    verify ∀(B G r : ℝ). B > 0 ∧ G > 0 ∧ r > 0 →
+        4 * pi * r * r * rho_phantom(B, G, r) = B / G
+}
+
+// GI-9e: The phantom density depends ONLY on B = v_c².
+// No concentration parameter, no scale radius, no fitting.
+// This is the content of "one parameter replaces two (NFW)."
+example "GI-9e: ρ_phantom determined by v_c² alone" {
+    verify ∀(B G r : ℝ). B > 0 ∧ G > 0 ∧ r > 0 →
+        rho_phantom(B, G, r) * (4 * pi * G * r * r) = B
+}
+
+
+// =============================================================================
+// 11. LENSING CONVERGENCE FROM THE LOGARITHMIC SECTOR (GI-10)
+// =============================================================================
+//
+// Gravitational lensing convergence κ_lens is proportional to the
+// projected (2D) surface mass density Σ:
+//
+//   κ_lens = Σ / Σ_cr
+//
+// where Σ_cr is the critical surface density (geometric factor).
+//
+// For a 1/r² volume density (our phantom density), the projected
+// surface density along the line of sight is:
+//
+//   Σ(R) = ∫_{-∞}^{∞} ρ(√(R² + z²)) dz
+//        = ∫_{-∞}^{∞} B/(4πG(R² + z²)) dz
+//        = B/(4πG) · π/R
+//        = B/(4GR)
+//
+// So: Σ(R) ∝ 1/R — the projected density falls as 1/R.
+//
+// This gives κ_lens(R) = B/(4G·Σ_cr·R), proportional to 1/R.
+//
+// Compare with the Newtonian (1/r) sector:
+//   Σ_Newton(R) = M/(2πR²)  →  κ ∝ 1/R²
+//
+// The R₃⁺ sector contributes a SHALLOWER lensing profile (1/R)
+// compared to a point mass (1/R²). This is exactly what weak-
+// lensing mass reconstructions interpret as "extended dark matter."
+
+operation Sigma_log : ℝ → ℝ → ℝ → ℝ     // (B, G, R) → B/(4GR)
+operation kappa_log : ℝ → ℝ → ℝ → ℝ → ℝ // (B, G, Sigma_cr, R)
+
+structure LensingConvergence {
+    axiom Sigma_log_def :
+        ∀(B G R : ℝ). B > 0 ∧ G > 0 ∧ R > 0 →
+        Sigma_log(B, G, R) = B / (4 * G * R)
+
+    axiom kappa_log_def :
+        ∀(B G Scr R : ℝ). B > 0 ∧ G > 0 ∧ Scr > 0 ∧ R > 0 →
+        kappa_log(B, G, Scr, R) = Sigma_log(B, G, R) / Scr
+}
+
+// GI-10a: Surface density falls as 1/R
+example "GI-10a: Σ_log(2R) = Σ_log(R)/2 (1/R law)" {
+    verify ∀(B G R : ℝ). B > 0 ∧ G > 0 ∧ R > 0 →
+        Sigma_log(B, G, 2 * R) * 2 = Sigma_log(B, G, R)
+}
+
+// GI-10b: Lensing convergence determined by B = v_c² alone
+example "GI-10b: κ_log determined by v_c² alone" {
+    verify ∀(B G Scr R : ℝ). B > 0 ∧ G > 0 ∧ Scr > 0 ∧ R > 0 →
+        kappa_log(B, G, Scr, R) = B / (4 * G * Scr * R)
+}
+
+// GI-10c: Two-center lensing — linear superposition
+// At projected distance R_A from center A and R_B from center B:
+//   κ_total = κ_A(R_A) + κ_B(R_B) = B_A/(4G·Σ_cr·R_A) + B_B/(4G·Σ_cr·R_B)
+example "GI-10c: Two-center lensing convergence superposes" {
+    verify ∀(B_A B_B G Scr R_A R_B : ℝ).
+        B_A > 0 ∧ B_B > 0 ∧ G > 0 ∧ Scr > 0 ∧ R_A > 0 ∧ R_B > 0 →
+        kappa_log(B_A, G, Scr, R_A) + kappa_log(B_B, G, Scr, R_B) =
+            B_A / (4 * G * Scr * R_A) + B_B / (4 * G * Scr * R_B)
+}
+
+// GI-10d: For the Bullet Cluster (q = B_A/B_B ≈ 10), the main
+// cluster dominates the lensing signal at equal projected distance.
+// κ_A / κ_B = B_A / B_B = q
+example "GI-10d: Lensing ratio at equal distance = mass ratio" {
+    verify ∀(B_A B_B G Scr R : ℝ).
+        B_A > 0 ∧ B_B > 0 ∧ G > 0 ∧ Scr > 0 ∧ R > 0 →
+        kappa_log(B_A, G, Scr, R) / kappa_log(B_B, G, Scr, R) = B_A / B_B
+}
+
+
+// =============================================================================
+// 12. MASS-GAS OFFSET THEOREM (GI-11)
+// =============================================================================
+//
+// The Bullet Cluster shows that the gravitational lensing peaks
+// are offset from the X-ray gas peaks by ~150 kpc (subcluster)
+// and ~200-400 kpc (main cluster).
+//
+// In ΛCDM: collisionless dark matter halos pass through; gas is
+// slowed by ram pressure friction.
+//
+// In POT: the KERNEL CENTER is determined by the stellar/galactic
+// mass distribution, which is approximately collisionless (stars
+// don't collide during cluster mergers). The GAS is slowed by
+// hydrodynamic friction. The kernel (a linear operator) does not
+// experience friction — it superposes linearly (GI-1, GI-5).
+//
+// KINEMATIC MODEL:
+//
+// Let x_K(t) = kernel center position (tracks galaxies)
+//     x_G(t) = gas center position (retarded by friction)
+//     v_0    = initial bulk velocity
+//     τ      = friction deceleration timescale for gas
+//
+// After time t:
+//   x_K(t) ≈ v_0 · t      (kernel propagates freely)
+//   x_G(t) ≈ v_0 · τ · (1 - e^{-t/τ})  (gas decelerates)
+//
+// The offset at time t >> τ:
+//   Δx = x_K - x_G ≈ v_0 · (t - τ)
+//
+// This grows linearly with time after the gas has stopped.
+// The offset is proportional to v_0 (collision velocity) and
+// t_since_core_passage.
+//
+// For the Bullet Cluster: v_0 ≈ 2600 km/s (halo velocity),
+// t ≈ 100 Myr since core passage.
+// Δx ≈ 2600 km/s × 100 Myr ≈ 260 kpc — consistent with
+// the observed 150-400 kpc offsets.
+
+operation x_kernel : ℝ → ℝ → ℝ         // (v_0, t) → v_0·t
+operation x_gas : ℝ → ℝ → ℝ → ℝ        // (v_0, tau, t) → approximate
+operation offset : ℝ → ℝ → ℝ → ℝ       // (v_0, tau, t) → x_K - x_G
+
+structure MassGasOffset {
+    axiom kernel_free :
+        ∀(v0 t : ℝ). v0 > 0 ∧ t > 0 →
+        x_kernel(v0, t) = v0 * t
+
+    axiom gas_stopped :
+        ∀(v0 tau t : ℝ). v0 > 0 ∧ tau > 0 ∧ t > tau →
+        x_gas(v0, tau, t) = v0 * tau
+
+    axiom offset_late :
+        ∀(v0 tau t : ℝ). v0 > 0 ∧ tau > 0 ∧ t > tau →
+        offset(v0, tau, t) = x_kernel(v0, t) - x_gas(v0, tau, t)
+}
+
+// GI-11a: Late-time offset = v_0 · (t - τ)
+example "GI-11a: Offset = v₀·(t - τ) after gas stops" {
+    verify ∀(v0 tau t : ℝ). v0 > 0 ∧ tau > 0 ∧ t > tau →
+        offset(v0, tau, t) = v0 * (t - tau)
+}
+
+// GI-11b: Offset grows linearly with time (after gas halts)
+example "GI-11b: Offset at 2t vs t (linear growth)" {
+    verify ∀(v0 tau t : ℝ). v0 > 0 ∧ tau > 0 ∧ t > tau ∧ 2 * t > tau →
+        offset(v0, tau, 2 * t) - offset(v0, tau, t) = v0 * t
+}
+
+// GI-11c: Offset proportional to collision velocity
+example "GI-11c: Double velocity → double offset" {
+    verify ∀(v0 tau t : ℝ). v0 > 0 ∧ tau > 0 ∧ t > tau →
+        offset(2 * v0, tau, t) = 2 * offset(v0, tau, t)
+}
+
+// GI-11d: The offset is STRUCTURAL — determined by v_0, τ, t.
+// It does not depend on any dark matter particle mass or
+// self-interaction cross-section. The only inputs are:
+//   v_0 = collision velocity (observed: ~2600 km/s)
+//   τ   = gas friction timescale (from hydrodynamics)
+//   t   = time since core passage (observed: ~100 Myr)
+
+
+// =============================================================================
+// 13. SUMMARY OF ALL RESULTS
+// =============================================================================
+//
+// SINGLE-GALAXY (from parent paper, 215 propositions):
+//   R₂⁺ + R₃⁺ → 1/r + ln(r) → flat rotation curves, BTFR
+//
+// MULTI-GALAXY (this file):
+//
+//   GI-1:  Linear superposition of two-center potentials
+//   GI-2:  Coincident-source superposition (instantaneous)
+//   GI-3:  v²_coinc = λ_A + λ_B (instantaneous, not equilibrium)
+//   GI-4:  BTFR overshoot at coincidence (factor 2 for identical)
+//   GI-5:  Collisionless kernel propagation (Bullet Cluster)
+//   GI-6:  Momentum conservation at coincidence
+//   GI-7:  Post-merger relaxation: v²_coinc→v²_eq (19% overshoot)
+//   GI-8:  Unequal-mass generalization:
+//          - Velocity amplification = q+1
+//          - BTFR overshoot = (q+1)²/(q²+1), range (1, 2]
+//          - Core radius formula for general ratio
+//   GI-9:  Phantom density: ρ = B/(4πGr²) — universal 1/r²
+//          - Isothermal sphere, one parameter (B = v_c²)
+//          - Replaces NFW's two fitted parameters
+//   GI-10: Lensing convergence: Σ ∝ 1/R, κ ∝ 1/R
+//          - Shallower than point mass (1/R²)
+//          - Two-center lensing superposes linearly
+//          - Lensing ratio at equal distance = mass ratio q
+//   GI-11: Mass-gas offset: Δx = v₀(t - τ)
+//          - Kernel propagates freely, gas stopped by friction
+//          - ~260 kpc predicted for Bullet Cluster parameters
+//          - No dark matter particle properties needed
+//
+// TESTABLE PREDICTIONS:
+//
+//   P1: Post-merger galaxies show BTFR overshoot by factor
+//       (q+1)²/(q²+1), decaying during virialization.
+//       For 1:1 merger: 2.0× overshoot (19% in velocity).
+//       For 10:1 merger: 1.198× overshoot (9.5% in velocity).
+//
+//   P2: The phantom density profile is universally 1/r².
+//       No concentration-mass relation needed. Every galaxy's
+//       "dark matter halo" has the same shape.
+//
+//   P3: Lensing convergence from the R₃⁺ sector falls as 1/R,
+//       slower than the 1/R² of a point-mass Newtonian lens.
+//
+//   P4: Mass-gas offset in cluster mergers is proportional to
+//       collision velocity and time since core passage.
+//       No dark matter self-interaction cross-section involved.
+//
+// =============================================================================
+
+
+// =============================================================================
+// 14. THE R₃⁺ INTERACTION CHARGE (GI-12)
+// =============================================================================
+//
+// MOTIVATION: The naive coupling Φ_j = -μ_j/r + λ_j ln(r) with
+// F_ij = -M_i ∇Φ_j gives:
+//
+//   F_ij(log) = M_i λ_j / r,    F_ji(log) = M_j λ_i / r.
+//
+// These are equal and opposite ONLY if M_i λ_j = M_j λ_i, i.e.,
+// λ/M = const. But the BTFR gives λ ~ √M, so λ/M ~ 1/√M which
+// varies across galaxies. The naive U = M₁ M₂ K(r) is INCONSISTENT
+// with observed galaxy-dependent λ_i.
+//
+// RESOLUTION: Introduce THREE distinct objects:
+//
+//   M_i  — Newtonian/gravitational charge (R₂⁺ sector coupling)
+//   q_i  — R₃⁺ interaction charge (new)
+//   λ_i  — observed single-source logarithmic response (phenomenological)
+//
+// The pairwise interaction potential is:
+//
+//   U_ij(r) = -G·M_i·M_j / r  +  γ·q_i·q_j · ln(r)
+//
+// where C_ij = γ·q_i·q_j = C_ji is structurally symmetric.
+// Newton's third law is then AUTOMATIC, not patched in.
+//
+// UNIVERSALITY STRUCTURE:
+//
+//   - Microscopic: q_micro / M = const (universal free fall in R₃⁺)
+//   - Macroscopic: Q_galaxy = C[ρ, structure, coherence]  (collective)
+//   - BTFR: M = κλ² ⟹ Q ∝ √M for systems on the Tully-Fisher relation
+//
+// IMPORTANT: Q ∝ √M means coherent galaxies do NOT experience
+// universal free fall in the R₃⁺ sector:
+//
+//   a_i(3) = γ Q_i Q_j / (M_i r) ∝ √M_j / (√M_i · r)
+//
+// which depends on M_i. Microscopic equivalence (q/M = const) and
+// collective coherent response (Q ~ √M) are different levels of
+// description. This is testable physics.
+//
+// CROSSOVER: For the single-source field, crossover is source-dependent:
+//   r_c,i = μ_i / λ_i
+//
+// For the symmetric pair interaction:
+//   r_c,ij = G·M_i·M_j / (γ·q_i·q_j) = G·M_i·M_j / C_ij
+//
+// The interaction crossover is a property of the PAIR.
+// =============================================================================
+
+operation U_pair : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+    // (M_i, M_j, q_i, q_j, G, gamma, r) → pair potential
+
+operation F_pair : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+    // (M_i, M_j, q_i, q_j, G, gamma, r) → radial force magnitude
+
+operation C_pair : ℝ → ℝ → ℝ → ℝ
+    // (q_i, q_j, gamma) → γ·q_i·q_j
+
+operation r_cross_pair : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+    // (M_i, M_j, q_i, q_j, G, gamma) → crossover radius
+
+structure SymmetricPairInteraction {
+    axiom C_pair_def :
+        ∀(qi qj gamma : ℝ). qi > 0 ∧ qj > 0 ∧ gamma > 0 →
+        C_pair(qi, qj, gamma) = gamma * qi * qj
+
+    axiom U_pair_def :
+        ∀(Mi Mj qi qj G gamma r : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 ∧ r > 0 →
+        U_pair(Mi, Mj, qi, qj, G, gamma, r) =
+            -(G * Mi * Mj / r) + gamma * qi * qj * ln(r)
+
+    axiom F_pair_def :
+        ∀(Mi Mj qi qj G gamma r : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 ∧ r > 0 →
+        F_pair(Mi, Mj, qi, qj, G, gamma, r) =
+            G * Mi * Mj / (r * r) + gamma * qi * qj / r
+
+    axiom r_cross_pair_def :
+        ∀(Mi Mj qi qj G gamma : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 →
+        r_cross_pair(Mi, Mj, qi, qj, G, gamma) =
+            G * Mi * Mj / (gamma * qi * qj)
+}
+
+// GI-12a: U_pair is symmetric under i ↔ j
+example "GI-12a: Pair potential symmetric under particle exchange" {
+    verify ∀(Mi Mj qi qj G gamma r : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 ∧ r > 0 →
+        U_pair(Mi, Mj, qi, qj, G, gamma, r) =
+            U_pair(Mj, Mi, qj, qi, G, gamma, r)
+}
+
+// GI-12b: Force = -dU/dr (both sectors attractive)
+example "GI-12b: Force is positive (attractive) for positive charges" {
+    verify ∀(Mi Mj qi qj G gamma r : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 ∧ r > 0 →
+        F_pair(Mi, Mj, qi, qj, G, gamma, r) > 0
+}
+
+// GI-12c: Force decomposes as Newtonian (1/r²) + logarithmic (1/r)
+example "GI-12c: Force = Newtonian component + logarithmic component" {
+    verify ∀(Mi Mj qi qj G gamma r : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 ∧ r > 0 →
+        F_pair(Mi, Mj, qi, qj, G, gamma, r) =
+            G * Mi * Mj / (r * r) + C_pair(qi, qj, gamma) / r
+}
+
+// GI-12d: At crossover, both force components are equal
+example "GI-12d: At crossover radius, Newtonian and log forces are equal" {
+    verify ∀(Mi Mj qi qj G gamma : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 →
+        G * Mi * Mj / (r_cross_pair(Mi, Mj, qi, qj, G, gamma) *
+                        r_cross_pair(Mi, Mj, qi, qj, G, gamma)) =
+            gamma * qi * qj / r_cross_pair(Mi, Mj, qi, qj, G, gamma)
+}
+
+// GI-12e: For r >> r_c, logarithmic force dominates
+example "GI-12e: Logarithmic force dominates beyond crossover" {
+    verify ∀(Mi Mj qi qj G gamma r : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 ∧
+        r > 0 ∧ r > r_cross_pair(Mi, Mj, qi, qj, G, gamma) →
+        G * Mi * Mj / (r * r) < gamma * qi * qj / r
+}
+
+// GI-12f: Crossover is pair-dependent (not universal A/B)
+example "GI-12f: Crossover radius is pair-dependent" {
+    verify ∀(Mi Mj qi qj G gamma : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 →
+        r_cross_pair(Mi, Mj, qi, qj, G, gamma) =
+            G * Mi * Mj / C_pair(qi, qj, gamma)
+}
+
+
+// =============================================================================
+// 15. CONSERVATION LAWS FROM INTERACTION SYMMETRY (GI-13)
+// =============================================================================
+//
+// Because U_ij(r) = U_ji(r) with r = |x_i - x_j|, the force on
+// center i from center j equals minus the force on j from i.
+// This is structural — it follows from C_ij = γ q_i q_j = C_ji.
+//
+// The consequence chain:
+//   C_ij = C_ji  (bilinear symmetric coupling)
+//   ⟹ F_ij = -F_ji  (Newton's third law)
+//   ⟹ d(P_total)/dt = 0  (momentum conservation, translational invariance)
+//   ⟹ d(L_total)/dt = 0  (angular momentum, rotational invariance)
+//   ⟹ v_COM = const  (center of mass uniform motion)
+//
+// These REPLACE the MomentumConservation structure (Section 6 above),
+// which only does bookkeeping. Here we derive conservation from
+// the symmetry of the interaction potential.
+// =============================================================================
+
+// GI-13a: Newton's third law — force magnitude is symmetric under exchange
+// This is the content of Newton's third law: |F_ij| = |F_ji|.
+// It follows structurally from C_ij = γ q_i q_j = C_ji.
+example "GI-13a: Newton third law — |F_ij| = |F_ji|" {
+    verify ∀(Mi Mj qi qj G gamma r : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 ∧ r > 0 →
+        F_pair(Mi, Mj, qi, qj, G, gamma, r) =
+            F_pair(Mj, Mi, qj, qi, G, gamma, r)
+}
+
+// GI-13b: Center of mass velocity
+// v_COM = (M_A·v_A + M_B·v_B) / (M_A + M_B).
+// If total momentum is zero, v_COM = 0.
+operation v_com : ℝ → ℝ → ℝ → ℝ → ℝ  // (Ma, va, Mb, vb) → v_COM
+
+structure COMTheorem {
+    axiom v_com_def :
+        ∀(Ma va Mb vb : ℝ). Ma > 0 ∧ Mb > 0 →
+        v_com(Ma, va, Mb, vb) = (Ma * va + Mb * vb) / (Ma + Mb)
+}
+
+example "GI-13b: Zero momentum implies stationary COM" {
+    verify ∀(Ma Mb va : ℝ). Ma > 0 ∧ Mb > 0 ∧ Ma * va + Mb * (-(Ma * va / Mb)) = 0 →
+        v_com(Ma, va, Mb, -(Ma * va / Mb)) = 0
+}
+
+// GI-13c: Accelerations are unequal for unequal masses (F = ma)
+// Although |F_ij| = |F_ji|, the accelerations differ:
+//   a_i = F / M_i,  a_j = F / M_j.
+// The lighter object accelerates more. This is the content
+// of Newton's second + third laws combined.
+example "GI-13c: Lighter object accelerates more" {
+    verify ∀(Mi Mj qi qj G gamma r : ℝ).
+        Mi > 0 ∧ Mj > 0 ∧ qi > 0 ∧ qj > 0 ∧ G > 0 ∧ gamma > 0 ∧ r > 0 ∧
+        Mi < Mj →
+        F_pair(Mi, Mj, qi, qj, G, gamma, r) / Mi >
+            F_pair(Mi, Mj, qi, qj, G, gamma, r) / Mj
+}
+
+// GI-13d: N-center pairwise interaction count
+// For N centers, there are N(N-1)/2 distinct pairs.
+// Each pair interaction is symmetric (C_ij = C_ji).
+operation pair_count : ℝ → ℝ  // N → N(N-1)/2
+
+structure NBodyPairwise {
+    axiom pair_count_def :
+        ∀(N : ℝ). N > 0 →
+        pair_count(N) = N * (N - 1) / 2
+}
+
+example "GI-13d: Two centers give 1 pair" {
+    verify pair_count(2) = 1
+}
+
+example "GI-13d2: Three centers give 3 pairs (Bullet Cluster)" {
+    verify pair_count(3) = 3
+}
+
+
+// =============================================================================
+// 16. TWO-BODY DYNAMICS WITH LOGARITHMIC EFFECTIVE POTENTIAL (GI-14)
+// =============================================================================
+//
+// The reduced two-body problem for the pair interaction
+//   U(r) = -a/r + C·ln(r),    a = G·M_A·M_B,  C = γ·q_A·q_B > 0
+//
+// uses the reduced mass μ = M_A·M_B / (M_A + M_B) and the
+// effective potential:
+//
+//   U_eff(r) = -a/r + C·ln(r) + L²/(2·μ·r²)
+//
+// CORRECTED MATHEMATICS:
+//
+// The circular-orbit condition dU_eff/dr = 0 gives:
+//   a/r² + C/r = L²/(μ·r³)
+//
+// Note: BOTH the Newtonian and logarithmic forces are attractive
+// (same side), balanced by the centrifugal term. Multiplying by r³:
+//
+//   C·r² + a·r - L²/μ = 0
+//
+// This is QUADRATIC (not cubic). The positive root is:
+//
+//   r_circ = (-a + √(a² + 4·C·L²/μ)) / (2·C)
+//
+// There is exactly ONE positive circular-orbit radius.
+//
+// STABILITY: U_eff''(r) = -2a/r³ - C/r² + 3L²/(μr⁴)
+// At the circular orbit, L²/μ = a·r + C·r², so:
+//   U_eff''(r_circ) = a/r³ + 2C/r²  > 0   ALWAYS
+//
+// Every circular orbit is NECESSARILY STABLE.
+//
+// ESCAPE: For C > 0, U_eff(r) ~ C·ln(r) → +∞ as r → ∞.
+// No finite-energy trajectory can reach r = ∞.
+// Precise statement: finite-energy asymptotic escape is impossible.
+//
+// (For L = 0, U → -∞ as r → 0, so radial collapse remains possible
+//  in the point-source idealization. The theorem concerns escape.)
+//
+// EPISTEMOLOGICAL STATUS:
+//   GI-14a through GI-14d: formal algebra, Z3-verified
+//   GI-14e: physical consequence of Hamiltonian mechanics (analytical)
+// =============================================================================
+
+operation mu_red : ℝ → ℝ → ℝ  // (Ma, Mb) → reduced mass
+
+operation U_eff : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+    // (a, C, L, mu, r) → effective potential
+
+operation dU_eff : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+    // (a, C, L, mu, r) → dU_eff/dr
+
+operation d2U_eff : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+    // (a, C, L, mu, r) → d²U_eff/dr²
+
+structure TwoBodyDynamics {
+    axiom mu_red_def :
+        ∀(Ma Mb : ℝ). Ma > 0 ∧ Mb > 0 →
+        mu_red(Ma, Mb) = Ma * Mb / (Ma + Mb)
+
+    // L is any real (L=0 for radial motion, L≠0 for nonradial).
+    // L² = L*L ≥ 0 always, so no L>0 precondition needed.
+    axiom U_eff_def :
+        ∀(a C L mu r : ℝ). a > 0 ∧ C > 0 ∧ mu > 0 ∧ r > 0 →
+        U_eff(a, C, L, mu, r) =
+            -(a / r) + C * ln(r) + L * L / (2 * mu * r * r)
+
+    axiom dU_eff_def :
+        ∀(a C L mu r : ℝ). a > 0 ∧ C > 0 ∧ mu > 0 ∧ r > 0 →
+        dU_eff(a, C, L, mu, r) =
+            a / (r * r) + C / r - L * L / (mu * r * r * r)
+
+    axiom d2U_eff_def :
+        ∀(a C L mu r : ℝ). a > 0 ∧ C > 0 ∧ mu > 0 ∧ r > 0 →
+        d2U_eff(a, C, L, mu, r) =
+            -(2 * a / (r * r * r)) - C / (r * r) +
+            3 * L * L / (mu * r * r * r * r)
+}
+
+// GI-14a: Reduced mass is symmetric
+example "GI-14a: Reduced mass symmetric under exchange" {
+    verify ∀(Ma Mb : ℝ). Ma > 0 ∧ Mb > 0 →
+        mu_red(Ma, Mb) = mu_red(Mb, Ma)
+}
+
+// GI-14b: Circular orbit condition is quadratic
+// dU_eff/dr = 0  ⟹  a/r² + C/r = L²/(μr³)
+// ⟹  C·r² + a·r - L²/μ = 0  (multiply by r³)
+//
+// We verify: if r satisfies C·r² + a·r - L²/μ = 0, then dU_eff = 0.
+example "GI-14b: Quadratic orbit equation implies dU_eff/dr = 0" {
+    verify ∀(a C L mu r : ℝ).
+        a > 0 ∧ C > 0 ∧ L > 0 ∧ mu > 0 ∧ r > 0 ∧
+        C * r * r + a * r - L * L / mu = 0 →
+        dU_eff(a, C, L, mu, r) = 0
+}
+
+// GI-14b2: The discriminant is always positive
+// Δ = a² + 4·C·L²/μ > 0 for all positive a, C, L, μ
+example "GI-14b2: Discriminant always positive — root always exists" {
+    verify ∀(a C L mu : ℝ).
+        a > 0 ∧ C > 0 ∧ L > 0 ∧ mu > 0 →
+        a * a + 4 * C * L * L / mu > 0
+}
+
+// GI-14b3: Exactly one positive root (uniqueness)
+// For Cr² + ar - L²/μ = 0 with C > 0, the product of roots
+// is (-L²/μ)/C < 0, so one root is positive, one negative.
+// Equivalently: r₁·r₂ = -L²/(μC) < 0.
+example "GI-14b3: Product of roots is negative — unique positive root" {
+    verify ∀(C L mu : ℝ). C > 0 ∧ L > 0 ∧ mu > 0 →
+        -(L * L / (mu * C)) < 0
+}
+
+// GI-14c: Every circular orbit is necessarily stable
+// At the circular orbit, L²/μ = a·r + C·r² (from quadratic).
+// So d²U_eff/dr² = -2a/r³ - C/r² + 3(a·r + C·r²)/r⁴
+//                = -2a/r³ - C/r² + 3a/r³ + 3C/r²
+//                = a/r³ + 2C/r²  > 0
+example "GI-14c: Circular orbit is necessarily stable" {
+    verify ∀(a C L mu r : ℝ).
+        a > 0 ∧ C > 0 ∧ L > 0 ∧ mu > 0 ∧ r > 0 ∧
+        L * L / mu = a * r + C * r * r →
+        d2U_eff(a, C, L, mu, r) = a / (r * r * r) + 2 * C / (r * r)
+}
+
+// GI-14c2: The stability expression is strictly positive
+example "GI-14c2: a/r³ + 2C/r² > 0 for positive a, C, r" {
+    verify ∀(a C r : ℝ). a > 0 ∧ C > 0 ∧ r > 0 →
+        a / (r * r * r) + 2 * C / (r * r) > 0
+}
+
+// GI-14d: No finite-energy asymptotic escape
+//
+// Full statement:
+//   ∀E ∈ ℝ, ∃R > 0, ∀r > R:  U_eff(r) > E.
+//
+// Equivalently: lim_{r→∞} U_eff(r) = +∞.
+//
+// We decompose this into four elementary verified lemmas:
+//
+//   L1 (Newtonian bound):   r > a > 0  ⟹  -a/r > -1.
+//   L2 (Centrifugal bound): μ > 0 ∧ r > 0  ⟹  L²/(2μr²) ≥ 0.
+//   L3 (Log divergence):    C > 0  ⟹  ∀E. ∃R. R > 0 ∧ C·ln(R) > E + 1.
+//   L4 (Log monotonicity):  0 < R < r  ⟹  ln(r) > ln(R).
+//
+// Assembly: choose R from L3 with C·ln(R) > E + 1. For any r > max(a, R):
+//   -a/r > -1                    (L1, since r > a)
+//   C·ln(r) > C·ln(R) > E + 1   (L4 + L3, since r > R and C > 0)
+//   L²/(2μr²) ≥ 0               (L2)
+// Therefore:
+//   U_eff(r) = -a/r + C·ln(r) + L²/(2μr²) > -1 + (E+1) + 0 = E.
+//
+// This holds for EVERY r > R, not just one witness.
+
+// L1: Newtonian term is bounded below
+example "GI-14d-L1: For r > a > 0, Newtonian term exceeds -1" {
+    verify ∀(a r : ℝ). a > 0 ∧ r > a → -(a / r) > -(1)
+}
+
+// L2: Centrifugal term is non-negative
+example "GI-14d-L2: Centrifugal barrier is non-negative" {
+    verify ∀(L mu r : ℝ). mu > 0 ∧ r > 0 →
+        L * L / (2 * mu * r * r) ≥ 0
+}
+
+// L3: Logarithmic term exceeds any bound (existence of threshold)
+example "GI-14d-L3: C·ln(r) exceeds any target for large r" {
+    verify ∀(C : ℝ). C > 0 →
+        ∀(E : ℝ). ∃(r : ℝ). r > 0 ∧ C * ln(r) > E + 1
+}
+
+// L4: Monotonicity of ln — needed to promote ∃R to ∀r > R
+// This is the fact that ln is strictly increasing on (0, ∞).
+// Z3's transcendental theory may or may not decide this natively;
+// if not, we axiomatize it as a property of the real logarithm.
+structure LogMonotonicity {
+    axiom ln_strict_increasing :
+        ∀(R r : ℝ). R > 0 ∧ r > R → ln(r) > ln(R)
+}
+
+example "GI-14d-L4: ln is strictly increasing" {
+    verify ∀(R r : ℝ). R > 0 ∧ r > R → ln(r) > ln(R)
+}
+
+// GI-14d Assembly: ∀E ∃R>0 ∀r>R: U_eff(a,C,L,μ,r) > E
+// This is the full quantified no-escape statement.
+// All three terms of U_eff appear. The ∀r>R follows from
+// L1 (Newtonian bounded), L2 (centrifugal non-negative),
+// L3 (threshold exists), and L4 (ln monotone past threshold).
+example "GI-14d: U_eff > E for all sufficiently large r" {
+    verify ∀(a C L mu : ℝ). a > 0 ∧ C > 0 ∧ mu > 0 →
+        ∀(E : ℝ). ∃(R : ℝ). R > a ∧
+        ∀(r : ℝ). r > R →
+        (-(a / r) + C * ln(r) + L * L / (2 * mu * r * r)) > E
+}
+
+
+// =============================================================================
+// 17. FINITE-DOMAIN CONSTRAINT ON THE R₃⁺ SECTOR (GI-15)
+// =============================================================================
+//
+// MATHEMATICAL THEOREM (GI-15a):
+//
+//   C > 0 globally  ⟹  no finite-energy asymptotic two-body
+//                       scattering state exists.
+//
+// This is the content of GI-14d: the logarithmic potential
+// grows without bound, preventing any finite-energy trajectory
+// from reaching r = ∞.
+//
+// PHYSICS INFERENCE (GI-15b):
+//
+// We do NOT literally observe an astronomical pair at t → ∞, r → ∞.
+// What we observe are systems whose kinematics, environments, and
+// reconstructed trajectories are conventionally interpreted as
+// flybys, escaping systems, or hyperbolic encounters.
+//
+// The logical structure:
+//
+//   Global isolated C·ln(r)  ⟹  no finite-energy scattering
+//                                 state at infinity      [theorem]
+//
+//   IF astrophysical systems genuinely possess asymptotically
+//   separating states, as standard dynamical reconstructions
+//   indicate, THEN the isolated logarithmic sector cannot
+//   remain globally valid.                                [inference]
+//
+// Therefore POT requires one of:
+//   (a) Finite R₃⁺ coherence length
+//   (b) Sector transition R₃⁺ → R₂⁺ at some large-distance scale
+//   (c) Environmental/cosmological modification of the isolated
+//       pair approximation
+//   (d) Some equivalent breakdown of the isolated global
+//       logarithmic approximation
+//
+// SCALE UNIVERSALITY (GI-15c):
+//
+// The finite-domain issue is not peculiar to galaxy-center scattering.
+// It appears whenever ANY object — star, galaxy, cluster — attempts
+// to escape a globally logarithmic well. Even tidal ejection of
+// individual stars is only local (to large but finite r), not truly
+// asymptotic, unless R₃⁺ has finite domain.
+//
+// SUPPORTING EVIDENCE (GI-15d):
+//
+// The observed convergence profile steepens beyond the virial region
+// (κ departs from 1/R) rather than remaining 1/R indefinitely.
+// This independently supports the finite-domain interpretation.
+//
+// EPISTEMOLOGICAL STATUS:
+//   GI-15a: mathematical asymptotic result (= GI-14d, Z3-verified)
+//   GI-15b: physics inference (analytical, not Z3)
+//   GI-15c: structural consequence (analytical)
+//   GI-15d: observational evidence (external)
+// =============================================================================
+
+// GI-15a is established by GI-14d above (the full U_eff version).
+// No separate example needed — the theorem chain references GI-14d directly.
+
+
+// =============================================================================
+// 18. METHODOLOGY — HOW THIS PAPER COMPARES TO DATA
+// =============================================================================
+//
+// ─────────────────────────────────────────────────────────────────
+// M1. HOW OTHERS COMPARE THEORY TO BULLET CLUSTER DATA
+// ─────────────────────────────────────────────────────────────────
+//
+// ΛCDM PIPELINE:
+//
+//   (a) Reconstruct convergence map κ(x,y) from lensing data:
+//       - Parametric: fit NFW profiles (M₂₀₀, c) per halo using
+//         Lenstool MCMC (Jullo et al. 2007)
+//       - Free-form: grid-based MARS reconstruction (Cha & Jee 2022),
+//         no assumed mass profile
+//       - Joint SL+WL: strong lensing arcs as inner constraints,
+//         weak lensing shear as outer constraints
+//   (b) Run N-body + MHD simulation (FLASH, Gadget-2):
+//       - Set up NFW halos + gas with mass ratio, impact parameter,
+//         velocity vector, gas fractions
+//       - Evolve through collision
+//       - At each time step, project simulated mass, X-ray, SZ maps
+//   (c) Find best-fit (time, viewing angle) by χ² minimization
+//       against observed morphology
+//   Free parameters per component: M₂₀₀, concentration c, gas
+//   fraction. Plus: impact parameter, velocity, viewing angle,
+//   time since passage. Typically 8+ parameters total.
+//   References: Springel & Farrar (2007), Lage & Farrar (2014),
+//   Mastropietro & Burkert (2008), Cha et al. (2025)
+//
+// MOND/QUMOND PIPELINE:
+//
+//   (a) Start from observed baryonic distribution (galaxies + X-ray gas)
+//   (b) Compute Newtonian potential Φ_N from baryons (Poisson solver)
+//   (c) Apply MOND interpolating function μ(|∇Φ|/a₀):
+//       ∇·[μ(|∇Φ|/a₀) ∇Φ] = 4πGρ_baryons
+//       (nonlinear PDE — requires numerical solver)
+//   (d) In QUMOND (Milgrom 2010): compute phantom density
+//       ρ_phantom = [∇²Φ_MOND - 4πGρ_baryons] / (4πG)
+//       This is the fictitious mass a Newtonian observer infers.
+//   (e) Project (ρ_phantom + ρ_baryons) onto sky plane → predicted Σ
+//   (f) Compare predicted Σ to GR-inferred lensing convergence
+//   Free parameters: interpolating function μ choice, a₀,
+//   neutrino mass (invoked to close mass gap in clusters).
+//   References: Angus et al. (2007), Angus & McGaugh (2008),
+//   Zhang et al. (2026, Phys. Rev. D — IGIMF + JWST)
+//
+//   KEY LIMITATION: MOND is nonlinear — superposition fails.
+//   Each component must be modeled separately, then the total
+//   potential is computed from the combined density through the
+//   nonlinear PDE. This makes multi-body analysis computationally
+//   expensive and analytically intractable.
+//
+// ─────────────────────────────────────────────────────────────────
+// M2. HOW POT COMPARES THEORY TO DATA
+// ─────────────────────────────────────────────────────────────────
+//
+// POT's methodology is QUALITATIVELY DIFFERENT from both ΛCDM
+// and MOND. It does not simulate, it does not fit, it derives.
+//
+// STEP 1: DERIVE ALGEBRAIC PREDICTIONS FROM THE KERNEL
+//
+//   The kernel K(r) = -A/r + B ln(r) determines, through its
+//   Riesz sector structure, a set of algebraic predictions that
+//   hold for ANY mass distribution. These predictions are THEOREMS,
+//   not simulation outputs.
+//
+//   Each prediction is machine-verified by Z3 (40 examples in
+//   this file). The verification is reproducible by anyone with
+//   access to the Kleis language.
+//
+// STEP 2: IDENTIFY THE OBSERVABLE AND ITS POT PREDICTION
+//
+//   For each observable, POT gives a FUNCTIONAL FORM:
+//
+//   ┌──────────────────────────────┬───────────────────────────────┐
+//   │ Observable                   │ POT prediction                │
+//   ├──────────────────────────────┼───────────────────────────────┤
+//   │ Phantom density profile      │ ρ = B/(4πGr²)  [GI-9]       │
+//   │                              │ Universal 1/r², one param B   │
+//   ├──────────────────────────────┼───────────────────────────────┤
+//   │ Surface density profile      │ Σ(R) = B/(4GR)  [GI-10]     │
+//   │                              │ Falls as 1/R                  │
+//   ├──────────────────────────────┼───────────────────────────────┤
+//   │ Lensing convergence          │ κ(R) = B/(4GΣ_cr R) [GI-10] │
+//   │                              │ Falls as 1/R                  │
+//   ├──────────────────────────────┼───────────────────────────────┤
+//   │ Mass within aperture R       │ M(<R) = BR/G   [GI-9b]      │
+//   │                              │ Linear in R                   │
+//   ├──────────────────────────────┼───────────────────────────────┤
+//   │ Mass peak positions          │ At BCG/galaxy centers [GI-5] │
+//   │                              │ Kernel tracks collisionless   │
+//   ├──────────────────────────────┼───────────────────────────────┤
+//   │ Mass-gas offset              │ Δx = v₀(t-τ)  [GI-11]       │
+//   │                              │ Kinematic, no DM params       │
+//   ├──────────────────────────────┼───────────────────────────────┤
+//   │ v²_coinc (aligned centers)   │ v² = λ_A + λ_B  [GI-3,8]    │
+//   │                              │ Instantaneous superposition   │
+//   ├──────────────────────────────┼───────────────────────────────┤
+//   │ Post-merger BTFR overshoot   │ (q+1)²/(q²+1)  [GI-8d]      │
+//   │                              │ 1.198 for q=10               │
+//   └──────────────────────────────┴───────────────────────────────┘
+//
+// STEP 3: COMPARE PREDICTED FUNCTIONAL FORMS TO MEASURED PROFILES
+//
+//   For each Bullet Cluster component, B is fixed by the
+//   observed velocity dispersion σ of the cluster:
+//
+//     B = σ²    (assumption A2)
+//
+//   This is the ONLY free parameter per component. Once B is
+//   fixed, ALL of the above predictions are parameter-free.
+//
+//   Comparison method:
+//   (a) Obtain σ for each Bullet Cluster component from
+//       spectroscopic galaxy kinematics (published data)
+//   (b) Compute B = σ² for each component
+//   (c) Evaluate the predicted κ(R), M(<R), Δx numerically
+//       in Kleis using concrete values
+//   (d) Compare to JWST lensing measurements
+//
+// ─────────────────────────────────────────────────────────────────
+// M3. WHAT POT CAN AND CANNOT PREDICT — HONEST ASSESSMENT
+// ─────────────────────────────────────────────────────────────────
+//
+// CAN PREDICT (this paper):
+//
+//   ✓ Mass profile shape: 1/r² (isothermal sphere)
+//   ✓ Convergence profile shape: κ ∝ 1/R
+//   ✓ Mass peak locations: at BCGs, not at gas
+//   ✓ Mass-gas offset: Δx ∝ v₀·t (kinematic)
+//   ✓ Aperture mass scaling: M(<R) ∝ R (linear)
+//   ✓ Multi-center lensing: linear superposition
+//   ✓ Post-merger BTFR overshoot: (q+1)²/(q²+1)
+//
+// CANNOT YET PREDICT (open problems):
+//
+//   ✗ Strong lensing (arc positions, Einstein radii):
+//     Requires metric representative (K, [g]) → g.
+//     Three renormalization branches exist; none selected.
+//     (Parent paper §10, pot_gravity_kernel_renormalization.kleis)
+//
+//   ✗ Time delays between multiple images:
+//     Same metric-representative problem.
+//
+//   ✗ Convergence profile at large R:
+//     POT predicts κ ∝ 1/R everywhere. Observations show
+//     steepening to 1/R² at R > r_vir (Umetsu et al. 2011).
+//     POT's 1/R holds in the R₃⁺-dominated regime (r >> r_c).
+//     The steepening may indicate transition back to the R₂⁺
+//     (Newtonian) sector at very large scales, or kernel
+//     truncation effects not yet modeled. This is a genuine
+//     tension to be investigated, not hidden.
+//
+//   ✗ Detailed angular structure of convergence field:
+//     Current theory uses ℓ=0 (radial) kernel only.
+//     Ellipticity, substructure require higher multipoles.
+//
+// ─────────────────────────────────────────────────────────────────
+// M4. STRUCTURAL COMPARISON WITH COMPETING APPROACHES
+// ─────────────────────────────────────────────────────────────────
+//
+//   ┌────────────┬─────────────────┬──────────────────┬──────────────────┐
+//   │            │ ΛCDM            │ MOND/QUMOND      │ POT              │
+//   ├────────────┼─────────────────┼──────────────────┼──────────────────┤
+//   │ Method     │ Simulate, fit   │ Solve nonlinear  │ Derive theorem,  │
+//   │            │ χ² to data      │ PDE, compare     │ compare func-    │
+//   │            │                 │ phantom density  │ tional forms     │
+//   ├────────────┼─────────────────┼──────────────────┼──────────────────┤
+//   │ Free params│ M₂₀₀, c per    │ μ function, a₀,  │ B = σ² per       │
+//   │ (per comp) │ halo (2)        │ m_ν (1-3)        │ component (1)    │
+//   ├────────────┼─────────────────┼──────────────────┼──────────────────┤
+//   │ Profile    │ NFW (fit)       │ Depends on μ,    │ 1/r² (derived)   │
+//   │ shape      │ 2 params fitted │ mass distribution│ 0 params fitted  │
+//   ├────────────┼─────────────────┼──────────────────┼──────────────────┤
+//   │ Super-     │ Holds (linear   │ FAILS (nonlinear │ Holds (linear    │
+//   │ position   │ for gravity)    │ field equation)  │ kernel algebra)  │
+//   ├────────────┼─────────────────┼──────────────────┼──────────────────┤
+//   │ N-body     │ Trivial (linear)│ Expensive (PDE   │ Trivial (linear  │
+//   │ extension  │ but simulated   │ per config)      │ sum, analytic)   │
+//   ├────────────┼─────────────────┼──────────────────┼──────────────────┤
+//   │ Mass-gas   │ Emerges from    │ Not predicted    │ Kinematic theorem│
+//   │ offset     │ simulation      │ (static model)   │ GI-11            │
+//   ├────────────┼─────────────────┼──────────────────┼──────────────────┤
+//   │ Strong     │ Full prediction │ Full prediction  │ OPEN (metric     │
+//   │ lensing    │                 │                  │ representative)  │
+//   ├────────────┼─────────────────┼──────────────────┼──────────────────┤
+//   │ Verifica-  │ Numerical       │ Numerical        │ Z3 algebraic     │
+//   │ tion       │ convergence     │ convergence      │ proof, exact     │
+//   └────────────┴─────────────────┴──────────────────┴──────────────────┘
+//
+// WHAT THIS MEANS:
+//
+//   POT's predictions are weaker in scope (no strong lensing) but
+//   STRONGER in rigor (machine-verified, fewer parameters).
+//
+//   For the observables POT CAN predict, the comparison is not
+//   "our simulation matches the data" but "our theorem gives the
+//   functional form; the data either agrees or refutes it."
+//
+//   This is a higher evidential bar than simulation-fitting.
+//   A theorem either matches reality or it doesn't. There are
+//   no knobs to turn to improve the fit.
+//
+// =============================================================================

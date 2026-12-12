@@ -50,6 +50,17 @@ define e_exp(a) = e_op("exp", Cons(a, Nil))
 define e_ln(a) = e_op("ln", Cons(a, Nil))
 define e_sqrt(a) = e_op("sqrt", Cons(a, Nil))
 
+// Ordered fiber-algebra product (non-commutative: order matters)
+// fiber_prod(A, B) represents A ∘ B in the endomorphism algebra.
+// The simplifier preserves argument order and never commutes factors.
+// Use for gauge-covariant left-multiplication B_μ · F, curvature products C·C, etc.
+// Use e_mul for ordinary scalar coefficient multiplication.
+define fiber_prod(a, b) = e_op("fiber_prod", Cons(a, Cons(b, Nil)))
+
+// Fiber commutator: [A, B] = A∘B − B∘A
+define fiber_comm(a, b) =
+    e_add(fiber_prod(a, b), e_neg(fiber_prod(b, a)))
+
 // ============================================
 // Symbolic Differentiation: D(e, x)
 // ============================================
@@ -143,6 +154,14 @@ define diff_op(op_name, args, var_name) = match op_name {
         | _ => num(0)
     }
     
+    // Ordered fiber product: d/dx(A∘B) = (dA/dx)∘B + A∘(dB/dx)
+    // Preserves non-commutative ordering through Leibniz rule.
+    "fiber_prod" => match args {
+        Cons(f, Cons(g, Nil)) =>
+            e_add(fiber_prod(diff(f, var_name), g), fiber_prod(f, diff(g, var_name)))
+        | _ => num(0)
+    }
+
     // Unknown operation - treat as constant
     _ => num(0)
 }
@@ -224,6 +243,11 @@ define simplify_once(e) = match e {
     EOperation("sqrt", Cons(ENumber(0), Nil)) => num(0)
     EOperation("sqrt", Cons(ENumber(1), Nil)) => num(1)
     
+    // Fiber product zero rules (non-commutative, order-preserving)
+    // 0 ∘ A = 0, A ∘ 0 = 0
+    EOperation("fiber_prod", Cons(ENumber(0), Cons(_, Nil))) => num(0)
+    EOperation("fiber_prod", Cons(_, Cons(ENumber(0), Nil))) => num(0)
+
     // No rule matched
     _ => e
 }

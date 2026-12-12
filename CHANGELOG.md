@@ -1,5 +1,8 @@
 # Changelog
 
+> Current working-tree additions are recorded below as unreleased. Their presence
+> does not indicate a new release or a passing combined test run.
+
 All notable changes to Kleis will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
@@ -8,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+
+### Working-tree update — 2026-12-11
+
+- Added default-enabled `egg-simplify`, theory MCP simplification tools, deep
+  expansion, opaque controls, simplification statistics and CSE recovery.
+- Added partial width-aware bit-vector inference and native Z3 comparisons,
+  extraction, extension, concatenation and multiplexing.
+- Improved implication associativity, long conditional parsing, precedence-aware
+  printing, symbolic equality handling and datatype-match translation.
+- Added tactic composition, optional Z3 pre-simplification and solver diagnostics.
+- Added bit-vector/Z3, CSE and datatype regression suites; expanded existing tests.
+- Added KDP book template, simplification/build scripts and publication updates.
+- Recorded partial implementation, schema drift and pending validation in
+  [current status](docs/development/CURRENT_STATUS.md). Tests were not rerun for
+  this documentation review; older unreleased entries below are retained.
 
 ### Added
 - Structural editor primitive templates (□ = □, □ + □, □ − □, □·□, −□, ±)

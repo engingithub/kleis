@@ -1,0 +1,216 @@
+// ============================================================================
+// Bellman-Krylov Pipeline Policy — Formal Consistency Check
+// ============================================================================
+//
+// Formalizes the iterative LLVM compilation pipeline from SKILL.md:
+//   bellman_k{n}.c → Wasm → wasm2c → k_mono_k{n}.c → bellman_k{n+1}.c
+//
+// The axioms capture what each file MUST and MUST NOT contain.
+// Z3 checks that the rules are jointly satisfiable (no contradictions).
+//
+// Usage:
+//   kleis test examples/policies/bellman_pipeline_policy.kleis
+//
+// ============================================================================
+
+
+// ============================================================================
+// ONTOLOGY — flat predicates over integer levels
+// ============================================================================
+//
+// All predicates take integer level indices.
+// file_level = which bellman_k{n}.c file we're talking about
+// content_level = which Bellman level's content (k_j, a_j, etc.)
+
+// Whether bellman_k{file}.c contains the OPTIMIZED k_{content} from wasm2c
+operation has_optimized : ℤ × ℤ → Bool
+
+// Whether bellman_k{file}.c contains the a_{content} FORMULA
+operation has_formula_a : ℤ × ℤ → Bool
+
+// Whether bellman_k{file}.c contains the k_{content} formula (new level)
+operation has_formula_k : ℤ × ℤ → Bool
+
+// Whether bellman_k{file}.c contains ORIGINAL SOURCE for k_{content}
+operation has_original_k : ℤ × ℤ → Bool
+
+// Whether bellman_k{file}.c contains ORIGINAL SOURCE for a_{content}
+operation has_original_a : ℤ × ℤ → Bool
+
+// Whether bellman_k{file}.c has game logic helpers
+operation has_helpers : ℤ → Bool
+
+// Whether content at level j in file n is ALWAYS_INLINE
+operation is_inlined : ℤ × ℤ → Bool
+
+// Whether k_{n} is the exported function in bellman_k{n}.c
+operation is_exported_fn : ℤ × ℤ → Bool
+
+// Whether k_mono_k{src} feeds into bellman_k{dst}
+operation feeds_into : ℤ × ℤ → Bool
+
+// Whether the wasm2c output for level n has inter-level function calls
+operation has_calls : ℤ → Bool
+
+
+// ============================================================================
+// PIPELINE RULES: What bellman_k{n}.c contains (n ≥ 4, iterative)
+// ============================================================================
+
+structure FileContents {
+    // Rule 1: Every bellman file has game helpers
+    axiom helpers : ∀(n : ℤ). n ≥ 4 → has_helpers(n)
+
+    // Rule 2: bellman_k{n}.c has OPTIMIZED k_{n-1} from k_mono_k{n-1}.c
+    axiom has_opt : ∀(n : ℤ). n ≥ 4 → has_optimized(n, n - 1)
+
+    // Rule 3: bellman_k{n}.c has a_{n-1} formula
+    axiom has_an : ∀(n : ℤ). n ≥ 4 → has_formula_a(n, n - 1)
+
+    // Rule 4: bellman_k{n}.c has k_n formula (the new level)
+    axiom has_kn : ∀(n : ℤ). n ≥ 4 → has_formula_k(n, n)
+}
+
+
+// ============================================================================
+// EXCLUSION RULES: What bellman_k{n}.c does NOT contain
+// ============================================================================
+
+structure Exclusion {
+    // Rule 5: No original source for k_j where j < n-1
+    // (those are baked into the optimized k_{n-1})
+    axiom no_orig_k : ∀(n : ℤ, j : ℤ).
+        n ≥ 4 ∧ j ≥ 1 ∧ j < n - 1 → ¬has_original_k(n, j)
+
+    // Rule 6: No original source for a_j where j < n-1
+    axiom no_orig_a : ∀(n : ℤ, j : ℤ).
+        n ≥ 4 ∧ j ≥ 1 ∧ j < n - 1 → ¬has_original_a(n, j)
+}
+
+
+// ============================================================================
+// INLINING RULES
+// ============================================================================
+
+structure Inlining {
+    // Rule 7: Optimized k_{n-1} is ALWAYS_INLINE
+    axiom opt_inlined : ∀(n : ℤ). n ≥ 4 → is_inlined(n, n - 1)
+
+    // Rule 8: k_n (the new level) is EXPORTED, not inlined
+    axiom kn_exported : ∀(n : ℤ). n ≥ 4 → is_exported_fn(n, n)
+
+    // Rule 9: Exported function is NOT inlined
+    axiom exported_not_inlined : ∀(n : ℤ). n ≥ 4 →
+        is_exported_fn(n, n) → ¬is_inlined(n, n)
+}
+
+
+// ============================================================================
+// FEED-FORWARD: k_mono output feeds into next level only
+// ============================================================================
+
+structure FeedForward {
+    // Rule 10: k_mono_k{n} feeds into bellman_k{n+1}
+    axiom forward : ∀(n : ℤ). n ≥ 3 → feeds_into(n, n + 1)
+
+    // Rule 11: No self-loops
+    axiom no_self : ∀(n : ℤ). n ≥ 3 → ¬feeds_into(n, n)
+
+    // Rule 12: No backward edges
+    axiom no_back : ∀(n : ℤ, m : ℤ). n ≥ 3 ∧ m ≤ n → ¬feeds_into(n, m)
+}
+
+
+// ============================================================================
+// INLINING GUARANTEE
+// ============================================================================
+
+structure InliningGuarantee {
+    axiom flat : ∀(n : ℤ). n ≥ 4 ∧
+        is_inlined(n, n - 1) ∧
+        is_exported_fn(n, n) ∧
+        ¬is_inlined(n, n)
+        → ¬has_calls(n)
+}
+
+
+// ============================================================================
+// BOOTSTRAP: bellman_k3.c is special (uses original source)
+// ============================================================================
+
+structure Bootstrap {
+    axiom boot_helpers : has_helpers(3)
+    axiom boot_orig_k1 : has_original_k(3, 1)
+    axiom boot_orig_a1 : has_original_a(3, 1)
+    axiom boot_orig_k2 : has_original_k(3, 2)
+    axiom boot_orig_a2 : has_original_a(3, 2)
+    axiom boot_export : is_exported_fn(3, 3)
+}
+
+
+// ============================================================================
+// CONSISTENCY CHECKS — Z3 verifies these
+// ============================================================================
+
+// Check 1: Level 4 file contents are jointly satisfiable
+example "level 4: has optimized k3, no original k1/k2" {
+    assert(has_helpers(4)
+         ∧ has_optimized(4, 3)
+         ∧ has_formula_a(4, 3)
+         ∧ has_formula_k(4, 4)
+         ∧ ¬has_original_k(4, 1)
+         ∧ ¬has_original_k(4, 2)
+         ∧ ¬has_original_a(4, 1)
+         ∧ ¬has_original_a(4, 2))
+}
+
+// Check 2: Level 5 file contents are jointly satisfiable
+example "level 5: has optimized k4, no original k1/k2/k3" {
+    assert(has_helpers(5)
+         ∧ has_optimized(5, 4)
+         ∧ has_formula_a(5, 4)
+         ∧ has_formula_k(5, 5)
+         ∧ ¬has_original_k(5, 1)
+         ∧ ¬has_original_k(5, 2)
+         ∧ ¬has_original_k(5, 3)
+         ∧ ¬has_original_a(5, 1)
+         ∧ ¬has_original_a(5, 2)
+         ∧ ¬has_original_a(5, 3))
+}
+
+// Check 3: Inlining rules produce flat output
+example "level 5: inlining produces flat k5" {
+    assert(is_inlined(5, 4)
+         ∧ is_exported_fn(5, 5)
+         ∧ ¬is_inlined(5, 5)
+         ∧ ¬has_calls(5))
+}
+
+// Check 4: Feed-forward is strictly monotone
+example "feed-forward: k_mono_k4 → bellman_k5 only" {
+    assert(feeds_into(4, 5)
+         ∧ ¬feeds_into(4, 4)
+         ∧ ¬feeds_into(4, 3)
+         ∧ ¬feeds_into(4, 2))
+}
+
+// Check 5: Bootstrap (level 3) has original source, level 4 does not
+example "bootstrap exception does not conflict with iteration" {
+    assert(has_original_k(3, 1)
+         ∧ has_original_k(3, 2)
+         ∧ ¬has_original_k(4, 1)
+         ∧ ¬has_original_k(4, 2))
+}
+
+// Check 6: The WRONG approach is excluded — no original k1/k2/k3 in k5
+example "wrong approach excluded: no original source in bellman_k5" {
+    assert(¬has_original_k(5, 1)
+         ∧ ¬has_original_k(5, 2)
+         ∧ ¬has_original_k(5, 3))
+}
+
+// Check 7: Universal exclusion holds for all iterative levels
+example "universal: no original source below n-1 for any n >= 4" {
+    assert(∀(n : ℤ, j : ℤ).
+        n ≥ 4 ∧ j ≥ 1 ∧ j < n - 1 → ¬has_original_k(n, j))
+}

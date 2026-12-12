@@ -1,5 +1,10 @@
 # Kleis Operator & Function Inventory
 
+**2026-12-11 update:** implication is right-associative (`A → B → C` means
+`A → (B → C)`). The Z3 backend also implements `bvuge`, `bvugt`, `bvsge`,
+`bvsgt`, `extract`, `zext`, `sext`, `bvconcat` and `bvmux` for supported operands.
+See the [bit-vector manual](manual/src/chapters/16-bit-vectors.md) for limitations.
+
 > Generated from parser (`src/kleis_parser.rs`) and evaluator (`src/evaluator.rs`)
 
 ## 1. Arithmetic Operators (Parser)

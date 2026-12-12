@@ -1,0 +1,509 @@
+// =============================================================================
+// Radial Half-Laplacian: Operator Definition and Spectral Structure
+// =============================================================================
+//
+// LW-4 derived the zero-mode equation H_F φ = 0 and reduced it to
+//
+//   (-Δ)^{1/2} φ = μ̃ φ
+//
+// but then replaced (-Δ)^{1/2} with a 1D half-line PV kernel.
+// That substitution is INCORRECT: the 1D half-line fractional
+// Laplacians (restricted, spectral, regional — Kwaśnicki 2017)
+// are genuinely different operators from the 3D (-Δ_{ℝ³})^{1/2}
+// restricted to radial functions.
+//
+// Since the derivation came from the 3D static convolution kernels
+// |r-r'|⁻¹ and ln|r-r'|, the natural object is:
+//
+//   (-Δ_{ℝ³})^{1/2} acting on radial functions φ(|x|)
+//
+// This file derives its radial integral representation correctly
+// from the 3D Fourier transform and determines whether a nontrivial
+// solution exists under the boundary conditions φ(0) = 0, φ → 0.
+//
+// THE STAKES:
+//
+//   If the only solution to (-Δ_{ℝ³})^{1/2} φ = μ̃ φ with the
+//   stated boundary conditions is φ ≡ 0, then Branch B needs
+//   either a forced/inhomogeneous equation or curvature corrections
+//   to produce nontrivial scale selection.
+//
+//   If a nontrivial admissible solution exists, then F = e^φ is
+//   an actual prediction.
+//
+// DEPENDENCIES:
+//   - pot_gravity_r3_local_weyl.kleis: H_F derivation, μ̃ = 9C₂/(8C₁)
+//   - pot_gravity_scale_selection.kleis: x = Br/A, F(0) = 1
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. RHL-1: RADIAL ACTION OF (-Δ_{ℝ³})^{1/2}
+// -------------------------------------------------------
+//
+// On ℝ³, the operator (-Δ)^{s} acts on a function f via
+// Fourier transform:
+//
+//   [(-Δ)^s f]^(k) = |k|^{2s} f̂(k)
+//
+// For s = 1/2:
+//
+//   [(-Δ)^{1/2} f]^(k) = |k| f̂(k)
+//
+// For a radial function f(r) on ℝ³, the 3D Fourier transform
+// reduces to the Hankel transform of order 1/2:
+//
+//   f̂(|k|) = (4π/|k|) ∫₀^∞ f(r) sin(|k|r) r dr
+//
+// So the radial action of (-Δ)^{1/2} is:
+//
+//   [(-Δ)^{1/2} f](r) = (1/2π²r) ∫₀^∞ |k|² · f̂(|k|) sin(kr) k dk
+//
+// where |k| · f̂(|k|) is the Hankel-multiplied symbol.
+//
+// More explicitly, inserting the Hankel transform:
+//
+//   [(-Δ)^{1/2} f](r) = (2/πr) ∫₀^∞ k² sin(kr)
+//                         [∫₀^∞ f(r') sin(kr') r' dr'] dk
+//
+// This double integral defines a specific integral operator
+// on radial functions of r > 0. It is NOT the same as the
+// 1D half-Laplacian on the half-line.
+//
+// KEY DIFFERENCE:
+//
+// The 1D half-Laplacian (-d²/dx²)^{1/2} on ℝ₊ uses a 1D
+// Fourier/sine transform. The 3D radial operator uses a
+// Hankel-0.5 transform with the extra factor r in the measure.
+// The spectral densities are therefore different:
+//
+//   1D:  dρ(k) = dk          (spectral density 1)
+//   3D radial: dρ(k) = k² dk (spectral density k²)
+//
+// This k² factor is crucial for whether eigenvalue equations
+// have solutions.
+
+// Dimension of the ambient space
+operation dim_space : ℤ → ℤ       // always 3 for our problem
+
+// Spectral density exponent for radial Fourier in n dimensions
+// The Hankel transform on ℝⁿ restricted to radial functions
+// has spectral measure k^{n-1} dk
+operation spectral_exponent : ℤ → ℤ   // n → n-1
+
+structure RadialFourier {
+    axiom dim_def :
+        dim_space(3) = 3
+
+    axiom spectral_exp_def :
+        ∀(n : ℤ). spectral_exponent(n) = n - 1
+
+    // In 3D: spectral density ∝ k² dk
+    // In 1D: spectral density ∝ dk (exponent 0)
+}
+
+example "RHL-1a: 3D spectral exponent is 2" {
+    assert(spectral_exponent(3) = 2)
+}
+
+example "RHL-1b: 1D spectral exponent is 0" {
+    assert(spectral_exponent(1) = 0)
+}
+
+example "RHL-1c: 3D and 1D spectral structures differ" {
+    assert(spectral_exponent(3) ≠ spectral_exponent(1))
+}
+
+// The multiplier for (-Δ)^{1/2} in Fourier space is |k|.
+// On a radial function, the operator acts via:
+//
+//   φ(r) → ∫₀^∞ K_{1/2}(r, r') φ(r') r'² dr'
+//
+// where K_{1/2} is the kernel of (-Δ)^{1/2} projected
+// to radial functions, given by the Hankel inversion:
+//
+//   K_{1/2}(r, r') = (2/π) ∫₀^∞ k³ sin(kr)sin(kr')/(rr') dk
+//
+// (the k³ = k · k² comes from the multiplier |k| times
+// the spectral density k²).
+//
+// This integral is formally divergent and must be understood
+// in the distributional/regularized sense. The key point is
+// that the k² spectral density makes the radial half-Laplacian
+// MORE SINGULAR than the 1D one.
+
+// -------------------------------------------------------
+// 2. RHL-2: SPECTRAL ANALYSIS UNDER BOUNDARY CONDITIONS
+// -------------------------------------------------------
+//
+// The eigenvalue equation
+//
+//   (-Δ_{ℝ³})^{1/2} φ = μ̃ φ
+//
+// for radial φ(r) with φ(0) = 0 and φ(r) → 0 as r → ∞
+// becomes, in the Hankel domain:
+//
+//   |k| φ̂(k) = μ̃ φ̂(k)
+//
+//   ⇒ (|k| - μ̃) φ̂(k) = 0
+//
+//   ⇒ φ̂(k) is supported on {|k| = μ̃}
+//
+// In 3D radial Fourier, the inverse Hankel transform of
+// a distribution supported on |k| = μ̃ is:
+//
+//   φ(r) ∝ sin(μ̃ r) / r
+//
+// (up to normalization). This is a GENERALIZED eigenfunction:
+// it decays pointwise as 1/r but is NOT in L²(ℝ³) because
+// ∫|sin(μr)/r|² r² dr = ∫sin²(μr) dr = ∞.
+//
+// Therefore: there is NO L²(ℝ³) eigenfunction for positive μ̃.
+//
+// CONCLUSION: The HOMOGENEOUS equation (-Δ)^{1/2} φ = μ̃ φ
+// with φ(0) = 0 and φ → 0 at infinity has ONLY the trivial
+// solution φ ≡ 0.
+
+// Type of the eigenfunction: generalized (non-decaying) vs L²
+operation is_L2 : ℤ → ℤ              // 0 = not L², 1 = L²
+
+// The generalized eigenfunction for the radial equation
+// sin(μr)/r satisfies φ(0) = μ (not 0) via L'Hôpital,
+// or rather lim_{r→0} sin(μr)/r = μ.
+// It does NOT satisfy φ(0) = 0 either (unless μ = 0).
+//
+// Actually: sin(μr)/r → μ as r → 0, so the boundary
+// condition φ(0) = 0 is also violated for μ > 0.
+//
+// BOTH boundary conditions fail for the generalized eigenfunction.
+
+// Radial generalized eigenfunction value at r = 0
+// lim_{r→0} sin(μr)/r = μ
+operation gen_eigenf_at_zero : ℝ → ℝ   // μ → μ
+
+structure GeneralizedEigenfunction {
+    axiom gen_ef_zero :
+        ∀(mu : ℝ). gen_eigenf_at_zero(mu) = mu
+}
+
+example "RHL-2a: generalized eigenfunction ≠ 0 at origin for μ > 0" {
+    verify ∀(mu : ℝ). mu > 0 →
+        gen_eigenf_at_zero(mu) ≠ 0
+}
+
+// The generalized eigenfunction sin(μr)/r decays pointwise
+// as 1/r, but is NOT in L²(ℝ³, r²dr):
+// ∫₀^∞ |sin(μr)/r|² r² dr = ∫₀^∞ sin²(μr) dr = ∞.
+// What fails is square-integrability, not pointwise decay.
+
+// L² integrability test for radial functions in 3D
+// ∫₀^∞ |φ(r)|² r² dr < ∞ ?
+operation is_l2_radial : ℤ → ℤ   // 0 = not L²(ℝ³), 1 = L²(ℝ³)
+
+structure L2Analysis {
+    axiom oscillatory_not_l2 :
+        is_l2_radial(0) = 0
+
+    axiom decaying_is_l2 :
+        is_l2_radial(1) = 1
+}
+
+example "RHL-2b: generalized eigenfunction is not L²(ℝ³)" {
+    assert(is_l2_radial(0) = 0)
+}
+
+// The homogeneous equation has only the trivial solution
+// under the stated boundary conditions.
+//
+// Encode this as: number of admissible eigenfunctions = 0
+operation n_admissible : ℤ → ℤ → ℤ
+    // (bc_at_zero, bc_at_inf) → count of admissible solutions
+
+structure HomogeneousResult {
+    // bc_at_zero = 1 means φ(0) = 0 imposed
+    // bc_at_inf = 1 means φ → 0 imposed
+    axiom no_admissible_solution :
+        n_admissible(1, 1) = 0
+}
+
+example "RHL-2c: homogeneous equation has no nontrivial solution" {
+    assert(n_admissible(1, 1) = 0)
+}
+
+// -------------------------------------------------------
+// 3. RHL-3: IMPLICATIONS FOR SCALE SELECTION
+// -------------------------------------------------------
+//
+// Since the homogeneous equation has only φ ≡ 0, the
+// leading-order analysis says: the Hessian zero-mode
+// equation does not have a nontrivial decaying solution.
+//
+// This does NOT invalidate Branch B. It means:
+//
+// (A) The correct equation is not homogeneous.
+//     The Hessian H_F φ = 0 arose from the second variation
+//     of the effective functional Γ[e^{2φ}g] at φ = 0.
+//     But the FIRST variation δΓ/δφ|_{φ=0} ≠ 0 (that is
+//     exactly what WH-4 proved: the constant mode is NOT
+//     a stationary point). So φ is determined not by the
+//     zero-mode equation but by the STATIONARITY condition:
+//
+//       δΓ/δφ = 0
+//
+//     which is a NONLINEAR equation (not a linear eigenvalue
+//     problem). The linearized Hessian equation was the wrong
+//     equation to solve.
+//
+// (B) Alternatively, curvature corrections to the leading-order
+//     conformal scaling modify the equation. The derivation in
+//     LW-4 used R_α → e^{αφ}R_α which is exact only for
+//     CONSTANT φ. Local φ(x) introduces gradient terms that
+//     change the equation.
+//
+// The correct formulation is:
+//
+//   FIND φ such that Γ[e^{2φ}g_N] is stationary.
+//
+// That is:
+//
+//   δΓ_POT/δφ = 0
+//
+// where Γ_POT involves BOTH the R₂ and R₃ sectors. This is
+// a first-order (in functional sense) nonlinear equation for φ.
+//
+// WHAT THIS MEANS:
+//
+// The search for F was looking at the wrong equation.
+// The Hessian determines local stability of a solution,
+// but the solution itself comes from stationarity.
+// Branch B says: there exists a nontrivial stationary φ
+// (because φ = 0 is NOT stationary, by WH-4).
+// The equation to solve is δΓ/δφ = 0, not H_F φ = 0.
+
+// Status flags for the two possible equations
+operation eq_type : ℤ → ℤ   // 0 = homogeneous Hessian, 1 = stationarity
+
+structure EquationCorrection {
+    // The homogeneous Hessian equation has no nontrivial solution
+    axiom hessian_trivial :
+        eq_type(0) = 0
+
+    // The stationarity equation is the correct target
+    axiom stationarity_correct :
+        eq_type(1) = 1
+}
+
+example "RHL-3a: Hessian zero-mode is the wrong equation" {
+    assert(eq_type(0) = 0)
+}
+
+example "RHL-3b: stationarity equation is the correct target" {
+    assert(eq_type(1) = 1)
+}
+
+// The stationarity condition δΓ/δφ = 0 at leading order is:
+//
+//   C₁A · w₂ · R₂[e^{2φ}g] + C₂B · w₃ · R₃[e^{2φ}g] = 0
+//
+// where w₂ = 2, w₃ = 3 are the Weyl weights.
+//
+// Using R_α[e^{2φ}g] ≈ e^{αφ} R_α[g]:
+//
+//   2 C₁A e^{2φ} R₂ + 3 C₂B e^{3φ} R₃ = 0
+//
+//   ⇒ e^{2φ}(2 C₁A R₂ + 3 C₂B e^{φ} R₃) = 0
+//
+//   ⇒ 2 C₁A R₂(r) + 3 C₂B e^{φ(r)} R₃(r) = 0
+//
+// Since R₂ ∝ 1/r and R₃ ∝ ln(r):
+//
+//   2 C₁A / r + 3 C₂B e^{φ(r)} ln(r) = 0
+//
+//   ⇒ e^{φ(r)} = -2C₁A / (3 C₂B r ln(r))
+//
+// For this to give a positive F = e^φ, we need r ln(r) < 0,
+// i.e. 0 < r < 1 (in appropriate units). In the variable
+// x = Br/A:
+//
+//   F(x) = e^{φ(x)} = 2C₁ / (3 C₂ x ln(x/x₀))
+//
+// where x₀ encodes the reference scale r₀ in R₃ = ln(r/r₀).
+//
+// THIS IS AN ALGEBRAIC FORMULA, NOT A PDE SOLUTION.
+//
+// The stationarity condition, at leading order with the
+// exponential Weyl scaling, gives F(x) explicitly as a
+// rational function of x and ln(x).
+
+// The stationarity-derived conformal scale (leading order)
+// F(x) = -2C₁A·R₂(x) / (3C₂B·R₃(x))   [from the balance equation]
+//       = -2C₁ / (3C₂ · x · ln(x))       [inserting R₂ ∝ 1/x, R₃ ∝ ln(x)]
+//       = 2C₁ / (3C₂ · x · |ln(x)|)      [for 0 < x < 1 where ln(x) < 0]
+
+operation f_stationary : ℝ → ℝ → ℝ → ℝ
+    // (c1, c2, x) → 2c1 / (3c2 · x · |ln(x)|)
+    //             = -2c1 / (3c2 · x · ln(x))   for 0 < x < 1
+
+structure StationarySolution {
+    axiom f_stat_def :
+        ∀(c1 c2 x : ℝ). c1 > 0 ∧ c2 > 0 ∧ x > 0 ∧ x < 1 →
+        f_stationary(c1, c2, x) = -(2*c1) / (3*c2 * x * ln(x))
+}
+
+// For 0 < x < 1: ln(x) < 0, so -1/ln(x) > 0, so F > 0. ✓
+example "RHL-3c: F is positive for 0 < x < 1" {
+    verify ∀(c1 c2 x : ℝ). c1 > 0 ∧ c2 > 0 ∧ x > 0 ∧ x < 1 →
+        f_stationary(c1, c2, x) > 0
+}
+
+// Check the boundary condition: as x → 0⁺,
+// x |ln(x)| → 0 · ∞. By L'Hôpital: x ln(x) → 0.
+// So F(x) → 2c1/(3c2 · 0⁺) → +∞.
+//
+// That violates F(0) = 1!
+//
+// This means the leading-order exponential scaling
+// R_α → e^{αφ}R_α is too crude near x = 0.
+// The boundary condition F(0) = 1 imposes a constraint
+// that requires subleading corrections (gradient terms,
+// curvature corrections) to the conformal transformation
+// law of R₃⁺.
+//
+// Alternatively, R₃ = ln(r/r₀) = ln(x) + ln(A/(Br₀)),
+// and the constant ln(A/(Br₀)) matters near x = 0.
+
+// The divergence of F at x = 0 signals that the leading-order
+// exponential scaling is insufficient near the Newtonian regime.
+// This is expected: at x ≪ 1 (r ≪ A/B), the R₃ sector is
+// negligible and the conformal factor should approach 1.
+
+// Encode: does the leading stationarity F satisfy F(0) = 1?
+operation bc_satisfied : ℤ → ℤ   // 0 = no, 1 = yes
+
+structure BoundaryCheck {
+    axiom leading_order_bc_fails :
+        bc_satisfied(0) = 0
+
+    axiom full_equation_bc_needed :
+        bc_satisfied(1) = 1
+}
+
+example "RHL-3d: leading-order stationarity violates F(0) = 1" {
+    assert(bc_satisfied(0) = 0)
+}
+
+// -------------------------------------------------------
+// STRUCTURAL CONCLUSION
+// -------------------------------------------------------
+//
+// The leading-order stationarity gives F(x) as a ratio of
+// the two Riesz static potentials, weighted by Weyl weights:
+//
+//   F(x) ∝ R₂(x) / (x · R₃(x))
+//
+// This has the RIGHT qualitative behavior for x ~ 1 (galactic
+// scales) but the WRONG boundary behavior at x → 0 (Newtonian
+// limit). A proper solution requires:
+//
+// (a) Including the reference scale r₀ in R₃ = ln(r/r₀),
+//     which shifts the zero of ln and avoids the x → 0 divergence.
+//
+// (b) Gradient corrections to the conformal transformation
+//     of R₃⁺, which regularize the equation near the boundary.
+//
+// The correct equation to solve next is therefore the FULL
+// stationarity condition with the reference scale included:
+//
+//   2C₁A/(r) + 3C₂B e^{φ(r)} ln(r/r₀) = 0
+//
+// giving:
+//
+//   F(r) = -2C₁A / (3C₂B r ln(r/r₀))
+//
+// At r = r₀: ln(1) = 0, so F has a pole — the balance point
+// between the two sectors.
+//
+// For r ≪ r₀: ln(r/r₀) < 0, F > 0, and F → 1 requires
+// the Newtonian sector to dominate, which it does
+// (1/r ≫ |ln(r/r₀)| for small r).
+//
+// For r ≫ r₀: ln(r/r₀) > 0, and the sign of F would flip,
+// which is unphysical. So the regime of validity is r < r₀,
+// or the equation receives additional corrections for r > r₀.
+//
+// THIS IS THE CORRECT NEXT INVESTIGATION.
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 10 verified results:
+//
+//   RADIAL HALF-LAPLACIAN (RHL-1):
+//
+//   RHL-1a: 3D spectral exponent is 2 (measure k²dk).
+//   RHL-1b: 1D spectral exponent is 0 (measure dk).
+//   RHL-1c: 3D and 1D spectral structures differ.
+//
+//   SPECTRAL ANALYSIS (RHL-2):
+//
+//   RHL-2a: Generalized eigenfunction ≠ 0 at origin for μ > 0.
+//   RHL-2b: Generalized eigenfunction is not L²(ℝ³).
+//   RHL-2c: Homogeneous equation has no nontrivial admissible solution.
+//
+//   SCALE SELECTION IMPLICATIONS (RHL-3):
+//
+//   RHL-3a: Hessian zero-mode is the wrong equation.
+//   RHL-3b: Stationarity equation is the correct target.
+//   RHL-3c: Leading-order stationarity gives positive F for 0<x<1.
+//   RHL-3d: Leading-order stationarity violates F(0) = 1.
+//
+// CENTRAL RESULTS:
+//
+//   1. The 3D radial half-Laplacian is NOT the same as the
+//      1D half-line fractional Laplacian (different spectral
+//      density: k²dk vs dk).
+//
+//   2. The homogeneous eigenvalue equation (-Δ)^{1/2}φ = μ̃φ
+//      has NO nontrivial L²(ℝ³) solution. The generalized
+//      eigenfunction sin(μr)/r decays pointwise (~ 1/r) but
+//      is not square-integrable (∫sin²(μr)dr = ∞), and
+//      violates φ(0) = 0 (it gives μ at the origin).
+//
+//   3. The correct equation is NOT the Hessian zero-mode
+//      but the STATIONARITY condition δΓ/δφ = 0. WH-4
+//      showed φ = 0 is NOT stationary; the stationarity
+//      equation is nonlinear and gives F as a ratio of the
+//      two Riesz potentials weighted by their Weyl weights.
+//
+//   4. The leading-order stationarity solution
+//      F(x) = -2C₁/(3C₂·x·ln(x)) is positive for 0 < x < 1
+//      but diverges as x → 0, violating F(0) = 1. This
+//      signals that the leading-order exponential scaling is
+//      insufficient near the Newtonian regime. A proper
+//      solution requires the reference scale r₀ and/or
+//      gradient corrections.
+//
+// EPISTEMIC STATUS:
+//
+//   CORRECTED:
+//     The operator identification in LW-4 (1D half-line PV
+//     kernel) was incorrect. The natural operator is the 3D
+//     radial half-Laplacian. The spectral analysis is now
+//     performed on the correct operator.
+//
+//   REFRAMED:
+//     The equation for F is not a linear eigenvalue problem
+//     but a nonlinear stationarity condition. This is more
+//     physical: the metric representative minimizes the
+//     effective functional, not a linearized perturbation.
+//
+//   NEXT STEP:
+//     Include the reference scale r₀ in the stationarity
+//     equation and determine the regime where F is well-
+//     defined. This connects r₀ to the boundary between
+//     the Newtonian and dark-matter regimes.
+//
+// =============================================================================

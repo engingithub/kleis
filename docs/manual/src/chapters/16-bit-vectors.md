@@ -24,7 +24,9 @@ Bit-vectors inherit three fundamental algebraic structures:
 
 ### 1. Vector Space over 𝔽₂
 
-The set BitVec(n) forms a vector space over the two-element field 𝔽₂ = {0, 1}:
+The set BitVec(n) forms a vector space over the two-element field 𝔽₂ = {0, 1}.
+
+> **Note:** All axioms below assume `n > 0`. The degenerate case `BitVec(0)` (a zero-width bitvector) is not meaningful in practice. When verifying with Z3 using fixed widths like `BitVec(8)` or `BitVec(32)`, these axioms are always valid.
 
 ```kleis
 structure VectorSpaceF2 {
@@ -198,12 +200,12 @@ structure SignedCompare {
 }
 ```
 
-| Unsigned | Signed | Description |
-|----------|--------|-------------|
-| `bvult(x, y)` | `bvslt(x, y)` | Less than |
-| `bvule(x, y)` | `bvsle(x, y)` | Less or equal |
-| `bvugt(x, y)` | `bvsgt(x, y)` | Greater than |
-| `bvuge(x, y)` | `bvsge(x, y)` | Greater or equal |
+| Unsigned | Signed | Description | Z3 Native |
+|----------|--------|-------------|-----------|
+| `bvult(x, y)` | `bvslt(x, y)` | Less than | Yes |
+| `bvule(x, y)` | `bvsle(x, y)` | Less or equal | Yes |
+| `bvugt(x, y)` | `bvsgt(x, y)` | Greater than | Planned |
+| `bvuge(x, y)` | `bvsge(x, y)` | Greater or equal | Planned |
 
 ## Construction and Extraction
 
@@ -310,14 +312,25 @@ structure BitManipulation {
 
 ## Summary
 
-| Category | Operations |
-|----------|------------|
-| **Bitwise** | `bvand`, `bvor`, `bvxor`, `bvnot` |
-| **Arithmetic** | `bvadd`, `bvsub`, `bvmul`, `bvneg`, `bvudiv`, `bvsdiv`, `bvurem` |
-| **Shift** | `bvshl`, `bvlshr`, `bvashr` |
-| **Unsigned compare** | `bvult`, `bvule`, `bvugt`, `bvuge` |
-| **Signed compare** | `bvslt`, `bvsle`, `bvsgt`, `bvsge` |
-| **Construction** | `bvzero`, `bvones`, `bvone`, `extract`, `zext`, `sext` |
+| Category | Operations | Z3 Status |
+|----------|------------|-----------|
+| **Bitwise** | `bvand`, `bvor`, `bvxor`, `bvnot` | Native Z3 |
+| **Arithmetic** | `bvadd`, `bvsub`, `bvmul`, `bvneg`, `bvudiv`, `bvsdiv`, `bvurem` | Native Z3 |
+| **Shift** | `bvshl`, `bvlshr`, `bvashr` | Native Z3 |
+| **Unsigned compare** | `bvult`, `bvule`, `bvugt`, `bvuge` | Native Z3 |
+| **Signed compare** | `bvslt`, `bvsle`, `bvsgt`, `bvsge` | Native Z3 |
+| **Construction** | `bvzero`, `bvones`, `bvone` | Declared in stdlib; no dedicated native backend dispatch |
+| **Extraction/extension** | `extract`, `zext`, `sext` | Native Z3 for supported concrete index/width arguments |
+| **Composition** | `bvconcat`, `bvmux` | Native Z3 for bit-vector operands |
+
+> **Working-tree status (2026-12-11):** greater-than/greater-or-equal comparisons,
+> extraction, extensions, concatenation and multiplexing have native translations.
+> Unsupported operand shapes can fall back to uninterpreted functions; native
+> support does not mean every symbolic-width call has native semantics.
+>
+> Width inference is partially implemented: concrete mismatches can warn and
+> propagate a width instead of raising a type error. Use explicit matching widths;
+> do not treat backend extension as static width-safety validation.
 
 See `stdlib/bitvector.kleis` for the complete axiom set.
 

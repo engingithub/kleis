@@ -1,0 +1,208 @@
+// ============================================================================
+// Tic-Tac-Toe: Pure Syntactic Rules
+// ============================================================================
+//
+// The complete formal specification of Tic-Tac-Toe as a bit-vector game.
+// No strategy, no heuristics — only the boundary conditions from which
+// Z3 will extract the Skolem Constructor.
+//
+// Board encoding: 9 cells mapped to bit indices 0..8
+//   0 | 1 | 2       (top row)
+//   3 | 4 | 5       (middle row, 4 = center)
+//   6 | 7 | 8       (bottom row)
+//
+// Each player's position is a 9-bit integer (range 0..511).
+// bit(board, i) = 1 means that player occupies cell i.
+//
+// ============================================================================
+
+structure TicTacToe {
+
+    // =====================================================================
+    // Board State
+    // =====================================================================
+
+    // Position is an opaque game state identifier
+    operation board_x : Position → ℤ    // X's bitboard (9 bits)
+    operation board_o : Position → ℤ    // O's bitboard (9 bits)
+
+    // Range constraints: boards are 9-bit values
+    // No overlap: a cell can't be occupied by both sides
+    axiom no_overlap :
+        ∀(p : Position). bit_and(board_x(p), board_o(p)) = 0
+
+    // =====================================================================
+    // Bit Manipulation (integer-encoded bitmasks)
+    // =====================================================================
+
+    // bit(x, i): extract bit i from integer x (returns 0 or 1)
+    // Defined computationally: bit(x, i) = (x / 2^i) mod 2
+    // Unrolled for 9 bits to give Z3 concrete ground truth.
+    operation bit : ℤ × ℤ → ℤ
+
+    axiom bit0 : ∀(x : ℤ). bit(x, 0) = mod(x, 2)
+    axiom bit1 : ∀(x : ℤ). bit(x, 1) = mod(div(x, 2), 2)
+    axiom bit2 : ∀(x : ℤ). bit(x, 2) = mod(div(x, 4), 2)
+    axiom bit3 : ∀(x : ℤ). bit(x, 3) = mod(div(x, 8), 2)
+    axiom bit4 : ∀(x : ℤ). bit(x, 4) = mod(div(x, 16), 2)
+    axiom bit5 : ∀(x : ℤ). bit(x, 5) = mod(div(x, 32), 2)
+    axiom bit6 : ∀(x : ℤ). bit(x, 6) = mod(div(x, 64), 2)
+    axiom bit7 : ∀(x : ℤ). bit(x, 7) = mod(div(x, 128), 2)
+    axiom bit8 : ∀(x : ℤ). bit(x, 8) = mod(div(x, 256), 2)
+
+    // bit_range derivable from mod/div: mod(x, 2) ∈ {0, 1}
+
+    // bit_and(x, y): bitwise AND — direct arithmetic formula
+    // For 9-bit integers: AND at each position is bit(x,i)*bit(y,i)
+    operation bit_and : ℤ × ℤ → ℤ
+
+    axiom bit_and_def :
+        ∀(x : ℤ). ∀(y : ℤ).
+            bit_and(x, y) =
+                bit(x, 0) * bit(y, 0) +
+                bit(x, 1) * bit(y, 1) * 2 +
+                bit(x, 2) * bit(y, 2) * 4 +
+                bit(x, 3) * bit(y, 3) * 8 +
+                bit(x, 4) * bit(y, 4) * 16 +
+                bit(x, 5) * bit(y, 5) * 32 +
+                bit(x, 6) * bit(y, 6) * 64 +
+                bit(x, 7) * bit(y, 7) * 128 +
+                bit(x, 8) * bit(y, 8) * 256
+
+    // bit_or(x, y): bitwise OR — direct arithmetic formula
+    // OR of two bits a,b ∈ {0,1} = a + b - a*b
+    operation bit_or : ℤ × ℤ → ℤ
+
+    axiom bit_or_def :
+        ∀(x : ℤ). ∀(y : ℤ).
+            bit_or(x, y) =
+                (bit(x, 0) + bit(y, 0) - bit(x, 0) * bit(y, 0)) +
+                (bit(x, 1) + bit(y, 1) - bit(x, 1) * bit(y, 1)) * 2 +
+                (bit(x, 2) + bit(y, 2) - bit(x, 2) * bit(y, 2)) * 4 +
+                (bit(x, 3) + bit(y, 3) - bit(x, 3) * bit(y, 3)) * 8 +
+                (bit(x, 4) + bit(y, 4) - bit(x, 4) * bit(y, 4)) * 16 +
+                (bit(x, 5) + bit(y, 5) - bit(x, 5) * bit(y, 5)) * 32 +
+                (bit(x, 6) + bit(y, 6) - bit(x, 6) * bit(y, 6)) * 64 +
+                (bit(x, 7) + bit(y, 7) - bit(x, 7) * bit(y, 7)) * 128 +
+                (bit(x, 8) + bit(y, 8) - bit(x, 8) * bit(y, 8)) * 256
+
+    // set_bit(x, i): direct formula — OR x with (2^i)
+    operation set_bit : ℤ × ℤ → ℤ
+
+    axiom set_bit_def :
+        ∀(x : ℤ). ∀(i : ℤ). i ≥ 0 ∧ i < 9 →
+            set_bit(x, i) = bit_or(x, if i = 0 then 1
+                                      else if i = 1 then 2
+                                      else if i = 2 then 4
+                                      else if i = 3 then 8
+                                      else if i = 4 then 16
+                                      else if i = 5 then 32
+                                      else if i = 6 then 64
+                                      else if i = 7 then 128
+                                      else 256)
+
+    // popcount(x): number of 1-bits in the lower 9 bits
+    operation popcount : ℤ → ℤ
+
+    axiom popcount_def :
+        ∀(x : ℤ). popcount(x) =
+            bit(x, 0) + bit(x, 1) + bit(x, 2) +
+            bit(x, 3) + bit(x, 4) + bit(x, 5) +
+            bit(x, 6) + bit(x, 7) + bit(x, 8)
+
+    // =====================================================================
+    // The Win Matrix W: 8 winning patterns
+    // =====================================================================
+    //
+    // These are the ONLY rules of the game. Everything else is derived.
+    //
+    //   Rows:      7 (0b000000111), 56 (0b000111000), 448 (0b111000000)
+    //   Columns:   73 (0b001001001), 146 (0b010010010), 292 (0b100100100)
+    //   Diagonals: 273 (0b100010001), 84 (0b001010100)
+
+    operation win_mask : ℤ → ℤ
+
+    axiom w0 : win_mask(0) = 7       // Row top:     bits 0,1,2
+    axiom w1 : win_mask(1) = 56      // Row middle:  bits 3,4,5
+    axiom w2 : win_mask(2) = 448     // Row bottom:  bits 6,7,8
+    axiom w3 : win_mask(3) = 73      // Col left:    bits 0,3,6
+    axiom w4 : win_mask(4) = 146     // Col center:  bits 1,4,7
+    axiom w5 : win_mask(5) = 292     // Col right:   bits 2,5,8
+    axiom w6 : win_mask(6) = 273     // Diagonal \:  bits 0,4,8
+    axiom w7 : win_mask(7) = 84      // Diagonal /:  bits 2,4,6
+
+    // =====================================================================
+    // Win Detection
+    // =====================================================================
+
+    // A player has won if their board fully covers any win mask
+    operation has_won : Position × ℤ → ℤ   // side: 1=X, 2=O
+
+    axiom has_won_x :
+        ∀(p : Position).
+            (has_won(p, 1) = 1) ⟺
+                (∃(k : ℤ). k ≥ 0 ∧ k < 8 ∧
+                    bit_and(board_x(p), win_mask(k)) = win_mask(k))
+
+    axiom has_won_o :
+        ∀(p : Position).
+            (has_won(p, 2) = 1) ⟺
+                (∃(k : ℤ). k ≥ 0 ∧ k < 8 ∧
+                    bit_and(board_o(p), win_mask(k)) = win_mask(k))
+
+    // =====================================================================
+    // Legal Moves
+    // =====================================================================
+
+    // A move is legal if the cell is empty (not in either board)
+    operation is_legal : Position × ℤ → ℤ   // returns 1 if legal
+
+    axiom legal_def :
+        ∀(p : Position). ∀(i : ℤ). i ≥ 0 ∧ i < 9 →
+            ((is_legal(p, i) = 1) ⟺
+                (bit(board_x(p), i) = 0 ∧ bit(board_o(p), i) = 0))
+
+    // =====================================================================
+    // Move Application (State Transition)
+    // =====================================================================
+
+    operation apply_move : Position × ℤ × ℤ → Position  // (pos, cell, side)
+
+    // X's move sets a bit in board_x
+    axiom apply_x :
+        ∀(p : Position). ∀(i : ℤ). i ≥ 0 ∧ i < 9 →
+            board_x(apply_move(p, i, 1)) = set_bit(board_x(p), i) ∧
+            board_o(apply_move(p, i, 1)) = board_o(p)
+
+    // O's move sets a bit in board_o
+    axiom apply_o :
+        ∀(p : Position). ∀(i : ℤ). i ≥ 0 ∧ i < 9 →
+            board_o(apply_move(p, i, 2)) = set_bit(board_o(p), i) ∧
+            board_x(apply_move(p, i, 2)) = board_x(p)
+
+    // =====================================================================
+    // Alternation Rule
+    // =====================================================================
+
+    // X always moves first. Sides alternate.
+    // On any reachable position: popcount(X) = popcount(O) or popcount(X) = popcount(O) + 1
+    operation to_move : Position → ℤ   // 1=X's turn, 2=O's turn
+
+    axiom alternation :
+        ∀(p : Position).
+            (popcount(board_x(p)) = popcount(board_o(p)) ∧ to_move(p) = 1) ∨
+            (popcount(board_x(p)) = popcount(board_o(p)) + 1 ∧ to_move(p) = 2)
+
+    // =====================================================================
+    // Termination
+    // =====================================================================
+
+    // Game is over if someone won or board is full
+    operation is_terminal : Position → ℤ
+
+    axiom terminal_def :
+        ∀(p : Position).
+            (is_terminal(p) = 1) ⟺
+                (has_won(p, 1) = 1 ∨ has_won(p, 2) = 1 ∨
+                 popcount(bit_or(board_x(p), board_o(p))) = 9)
+}

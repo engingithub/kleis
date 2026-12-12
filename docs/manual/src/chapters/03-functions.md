@@ -60,9 +60,9 @@ sinh(x)     cosh(x)     tanh(x)
 ### Exponential and Logarithmic
 ```kleis
 exp(x)      // e^x
-ln(x)       // natural log
-log(x)      // base-10 log
-log(b, x)   // log base b of x
+ln(x)       // natural log (alias: log)
+log10(x)    // base-10 log
+log2(x)     // base-2 log
 ```
 
 ### Other
@@ -112,16 +112,18 @@ define result = apply_twice(inc, 5)   // Result: 7
 
 ## Partial Application and Currying
 
-With lambda expressions, you can create curried functions:
+With lambda expressions, you can create curried functions. Currying works through symbolic beta-reduction:
 
 ```kleis
 // Curried addition
 define add = λ x . λ y . x + y
 
 // Partial application creates specialized functions
-define add5 = add(5)           // λ y . 5 + y
-define eight = add5(3)         // Result: 8
+define add5 = add(5)           // reduces to: λ y . 5 + y
+define eight = add5(3)         // reduces to: 5 + 3
 ```
+
+> **Note:** Curried application works through Kleis's symbolic reduction engine. For concrete numeric results, prefer multi-parameter functions: `define add(x, y) = x + y`.
 
 ## Named Arguments (v0.96)
 
@@ -140,17 +142,17 @@ diagram(
 
 ### Syntax
 
-Named arguments use `=` (not `==`) and must come after all positional arguments:
+Named arguments use `=` (not `==`) and should come after all positional arguments:
 
 ```kleis
-// ✅ Valid: positional first, then named
+// ✅ Recommended: positional first, then named
 f(a, b, x = 1, y = 2)
 
 // ✅ Valid: all named
 f(x = 1, y = 2)
 
-// ❌ Invalid: positional after named
-f(x = 1, a, b)      // Error!
+// ⚠️ Avoid: positional after named (confusing, may misbehave)
+f(x = 1, a, b)
 ```
 
 ### Parser Transformation

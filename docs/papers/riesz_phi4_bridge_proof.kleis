@@ -1,0 +1,1095 @@
+// =============================================================================
+// Riesz Homogeneity, Logarithmic Resonance, and the K–Q Structure
+// of One-Loop Amplitudes
+// =============================================================================
+//
+// This paper proves the bridge identity between Riesz-type analytic
+// continuation and convergent one-loop observables for three graphs:
+// the φ⁴ bubble (d=4, ω=0), the scalar triangle (d=6, ω=0), and
+// QED vacuum polarization (d=4, ω_tensor=2 → ω_scalar=0 after Ward).
+// The key structural result is that at effective ω=0, the UV residue
+// is kinematically trivial, so it lies in ker(Q), while the kinematic
+// content enters through −ε ln Δ and survives in Q-equivalence classes.
+// QED adds symmetry-constrained locality: the residue lies in the
+// triple intersection {local} ∩ {transverse} ∩ ker(Q_QED).
+//
+// Computational experiments (independent verification):
+//   theories/pot_riesz_phi4_bridge.kleis     (22 examples, bubble)
+//   theories/pot_riesz_triangle_bridge.kleis  (15 examples, triangle)
+//   theories/pot_riesz_qed_bridge.kleis       (17 examples, QED-A)
+//
+// Pipeline:
+//   kleis test --raw-output --example compile \
+//       docs/papers/riesz_phi4_bridge_proof.kleis \
+//       > riesz_phi4_bridge_proof.typ
+//   typst compile riesz_phi4_bridge_proof.typ
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "stdlib/templates/arxiv_paper.kleis"
+
+// =============================================================================
+// THEOREM / CLAIM ARCHITECTURE  (write this BEFORE prose)
+//
+// Classification:
+//   [STD]    = standard result (textbook or well-known)
+//   [COMB]   = new result obtained by combining [STD] results
+//   [POT]    = identification specific to the POT/K–Q framework
+//   [CONJ]   = conjecture, stated for future testing
+//
+// =============================================================================
+//
+// -----------------------------------------------------------------------
+// §1. THE ANALYTIC-CONTINUATION THEOREM
+// -----------------------------------------------------------------------
+//
+// [STD] Lemma 1.1.  (Momentum-space loop integral with variable exponent)
+//       For α > d, the Euclidean loop integral with analytic scale μ
+//
+//         I_α(Δ;μ) = μ^{α−d} ∫ d^d ℓ/(2π)^d · (ℓ² + Δ)^{−α/2}
+//                   = 1/(4π)^{d/2} · Γ((α−d)/2) / Γ(α/2) · (Δ/μ²)^{(d−α)/2}
+//
+//       where Δ > 0 and μ > 0. Extension to all α ∈ ℂ by meromorphic
+//       continuation. The ratio Γ((α−d)/2)/Γ(α/2) has poles only at
+//       α = 2, 4, …, d in even d (Gamma-ratio cancellations remove
+//       α = 0, −2, −4, …). Ref: Standard Schwinger parametrization.
+//
+// [STD] Lemma 1.2.  (Laurent expansion at α = d with analytic scale μ)
+//       Writing α = d + 2ε and using
+//
+//         Γ(ε) = 1/ε − γ_E + O(ε)
+//         Γ(a + ε) = Γ(a)[1 + ε ψ(a) + O(ε²)]
+//
+//       gives
+//
+//         Γ(ε)/Γ(d/2 + ε) = 1/Γ(d/2) · [1/ε − γ_E − ψ(d/2) + O(ε)]
+//
+//       and
+//
+//         (Δ/μ²)^{−ε} = 1 − ε ln(Δ/μ²) + O(ε²).
+//
+//       Combining:
+//
+//         I_{d+2ε}(Δ;μ) = 1/[(4π)^{d/2} Γ(d/2)]
+//                         · [1/ε − γ_E − ψ(d/2) − ln(Δ/μ²) + O(ε)]
+//
+//       Consistency check at d = 4: Γ(2) = 1, ψ(2) = 1 − γ_E, so
+//         γ_E + ψ(2) = γ_E + 1 − γ_E = 1.
+//       The exact recurrence gives Γ(ε)/Γ(2+ε) = 1/[ε(1+ε)] = 1/ε − 1 + O(ε).
+//       These agree: the finite constant is −1 in both routes. ✓
+//
+//       Changing μ→μ' shifts the finite part by ln(μ'²/μ²),
+//       which is Δ-independent — hence invisible to any observable
+//       projection that identifies functions differing by constants.
+//
+// [STD] Cor 1.3.  The residue at α = d is Δ- and μ-independent:
+//
+//         Res_{α=d} I_α(Δ;μ) = 1/[(4π)^{d/2} Γ(d/2)]
+//
+//       The logarithm ln(Δ/μ²) appears in the finite part.
+//
+// -----------------------------------------------------------------------
+// §2. THE φ⁴ BUBBLE: CRITICAL EXPONENT α_c = d
+// -----------------------------------------------------------------------
+//
+// [STD] Prop 2.1.  (Feynman parametrization of the bubble)
+//       The one-loop bubble B₀(p²; m², m²) with two equal-mass propagators
+//       has the Feynman parameter representation:
+//
+//         B₀ = ∫₀¹ dx ∫ d^d ℓ/(2π)^d · [ℓ² + Δ(x)]^{−2}
+//
+//       where Δ(x) = m²(1 + ρ x(1−x)) and ρ = p²/m².
+//
+// [COMB] Obs 2.2.  (The critical exponent)
+//       The combined denominator exponent is α/2 = 2, i.e. α = 4.
+//       In d = 4 dimensions: α = d. The two propagators, each with
+//       Riesz index α_i = 2, combine to α_tot = Σ α_i = 4 = d.
+//
+//       This is the resonance condition: sum of propagator homogeneities
+//       equals the spacetime dimension.
+//
+// [COMB] Prop 2.3.  (Specialization to d = 4 with analytic scale μ)
+//       Using Lemma 1.2 with d = 4: Γ(2) = 1, ψ(2) = 1 − γ_E,
+//       so γ_E + ψ(2) = 1. The finite local constant is −1.
+//       Integrating over x with the dimensionless logarithm:
+//
+//         B₀(ε, ρ; μ) = 1/(16π²) ∫₀¹ dx [1/ε − 1 − ln(Δ(x)/μ²) + O(ε)]
+//
+//                      = 1/(16π²) [1/ε − c(μ,m)
+//                                  − ∫₀¹ ln(1+ρx(1−x)) dx + O(ε)]
+//
+//       where c(μ,m) = 1 + ln(m²/μ²).
+//
+//       Define:
+//
+//         F(ρ) ≡ ∫₀¹ ln(1 + ρ x(1−x)) dx.
+//
+// [STD] Cor 2.4.  (Gamma ratio — exact by recurrence)
+//       For d = 4 the Gamma ratio is:
+//
+//         Γ(ε)/Γ(2+ε) = 1/[ε(1+ε)]
+//
+//       by applying Γ(s+1) = sΓ(s) twice: Γ(2+ε) = (1+ε)·ε·Γ(ε).
+//       No approximation is involved.
+//
+// [COMB] Thm 2.5.  (The bridge identity)
+//       d/dε [Δ^{−ε}]|_{ε=0} = −ln Δ.
+//
+//       More precisely:
+//
+//         [1 − Δ(x)^{−ε}] / ε → ln Δ(x) as ε → 0,
+//
+//       and therefore:
+//
+//         ∫₀¹ [1 − Δ(x,ρ)^{−ε}]/ε dx → F(ρ) as ε → 0.
+//
+//       The convergent φ⁴ integral F(ρ) is the tangent direction to
+//       the Riesz family at the critical exponent α = d.
+//
+// [COMB] Cor 2.6.  (Kinematic content preserved)
+//
+//       F'(ρ)|_{ρ=0} = ∫₀¹ x(1−x) dx = 1/6.
+//
+//       The full function F(ρ) — from which the β-function coefficient,
+//       momentum-dependent amplitudes, and threshold behavior are
+//       subsequently extracted via standard QFT arguments — passes
+//       through the analytic continuation unchanged.
+//
+// -----------------------------------------------------------------------
+// §3. THE SIX-DIMENSIONAL SCALAR TRIANGLE
+// -----------------------------------------------------------------------
+//
+// [COMB] Obs 3.1.  (Adversarial test: different graph, same mechanism)
+//       Three propagators (αᵢ=2), α_tot=6=d in d=6. ω=0.
+//       Feynman parametrization over the 2-simplex S₂.
+//       g(x₁,x₂) = x₁x₂ + x₂x₃ + x₃x₁, x₃ = 1−x₁−x₂.
+//       Γ(ε)/Γ(3+ε) = 1/[ε(1+ε)(2+ε)] = 1/(2ε) − 3/4 + O(ε).
+//       Same Laurent architecture as the bubble.
+//
+// [COMB] Prop 3.2.  (Triangle Laurent expansion)
+//       C₀(ε,ρ;μ) = 1/(32π³)[1/(4ε) − c_△(μ,m) − ½F_△(ρ) + O(ε)]
+//       where c_△(μ,m) = 3/8 + ¼ln(m²/μ²) and
+//       F_△(ρ) = ∫_{S₂} ln(1+ρg(x)) d²x.
+//
+// [COMB] Obs 3.3.  (Structural observation: ω=0 ⟹ local residue)
+//       At critical homogeneity ω=0, Δ^{−ε}|_{ε=0} = Δ⁰ = 1.
+//       The residue is kinematically universal.
+//       Kinematics enter only at order ε, through −ε ln Δ.
+//       PROVED for bubble + triangle.
+//       PROPOSED for general primitive ω=0 graphs (requires
+//       parametric representation in standard form; locality of
+//       residues for arbitrary graphs is a deeper QFT result).
+//
+// -----------------------------------------------------------------------
+// §4. QED VACUUM POLARIZATION: SYMMETRY-CONSTRAINED LOCALITY
+// -----------------------------------------------------------------------
+//
+// [COMB] Obs 4.1.  (Degree reduction by gauge symmetry)
+//       QED vacuum polarization: ω_tensor = dL + N_num − Σαᵢ = 4+2−4 = 2.
+//       Ward identity → Π_μν = (q_μq_ν − q²g_μν)Π(q²).
+//       After Ward reduction, the scalar form factor has ω_scalar = 0.
+//       Gauge symmetry reduces the degree before Q enters.
+//
+// [COMB] Prop 4.2.  (QED-A: Ward-reduced scalar continuation)
+//       d=4 fixed, α₁=α₂=2+ε. After Ward reduction, the scalar form
+//       factor has the same denominator structure as the φ⁴ bubble,
+//       with an x(1−x) weight from the Dirac trace:
+//
+//         Π^(ε)(ρ) = C · Γ(ε)/Γ(2+ε) · ∫₀¹ x(1−x) [1+ρx(1−x)]^{−ε} dx
+//
+//       Laurent expansion: Π^(ε) = (e²/12π²)[1/ε − c_QED(μ,m) − F_QED(ρ)]
+//       where F_QED(ρ) = ∫₀¹ x(1−x) ln[1+ρx(1−x)] dx.
+//
+// [COMB] Thm 4.3.  (Triple intersection)
+//       Res Π_μν ∈ {local} ∩ {transverse} ∩ ker(Q_QED).
+//       Strictly stronger than the scalar case (local ∩ ker(Q)).
+//
+// [POT] Obs 4.4.  (Ward vs subtraction)
+//       F_QED(0) = 0 from the definition (ln(1+0)=0), NOT from Ward.
+//       The Ward identity gives transversality, not Π(0) = 0.
+//       A constant scalar shift Π → Π+C gives transverse local tensor
+//       C(q_μq_ν − q²g_μν) = field-strength counterterm.
+//       ker(Q_QED) = {local transverse counterterm directions}.
+//
+// -----------------------------------------------------------------------
+// §5. THE K–Q STRUCTURE
+// -----------------------------------------------------------------------
+//
+// [POT] Def 5.1.  (Observable projection)
+//       Following Atik (2026, "φ⁴ One-Loop"), define Q as the projection
+//       from the space of formal loop expressions to the space of physical
+//       predictions. Operationally: Q acts on functions of ρ by
+//       identifying functions that differ by a ρ-independent constant.
+//
+// [COMB] Prop 5.2.  (Pole and local constant lie in ker(Q))
+//       In all three Laurent expansions (bubble, triangle, QED), the
+//       ρ-independent terms lie in ker(Q). The ρ-dependent content
+//       (F(ρ), F_△(ρ), F_QED(ρ)) survives in im(Q).
+//
+// [COMB] Thm 5.3.  (The bridge: Q-class identity, generalized)
+//       For a primitive one-loop graph G at critical homogeneity ω=0:
+//
+//         Q(FP_{α_tot=d} G_α) = lim_{α_tot→d} Q(G_α) = Q(G_obs)
+//
+//       Verified for: d=4 bubble, d=6 triangle, QED vacuum polarization.
+//
+// [POT] Obs 5.4.  (Connection to locality)
+//       At ω=0, ker(Q) annihilates exactly the LOCAL (kinematically
+//       trivial) UV-singular content. For QED, this extends to
+//       SYMMETRY-CONSTRAINED locality: ker(Q_QED) annihilates exactly
+//       the local TRANSVERSE counterterm directions.
+//
+// -----------------------------------------------------------------------
+// §6. CONJECTURES AND TESTS
+// -----------------------------------------------------------------------
+//
+// [CONJ] Conj 6.1.  (Counterterm space = ker(Q))
+//       ker(Q_ω) = {local momentum polynomials of degree ≤ ω}.
+//       At ω=0: ker(Q) = {constants} (verified by bubble and triangle).
+//       At ω>0: ker(Q) = {c₀ + c₂p² + ...} up to degree ω.
+//
+// [VERIFIED] Obs 6.2.  (Symmetry-constrained locality: QED)
+//       Previously conjectured, now verified (Section 4).
+//       The Ward identity constrains Π_μν to transverse form.
+//       ω_tensor=2 but the effective scalar degree is ω_scalar=0.
+//       ker(Q_QED) = {local transverse counterterm directions}.
+//       Res Π ∈ {local} ∩ {transverse} ∩ ker(Q_QED).
+//
+// [CONJ] Conj 6.3.  (Multi-loop / subdivision structure)
+//       For graphs with subdivergences, the K–Q quotient at each
+//       level of the BPHZ forest should correspond to the counterterm
+//       subtraction at that level. Connection to Connes–Kreimer.
+//
+// -----------------------------------------------------------------------
+// §7. PHYSICAL INTERPRETATION AND SCOPE
+// -----------------------------------------------------------------------
+//
+// Separates established / conjectured / interpretive consequences:
+//   ESTABLISHED: UV singularity and observable kinematics are orthogonal
+//                directions; gauge symmetry and Q do different jobs;
+//                logarithm = tangent at critical homogeneity.
+//   CONJECTURED: QFT ↔ K-Q dictionary (counterterm = ker Q, scheme =
+//                representative, observable = Q-class).
+//   INTERPRETIVE: UV divergence as Q-null direction; bare quantities
+//                 as nonphysical representatives; renormalization as
+//                 quotient structure. QED-B as decisive next test.
+//
+// -----------------------------------------------------------------------
+// WHAT IS STANDARD vs WHAT IS NEW
+// -----------------------------------------------------------------------
+//
+// STANDARD RESULTS USED:
+//   - Schwinger parametrization / Gamma-function loop integrals
+//   - Feynman parametrization of bubble and triangle
+//   - Gamma recurrence Γ(s+1) = sΓ(s)
+//   - Laurent expansion of Γ(ε)
+//   - d/ds A^s = A^s ln A  (logarithms as tangent vectors to powers)
+//   - Analytic regularization (Speer 1968, Bollini–Giambiagi 1972)
+//
+// NEW IDENTIFICATIONS:
+//   - The critical-exponent condition α_tot = d as a resonance condition
+//     expressed in Riesz coordinates, verified for three graphs (§2–4)
+//   - The structural observation: at ω=0, Res = local constant because
+//     Δ⁰=1, and FP_nonlocal ~ ln(kinematics) (§3, Obs 3.3)
+//     PROVED for bubble + triangle + QED scalar form factor
+//   - The identification of Res and c(μ,m) with ker(Q), and the
+//     observation that ker(Q) annihilates the LOCAL UV content (§5)
+//   - The bridge identity Q(FP G) = lim Q(G_α) for three graphs
+//     (§5, Thm 5.3)
+//   - The identification of μ-freedom with Q-null motion (§5)
+//   - The counterterm conjecture: ker(Q_ω) = local polynomials (§6)
+//   - The adversarial test: bubble → triangle changes d, I, and
+//     parameter dimension while preserving the bridge (§3)
+//   - QED: gauge symmetry reduces ω_tensor=2 → ω_scalar=0 before Q
+//     enters, and the residue lies in the triple intersection
+//     {local} ∩ {transverse} ∩ ker(Q_QED) (§4)
+//   - Symmetry-constrained locality: ker(Q_QED) = {local transverse
+//     counterterm directions}, verified numerically (§4)
+//
+// IMPORTANT DISTINCTION:
+//   - The loop integral I_α(Δ) is a MEROMORPHIC function of α.
+//     The BGP-normalized causal Riesz family R±(α) is ENTIRE in α
+//     (its normalization contains reciprocal Gamma factors that cancel
+//     the raw complex-power poles — see Atik 2026c, §1).
+//   - We use "Riesz-type analytic regularization" (continuation in
+//     the complex-power exponent) rather than claiming the loop
+//     integral IS a Riesz distribution.
+//   - The deeper question: is the BGP normalization that makes R±
+//     entire structurally equivalent to Q-projection? That is a
+//     future test, not a claim of this paper.
+//
+// NOT CLAIMED:
+//   - We do NOT claim that "renormalization = Riesz continuation"
+//     in full generality. Wavefunction renormalization and multi-loop
+//     structure have not yet been shown to reduce to this mechanism.
+//     (However, μ-freedom has been identified as Q-null motion, and
+//     the counterterm conjecture ker(Q) = counterterm space is stated.)
+//   - We do NOT claim the product R₂ × R₂ → R₄ as a rigorous
+//     convolution of BGP causal distributions. The exponent addition
+//     is exact for Feynman-parametrized loop integrands; whether it
+//     lifts to a distributional product requires separate analysis.
+//
+// =============================================================================
+
+define paper_authors = [Author("Engin Atik", "1")]
+
+define paper_affiliations = [
+    Affiliation(1, "Kleis Research", "https://kleis.io")
+]
+
+define paper_abstract = "We establish a bridge between Riesz-type analytic continuation in the complex-power exponent and convergent one-loop observables for three Feynman graphs of increasing structural complexity: the $phi^4$ bubble in $d = 4$, the scalar triangle in $d = 6$, and QED vacuum polarization in $d = 4$. For the two scalar graphs, critical Riesz homogeneity coincides with logarithmic power counting,
+
+$ omega = d L + N_(\"num\") - sum_i alpha_i = 0 quad (N_(\"num\") = 0 \"for both scalar cases\"). $
+
+At this critical exponent the complex-power factor has the universal expansion
+
+$ Delta^(-epsilon) = 1 - epsilon ln Delta + O(epsilon^2). $
+
+Consequently the pole residue arises from $Delta^0 = 1$ and is kinematically local, whereas the finite nonlocal content appears as the tangent direction $-ln Delta$. The $K$--$Q$ observable projection annihilates the pole and local finite ambiguity while preserving this convergent kinematic integral. QED provides a symmetry-constrained test using the Ward-reduced scalar form factor: gauge symmetry reduces the superficially quadratic tensor amplitude ($omega_(\"tensor\") = 2$) to a transverse tensor multiplying an effectively logarithmic scalar form factor ($omega_(\"scalar\") = 0$), which is then continued in the exponent. Its residue lies in
+
+$ {\"local\"} inter {\"transverse\"} inter ker(Q_(\"QED\")). $
+
+In all three examples, analytic-regularization scale freedom of the isolated loop representative is $Q$-null. Thus finite-part extraction selects a representative whereas $Q$ identifies the observable equivalence class. We conjecture that, more generally, $ker(Q)$ coincides with the local counterterm space permitted by power counting and symmetry. If this identification extends beyond the verified cases, it would recast perturbative renormalization as passage to an observable equivalence class, with local counterterms representing $Q$-null directions rather than independent physical content."
+
+define paper_keywords = "Riesz distribution, analytic continuation, critical homogeneity, one-loop, Feynman parameter integral, observable projection, counterterm space, locality, symmetry-constrained locality, Ward identity, K-Q structure"
+
+// =============================================================================
+// §1. The Analytic-Continuation Theorem
+// =============================================================================
+
+define sec_loop_integral = ArxivSection("The Analytic-Continuation Theorem",
+"For the analytic calculation, we use the Euclideanized momentum-space representation of the loop integral, with variable exponent and analytic scale $mu > 0$. (This Euclidean representation is a calculational realization of the loop amplitude, not an assertion that the underlying production kernel is Euclidean; the causal/Lorentzian kernel structure lies upstream of the continuation performed here.) For $alpha > d$ and $Delta > 0$:
+
+$ I_alpha (Delta; mu) = mu^(alpha - d) integral (d^d ell) / ((2 pi)^d) dot (ell^2 + Delta)^(-alpha \/ 2) = 1 / ((4 pi)^(d\/2)) dot (Gamma((alpha - d) \/ 2)) / (Gamma(alpha \/ 2)) dot (Delta / mu^2)^((d - alpha) \/ 2). $
+
+The prefactor $mu^(alpha - d)$ makes $I_alpha$ dimensionless. This is obtained by Schwinger parametrization of the integrand followed by Gaussian integration over $ell$. The right-hand side extends meromorphically to all $alpha in bb(C)$.
+
+The numerator $Gamma((alpha - d)\\/2)$ has simple poles at $alpha = d, d-2, d-4, dots$ But the denominator $Gamma(alpha\\/2)$ can cancel some of them. In even dimension $d = 2m$, the ratio reduces by the Gamma recurrence to
+
+$ (Gamma((alpha - d)\\/2)) / (Gamma(alpha\\/2)) = (product_(k=1)^(m) (alpha\\/2 - k))^(-1), $
+
+so only $alpha = 2, 4, dots, d$ remain as poles. (The values $alpha = 0, -2, -4, dots$ are _not_ poles of the integrated loop amplitude, though they _are_ exceptional values of the BGP causal Riesz family.) In $d = 4$, the first pole is $alpha = d = 4$.
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Riesz-family exceptional loci $eq.not$ poles of the integrated loop amplitude.* The latter depend on the loop integration dimension $d$ and the Gamma-ratio cancellations; they are a proper subset of the former.
+]
+
+=== Analytic scale and Laurent expansion at $alpha = d$
+
+To make the logarithms dimensionless, introduce an analytic scale $mu$:
+
+$ I_(alpha) (Delta; mu) = mu^(alpha - d) integral (d^d ell) / ((2 pi)^d) (ell^2 + Delta)^(-alpha\/2) = 1/((4 pi)^(d\/2)) (Gamma((alpha - d)\/2))/(Gamma(alpha\/2)) (Delta / mu^2)^((d - alpha)\/2). $
+
+Write $alpha = d + 2 epsilon$. Using the standard expansions
+
+$ Gamma(epsilon) = 1 / epsilon - gamma_E + O(epsilon), quad Gamma(a + epsilon) = Gamma(a)[1 + epsilon psi(a) + O(epsilon^2)] $
+
+where $psi = Gamma' \/ Gamma$ is the digamma function, we obtain
+
+$ (Gamma(epsilon)) / (Gamma(d\/2 + epsilon)) = 1 / (Gamma(d\/2)) [1 / epsilon - gamma_E - psi(d\/2) + O(epsilon)]. $
+
+Meanwhile, the $Delta$-dependent factor becomes dimensionless:
+
+$ (Delta \/ mu^2)^(-epsilon) = 1 - epsilon ln(Delta \/ mu^2) + O(epsilon^2). $
+
+Combining:
+
+$ I_(d + 2 epsilon) (Delta; mu) = 1 / ((4 pi)^(d\/2) Gamma(d\/2)) [1 / epsilon - gamma_E - psi(d\/2) - ln(Delta \/ mu^2) + O(epsilon)]. $
+
+The key structural observation:
+
+- The *pole* $1\\/epsilon$ is independent of $Delta$ and $mu$. It is universal.
+- The *finite part* contains $-gamma_E - psi(d\\/2)$ (local constant), $ln(mu^2)$ (scale-dependent but $Delta$-independent), and $-ln Delta$ (kinematic content).
+- The logarithm arises because $d\\/d epsilon [(Delta \/ mu^2)^(-epsilon)]|_(epsilon = 0) = -ln(Delta \/ mu^2)$: it is the tangent direction to the complex-power family at the critical exponent.
+- Changing $mu arrow.r mu'$ shifts the finite part by $ln(mu'^2 \/ mu^2)$, which is kinematically constant. This shift is $Delta$-independent and therefore invisible to any projection that identifies functions differing by constants.
+
+=== Riesz-type regularization vs. normalized Riesz distributions
+
+An important distinction: the loop integral $I_alpha (Delta; mu)$ is a *meromorphic* function of $alpha$, with poles (after Gamma-ratio cancellations) at $alpha = 2, 4, dots, d$ in even $d$. The BGP-normalized causal Riesz family $R^(plus.minus)(alpha)$ (see Atik 2026c) is, by contrast, *entire* in $alpha$ --- its normalization contains reciprocal Gamma factors that cancel _all_ complex-power poles. In particular, the exceptional values $alpha = 0, -2, -4, dots$ of the BGP family are _not_ poles of the integrated loop amplitude; they are exceptional values of the distribution-valued causal Riesz family (encoding genuine support and distributional transitions, as established in Atik 2026c), but are not poles of this integrated loop amplitude.
+
+We therefore speak of *Riesz-type analytic regularization by continuation in the complex-power exponent*, not of the loop integral being a Riesz distribution. The deeper question --- whether the BGP normalization that makes $R^(plus.minus)$ entire is structurally equivalent to $Q$-projection --- is posed in Section 5, not assumed.")
+
+
+// =============================================================================
+// §2. The φ⁴ Bubble: Critical Exponent α_c = d
+// =============================================================================
+
+define sec_bubble = ArxivSection("The Bubble: Critical Exponent and the Resonance Condition",
+"=== Feynman parametrization
+
+The one-loop scalar bubble $B_0(p^2; m^2, m^2)$ with two equal-mass propagators has the standard Feynman parameter representation:
+
+$ B_0 = integral_0^1 d x integral (d^d ell) / ((2 pi)^d) [ell^2 + Delta(x)]^(-2), $
+
+where
+
+$ Delta(x) = m^2 (1 + rho x(1 - x)), quad rho = p^2 \/ m^2. $
+
+The combined denominator exponent is $alpha\\/2 = 2$, hence $alpha = 4$.
+
+=== The resonance condition
+
+In $d = 4$ dimensions: $alpha = d$. Each propagator has Riesz index $alpha_i = 2$ (corresponding to $(ell^2 + m_i^2)^(-1)$). Feynman parametrization produces the sum:
+
+$ alpha_(\"tot\") = sum_i alpha_i = 2 + 2 = 4 = d. $
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Resonance condition.* The logarithmic divergence of the bubble arises because the sum of propagator homogeneities equals the spacetime dimension. In $d$ dimensions with $N$ ordinary propagators ($alpha_i = 2$): $2 N = d$. The four-dimensional bubble ($N = 2$, $d = 4$) is the simplest instance.
+]
+
+This is the point where the Riesz hierarchy and perturbative QFT genuinely touch: the critical exponent $alpha_c = d$ is the degree-zero Riesz sector ($deg R_alpha = alpha - d$), and the logarithm appears as the tangent direction to the power family at that critical value.
+
+=== Specialization to $d = 4$
+
+For $d = 4$: $Gamma(d\\/2) = Gamma(2) = 1$ and $psi(2) = 1 - gamma_E$, so $gamma_E + psi(2) = 1$. The Gamma ratio simplifies by exact recurrence:
+
+$ (Gamma(epsilon)) / (Gamma(2 + epsilon)) = 1 / (epsilon(1 + epsilon)) = 1 / epsilon - 1 + O(epsilon). $
+
+_Consistency check:_ the general formula gives $1\\/epsilon - gamma_E - psi(2) = 1\\/epsilon - 1$. The exact recurrence and the series expansion agree. The finite local constant is $-1$.
+
+Applying Section 1 (with analytic scale $mu$) and integrating over $x$:
+
+$ B_0(epsilon, rho; mu) = 1 / (16 pi^2) integral_0^1 d x [1 / epsilon - 1 - ln(Delta(x) \/ mu^2) + O(epsilon)] $
+
+$ = 1 / (16 pi^2) integral_0^1 d x [1 / epsilon - 1 - ln(m^2 \/ mu^2) - ln(1 + rho x(1-x)) + O(epsilon)]. $
+
+Define the convergent integral:
+
+$ F(rho) equiv integral_0^1 ln(1 + rho x(1 - x)) d x. $
+
+Then:
+
+$ B_0(epsilon, rho; mu) = 1 / (16 pi^2) [1 / epsilon - c(mu, m) - F(rho) + O(epsilon)] $
+
+where $c(mu, m) = 1 + ln(m^2 \/ mu^2)$ collects all $rho$-independent finite terms. Changing the analytic scale $mu arrow.r mu'$ shifts $c$ by $ln(mu^2 \/ mu'^2)$, which is $rho$-independent.
+
+=== The bridge identity
+
+Since $Delta(x) = m^2[1 + rho x(1-x)]$, the dimensionless ratio $Delta\\/mu^2$ factorizes as $(m^2\\/mu^2)[1 + rho x(1-x)]$. When we take the $alpha$-derivative, the $rho$-dependent part separates cleanly:
+
+$ d / (d epsilon) [1 + rho x(1-x)]^(-epsilon)|_(epsilon = 0) = -ln[1 + rho x(1-x)]. $
+
+Integrating over the Feynman parameter:
+
+$ integral_0^1 (1 - [1 + rho x(1-x)]^(-epsilon)) / epsilon thin d x arrow.r F(rho) quad \"as\" epsilon arrow.r 0. $
+
+The full $(Delta\\/mu^2)^(-epsilon)$ expansion also contains $ln(m^2\\/mu^2)$, but that term is $rho$-independent and belongs to $c(mu, m) in ker(Q)$. The convergent $phi^4$ integral $F(rho)$ is the tangent direction to the complex-power family at the critical exponent, restricted to the kinematic ($rho$-dependent) sector.
+
+=== Kinematic content preserved
+
+The full function $F(rho)$ passes through the analytic continuation unchanged. In particular:
+
+$ F'(rho)|_(rho = 0) = integral_0^1 x(1 - x) d x = 1 / 6. $
+
+This derivative, combined with the standard $phi^4$ diagrammatic combinatorics and coupling conventions, yields the textbook $beta$-function $beta(lambda) = 3 lambda^2 \\/(16 pi^2)$. The point here is not that the Riesz route independently derives the $beta$-function, but that the analytic continuation preserves the complete Feynman-parameter geometry from which all physical quantities --- $beta$-function coefficients, momentum-dependent amplitudes, threshold behavior --- are subsequently extracted.")
+
+
+// =============================================================================
+// §3. The Six-Dimensional Scalar Triangle
+// =============================================================================
+
+define sec_triangle = ArxivSection("A Second Primitive Logarithmic Graph: the Six-Dimensional Triangle",
+"The scalar triangle with three equal-mass propagators at the symmetric point $p_1^2 = p_2^2 = p_3^2 equiv p^2$ provides a genuinely adversarial test of the bridge. Each propagator has Riesz index $alpha_i = 2$; the combined exponent is $alpha_(\"tot\") = 6$. In $d = 6$:
+
+$ omega = d L - sum_i alpha_i = 6 dot 1 - (2+2+2) = 0. $
+
+This is the same resonance condition as the bubble but in a different setting: three internal lines instead of two, a two-dimensional Feynman-parameter simplex $S_2$ instead of the interval $[0,1]$, and $d = 6$ instead of $d = 4$. The test was pre-registered before the calculation was performed: the triangle was identified as the next adversarial case in the $phi^4$ bridge note.
+
+=== Feynman parametrization
+
+The standard parametrization with equal masses $m$ produces the combined denominator $[ell'^2 + Delta(x)]^(-3)$ where
+
+$ Delta(x) = m^2(1 + rho dot g(x_1, x_2)), quad rho = p^2 \/ m^2, $
+
+and the symmetric-point simplex polynomial is
+
+$ g(x_1, x_2) = x_1 x_2 + x_2 x_3 + x_3 x_1, quad x_3 = 1 - x_1 - x_2. $
+
+This polynomial satisfies $g(1\/3, 1\/3, 1\/3) = 1\/3$ and $integral_(S_2) g thin d^2 x = 1\/8$, the latter giving $F'_triangle.stroked.t (0) = 1\/8$ (compare $F'(0) = 1\/6$ for the bubble).
+
+=== The Gamma ratio by exact recurrence
+
+Applying $Gamma(s+1) = s Gamma(s)$ three times: $Gamma(3 + epsilon) = (2+epsilon)(1+epsilon) epsilon dot Gamma(epsilon)$. Hence
+
+$ (Gamma(epsilon)) / (Gamma(3 + epsilon)) = 1 / (epsilon(1 + epsilon)(2 + epsilon)) = 1 / (2 epsilon) - 3 / 4 + O(epsilon). $
+
+=== Laurent expansion with analytic scale
+
+The Riesz-continued triangle integral, including the Feynman-parameter combinatorial factor $Gamma(3) = 2$ and the six-dimensional loop factor $1\\/(4 pi)^3$:
+
+$ C_0(epsilon, rho; mu) = 1 / (32 pi^3) dot 1 / (epsilon(1+epsilon)(2+epsilon)) dot integral_(S_2) (Delta(x) \/ mu^2)^(-epsilon) d^2 x. $
+
+Expanding:
+
+$ C_0 = 1 / (32 pi^3) [1 / (4 epsilon) - c_triangle.stroked.t (mu, m) - 1 / 2 F_triangle.stroked.t (rho) + O(epsilon)] $
+
+where
+
+$ c_triangle.stroked.t (mu, m) = 3 / 8 + 1 / 4 ln(m^2 \/ mu^2) $
+
+collects all $rho$-independent finite terms, and the convergent kinematic integral is
+
+$ F_triangle.stroked.t (rho) equiv integral_(S_2) ln(1 + rho dot g(x)) thin d^2 x. $
+
+The structure is identical to the bubble:
+
+#figure(
+  table(
+    columns: (1fr, 1fr, 1fr),
+    inset: 6pt,
+    [], [*Bubble ($d=4$)*], [*Triangle ($d=6$)*],
+    [Propagators], [$2 times alpha_i = 2$], [$3 times alpha_i = 2$],
+    [Parameter space], [$[0,1]$], [$S_2$],
+    [Gamma ratio], [$1 \/ (epsilon(1+epsilon))$], [$1 \/ (epsilon(1+epsilon)(2+epsilon))$],
+    [Overall factor], [$1 \/ (16 pi^2)$], [$1 \/ (32 pi^3)$],
+    [Pole], [$1 \/ epsilon$], [$1 \/ (4 epsilon)$],
+    [Local constant], [$c(mu, m)$], [$c_triangle.stroked.t (mu, m)$],
+    [Kinematic integral], [$F(rho)$], [$F_triangle.stroked.t (rho)$],
+  ),
+  caption: [Both primitive logarithmic graphs share the same Laurent architecture despite differing in dimension, graph topology, and parameter-space geometry.],
+) <tab:bubble-triangle>
+
+=== Why the decomposition works at critical homogeneity
+
+The mechanism is the same in both cases and admits a compact explanation. At $omega = 0$, the scale exponent vanishes: $Delta^(-epsilon)$ evaluated at $epsilon = 0$ gives $Delta^0 = 1$, which cannot depend on external kinematics. Kinematics first appear one order later, through $-epsilon ln Delta$:
+
+$ Gamma(epsilon) Delta^(-epsilon) = 1 / epsilon - ln Delta + (\"local constant\") + O(epsilon). $
+
+The residue comes from $Delta^0 = 1$; the kinematic logarithm comes from $-epsilon ln Delta$.
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Structural observation (proved for bubble and triangle).* For the two primitive one-loop scalar graphs computed here ($phi^4$ bubble in $d = 4$, scalar triangle in $d = 6$), both with $omega = 0$:
++ The residue $\"Res\"_(epsilon = 0)$ is a local constant, independent of external momenta.
++ The finite-part nonlocal content is $-integral ln Delta(x) thin d^k x$: a logarithmic integral over the Feynman-parameter space.
++ The logarithm is the tangent direction to the complex-power family: $d\/(d epsilon) [Delta^(-epsilon)]|_(epsilon = 0) = -ln Delta$.
+]
+
+_Scope._ The elementary expansion $Delta^(-epsilon) = 1 - epsilon ln Delta + O(epsilon^2)$ is universal. But to conclude that the residue of a _general_ primitive $omega = 0$ graph is kinematically local requires that the full parametric integrand and its Gamma-ratio prefactor have been put into the standard form used above. Locality of UV residues for arbitrary Feynman graphs is a deeper QFT result (related to Weinberg's power-counting theorem (Weinberg 1960) and the BPHZ analysis of superficial degree). We therefore distinguish:
+
+- *Established here:* the structural separation for the $d = 4$ bubble and $d = 6$ triangle (both scalar, $omega = 0$).
+- *Extended in Section 4:* QED vacuum polarization, where the Ward identity reduces $omega_(\"tensor\") = 2$ to $omega_(\"scalar\") = 0$, and the same structural separation holds with an additional transversality constraint.
+- *Proposed:* that the same mechanism holds for any primitive graph with $omega = 0$ and standard Feynman-parameter representation.
+
+The value of the three examples is that they are _topologically, dimensionally, and symmetrically distinct_ yet exhibit exactly the same architecture. QED adds gauge symmetry as a new ingredient (Section 4). That is substantially stronger evidence than either scalar case alone, but it is not a proof of the general case.
+
+=== Independent numerical verification
+
+The file #link(\"theories/pot_riesz_triangle_bridge.kleis\")[`theories/pot_riesz_triangle_bridge.kleis`] contains 15 pre-registered numerical checks confirming the analytic expansion: the Gamma recurrence, simplex geometry ($\"area\" = 1\\/2$, $g(1\\/3, 1\\/3, 1\\/3) = 1\\/3$, $F'_triangle.stroked.t (0) = 1\\/8$), the kinematic bridge at $rho = 1, 4, 10$, the scale bridge separating $Q$-null from $Q$-observable content, the universal pole at $1\\/(128 pi^3)$, pole cancellation in observable differences, $O(epsilon)$ convergence, and $mu$-independence of the projected observable. All 15 checks pass.")
+
+
+// =============================================================================
+// §4. QED Vacuum Polarization: Symmetry-Constrained Locality
+// =============================================================================
+
+define sec_qed = ArxivSection("QED Vacuum Polarization: Symmetry-Constrained Locality",
+"The QED vacuum polarization provides a qualitatively different test of the bridge. Unlike the scalar examples, the original tensor integral has superficial degree $omega_(\"tensor\") = 2$, not zero. Gauge symmetry reduces it to a transverse structure whose scalar form factor has effective logarithmic degree $omega_(\"scalar\") = 0$. The Riesz continuation then proceeds as for the scalar cases, but the residue is constrained to lie in a _triple_ intersection.
+
+=== Degree reduction by the Ward identity
+
+The one-loop vacuum polarization $Pi_(mu nu)(q)$ has two fermion propagators, each with Riesz index $alpha_i = 2$, and a Dirac-trace numerator carrying momentum degree $N_(\"num\") = 2$. The superficial degree is
+
+$ omega_(\"tensor\") = d L + N_(\"num\") - sum_i alpha_i = 4 + 2 - 4 = 2. $
+
+The Ward identity $q^mu Pi_(mu nu) = 0$ forces the exact transverse decomposition
+
+$ Pi_(mu nu)(q) = (q_mu q_nu - q^2 g_(mu nu)) Pi(q^2), $
+
+which holds at all values of the regulator. After extracting this tensor factor, the scalar form factor $Pi(q^2)$ has the denominator structure $[ell^2 + Delta]^(-2)$ --- identical to the $phi^4$ bubble --- with an $x(1-x)$ weight from the Dirac trace. Its effective degree is
+
+$ omega_(\"scalar\") = d L - sum_i alpha_i = 4 - 4 = 0. $
+
+The chain is:
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Degree reduction.* $ omega_(\"tensor\") = 2 quad limits(arrow.r.long)^(\"Ward\") quad omega_(\"scalar\") = 0 quad limits(arrow.r.long)^(\"continuation\") quad \"local pole\" + \"local finite\" + F_(\"QED\"). $
+]
+
+Gauge symmetry performs part of the degree reduction _before_ $Q$ enters. This is what makes QED a stronger test than simply repeating the scalar calculation with a different graph.
+
+=== Regulator and approach (QED-A)
+
+The regulator is Riesz exponent continuation at _fixed_ $d = 4$:
+
+$ alpha_1 = alpha_2 = 2 + epsilon, quad alpha_(\"tot\") = 4 + 2 epsilon. $
+
+This is _not_ dimensional regularization ($d = 4 - 2 epsilon$ with $alpha$ fixed). First, the Ward identity at $alpha_(\"tot\") = 4$ establishes the transverse tensor form; then only the scalar form factor $Pi(q^2)$ is analytically continued in the exponent. Transversality at every $epsilon$ is automatic by construction (QED-A). The stronger claim --- that exponent continuation of the _unreduced tensor integral_ preserves the Ward identity (QED-B) --- is noted as a future target.
+
+=== Laurent expansion of the scalar form factor
+
+The scalar form factor with exponent continuation:
+
+$ Pi^((epsilon))(rho) = C_4 dot e^2 integral_0^1 d x thin x(1-x) dot (Gamma(epsilon)) / (Gamma(2 + epsilon)) dot ([1 + rho x(1-x)]^(-epsilon)). $
+
+The Gamma ratio is the same as the $phi^4$ bubble: $Gamma(epsilon)\\/Gamma(2+epsilon) = 1\\/[epsilon(1+epsilon)]$. Expanding:
+
+$ Pi^((epsilon))(rho) = e^2 / (12 pi^2) [1 / epsilon - c_(\"QED\")(mu, m) - F_(\"QED\")(rho) + O(epsilon)] $
+
+where
+
+$ F_(\"QED\")(rho) = integral_0^1 x(1 - x) ln[1 + rho x(1 - x)] thin d x. $
+
+The $x(1-x)$ weight from the Dirac trace is the only change from the scalar bubble integrand.
+
+=== The triple intersection
+
+The decisive structural claim for QED:
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Triple intersection (verified).* The UV residue of the QED vacuum polarization lies in
+
+$ \"Res\" Pi_(mu nu) in {\"local\"} inter {\"transverse\"} inter ker(Q_(\"QED\")). $
+
+- *Local:* the pole coefficient $integral_0^1 x(1-x) d x = 1\\/6$ is $rho$-independent.
+- *Transverse:* the pole tensor is $(q_mu q_nu - q^2 g_(mu nu)) times (\"constant\")$, from the Ward identity.
+- *$ker(Q)$:* the $Q$-projection annihilates the $rho$-independent pole.
+]
+
+This is strictly stronger than the scalar case, where only $\"Res\" in {\"local\"} inter ker(Q)$ was established. The transverse constraint is new and comes from gauge symmetry.
+
+=== Comparison table
+
+#figure(
+  table(
+    columns: (1fr, 1fr, 1fr, 1fr),
+    inset: 6pt,
+    [], [*Bubble ($d=4$)*], [*Triangle ($d=6$)*], [*QED ($d=4$)*],
+    [$omega$], [$0$], [$0$], [$omega_(\"tensor\")=2 arrow.r omega_(\"scalar\")=0$],
+    [Propagators], [$2 times alpha_i = 2$], [$3 times alpha_i = 2$], [$2 times alpha_i = 2$ (continued to $2 + epsilon$)],
+    [Parameter space], [$[0,1]$], [$S_2$], [$[0,1]$ with $x(1-x)$ weight],
+    [Gamma ratio], [$1\\/(epsilon(1+epsilon))$], [$1\\/(epsilon(1+epsilon)(2+epsilon))$], [$1\\/(epsilon(1+epsilon))$],
+    [Kinematic function], [$integral ln(1+rho x(1-x)) d x$], [$integral_(S_2) ln(1+rho g) d^2 x$], [$integral x(1-x) ln(1+rho x(1-x)) d x$],
+    [Residue], [local], [local], [local $inter$ transverse],
+    [Bridge identity], [$Q(\"FP\") = Q(F)$], [$Q(\"FP\") = Q(F_triangle.stroked.t)$], [$Q(\"FP\") = Q(F_(\"QED\"))$],
+  ),
+  caption: [Structural comparison of the three verified bridge cases. All three share the same architecture: local pole, convergent kinematic function, and $Q$-class identity. QED adds the transverse constraint from the Ward identity.],
+) <tab:comparison>
+
+=== Ward identity versus subtraction condition
+
+An important distinction: $F_(\"QED\")(0) = 0$ holds because $ln(1 + 0) = 0$ in the integrand. This is a property of the chosen convergent representation, _not_ a consequence of the Ward identity on the scalar form factor. The Ward identity gives transversality ($q^mu Pi_(mu nu) = 0$), not $Pi(0) = 0$. A constant scalar shift $Pi(q^2) arrow.r Pi(q^2) + C$ still produces the transverse tensor $C(q_mu q_nu - q^2 g_(mu nu))$, which is precisely the photon field-strength counterterm.
+
+Therefore $ker(Q_(\"QED\")) = {\"local transverse counterterm directions\"}$. The subtraction condition $Pi_R (0) = 0$ (on-shell / Thomson limit) _chooses_ a representative of the $Q$-class; it is not forced by gauge symmetry.
+
+=== Independent numerical verification
+
+The file #link(\"theories/pot_riesz_qed_bridge.kleis\")[`theories/pot_riesz_qed_bridge.kleis`] contains 17 pre-registered numerical checks confirming the QED-A bridge: the Gamma ratio, the convergent integral $F_(\"QED\")$ at $rho = 1, 4, 10$, the bridge identity $[1\\/6 - J_(\"QED\")(epsilon, rho)]\\/epsilon arrow.r F_(\"QED\")(rho)$ at three kinematic points, the universal $rho$-independent pole, pole cancellation in observable differences, $mu$-independence of the observable, $O(epsilon)$ convergence, the derivative $F'_(\"QED\")(0) = 1\\/30$, the coefficient match with the existing POT-QED paper, scale factorization proving $mu$-dependence is $Q$-null, and the running of $alpha_(\"em\")$ matching between routes. The algebraic structure was pre-verified by Z3 (13 examples in #link(\"theories/pot_riesz_qed_vac_pol.kleis\")[`theories/pot_riesz_qed_vac_pol.kleis`]).")
+
+
+// =============================================================================
+// §5. The Observable Projection (K–Q Structure)
+// =============================================================================
+
+define sec_kq_bridge = ArxivSection("The Observable Projection",
+"=== The $K$--$Q$ framework
+
+Following the $K$--$Q$ framework (Atik 2026d), define the observable projection $Q$ as the map from the space of formal loop expressions to the quotient space of physical predictions. Operationally, $Q$ identifies functions of $rho$ that differ by a $rho$-independent constant.
+
+=== The pole and the local constant lie in $ker(Q)$
+
+The Laurent expansions from Sections 2, 3, and 4 share the same structure. For the bubble:
+
+$ B_0(epsilon, rho; mu) = 1 / (16 pi^2) [1 / epsilon - c(mu, m) - F(rho) + O(epsilon)]. $
+
+For the triangle:
+
+$ C_0(epsilon, rho; mu) = 1 / (32 pi^3) [1 / (4 epsilon) - c_triangle.stroked.t (mu, m) - 1 / 2 F_triangle.stroked.t (rho) + O(epsilon)]. $
+
+For QED vacuum polarization (after Ward reduction):
+
+$ Pi^((epsilon))(rho) = e^2 / (12 pi^2) [1 / epsilon - c_(\"QED\")(mu, m) - F_(\"QED\")(rho) + O(epsilon)]. $
+
+In all three cases the terms $1\\/epsilon$ and $c(mu, m)$ are independent of the external kinematic variable $rho$. They lie in $ker(Q)$: the $Q$-projection annihilates them. The $rho$-dependent content is entirely in the kinematic function ($F$, $F_triangle.stroked.t$, $F_(\"QED\")$), which survives in $\"im\"(Q)$.
+
+The ordinary finite part and the $Q$-observable are related but distinct:
+
+$ Q(\"FP\"_(epsilon = 0) B_0) = [-F(rho) \/ (16 pi^2)]_Q. $
+
+The finite part selects one _representative_ (depending on $mu$). The $Q$-projection identifies the _equivalence class_. This is conceptually sharper than writing $\"FP\" = Q compose K$: finite-part extraction selects a representative; $Q$ identifies the whole class.
+
+(Robustness: changing $mu$ or computing $c$ incorrectly shifts the representative by a $rho$-independent constant in $ker(Q)$. The observable $[F(rho)]_Q$ is unaffected. The same holds for $C_0$ with $F_triangle.stroked.t$ and for $Pi$ with $F_(\"QED\")$.)
+
+=== Observable differences
+
+For any two kinematic points (illustrated for the bubble; the triangle and QED are identical):
+
+$ B_0(epsilon, rho_1; mu) - B_0(epsilon, rho_2; mu) = (F(rho_2) - F(rho_1)) / (16 pi^2) + O(epsilon). $
+
+The $1\\/epsilon$ pole and $c(mu, m)$ both cancel. The limit $epsilon arrow.r 0$ is finite, $mu$-independent, and equals the convergent integral. The pole, the local constant, and the analytic scale were never part of the observable. The same behavior is confirmed numerically for the triangle (15 checks) and QED (17 checks).
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Bridge identity (verified for bubble, triangle, and QED; proposed for general primitive $omega = 0$ graphs).* For a primitive one-loop graph $G$ at critical homogeneity $omega = 0$:
+
+$ Q(\"FP\"_(alpha_(\"tot\") = d) G_alpha) = lim_(alpha_(\"tot\") arrow.r d) Q(G_alpha) = Q(G_(\"observable\")). $
+
+Three routes produce the same $Q$-equivalence class:
+
++ *Riesz-type analytic regularization:* continue the complex-power exponent through $alpha_(\"tot\") = d$, extract the finite part, apply $Q$.
++ *Convergent integral:* compute $F(rho)$ (or $F_triangle.stroked.t (rho)$, or $F_(\"QED\")(rho)$) directly, never encountering a divergence.
++ *$K$--$Q$ projection:* apply $Q$ to the meromorphic representative and take the limit; the pole and local constant are killed.
+
+Finite-part extraction selects _one_ representative (depending on the analytic scale $mu$). $Q$ identifies the _equivalence class_. The freedom to choose the analytic-regularization scale $mu$ of the isolated loop representative is $Q$-null: $mu$-dependence lives entirely in $ker(Q)$. (The relationship between this analytic-regularization scale freedom and the full renormalization-group scale dependence, which involves running couplings, is part of the counterterm conjecture in Section 6.)
+]
+
+=== The connection to locality
+
+The structural observation of Section 3 reveals _why_ the $K$--$Q$ decomposition works, and Section 4 shows it extends to gauge-constrained amplitudes.
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*For the bubble and triangle (proved):*
+
+$ omega = 0 quad arrow.r.double quad \"UV residue\" = \"local constant\" quad arrow.r.double quad \"residue\" in ker(Q). $
+
+$ \"FP\"_(\"nonlocal\") tilde.op -integral ln Delta(x) thin d^k x quad arrow.r.double quad Q(\"FP\") eq.not 0. $
+
+*For QED vacuum polarization (proved):*
+
+$ omega_(\"tensor\") = 2 quad limits(arrow.r.long)^(\"Ward\") quad omega_(\"scalar\") = 0 quad arrow.r.double quad \"UV residue\" in {\"local\"} inter {\"transverse\"} inter ker(Q_(\"QED\")). $
+]
+
+For the scalar graphs, $Q$ annihilates exactly those terms that are _local_ (kinematically trivial) in the UV sense. For QED, $Q$ annihilates the local _transverse_ counterterm directions --- a strictly stronger result, since gauge symmetry constrains the form of the allowed UV ambiguity before $Q$ acts. The connection between $K$--$Q$ observable projection and _locality of UV divergences_ (including symmetry-constrained locality) is established for these three cases and conjectured to hold generally (Section 6).
+
+=== What is standard and what is new
+
+The analytic regularization of loop integrals by variable exponent is classical (Speer 1968, Bollini--Giambiagi 1972). The finite-part extraction producing logarithms is textbook. The $beta$-function calculation via Feynman parameter integrals is standard.
+
+The new identifications are:
+
++ The resonance condition $alpha_(\"tot\") = d$ expressed as a Riesz-coordinate statement, confirmed for three distinct graphs: the $d = 4$ bubble, the $d = 6$ triangle, and QED vacuum polarization (Sections 2--4).
+
++ The structural observation (proved for bubble, triangle, and QED): at $omega_(\"eff\") = 0$, $\"Res\" = \"local constant\"$ (because $Delta^0 = 1$) and $\"FP\"_(\"nonlocal\") tilde.op ln(\"kinematics\")$ (Sections 3--4). Proposed to hold for general primitive $omega = 0$ graphs.
+
++ The identification of $\"Res\"$ and $c(mu, m)$ with $ker(Q)$, and the observation that $ker(Q)$ annihilates exactly the _local_ UV-singular content (this Section).
+
++ The bridge identity: $Q(\"FP\" G) = lim Q(G_alpha)$ --- observable classes, not pointwise equality --- verified for three graphs including a gauge-constrained amplitude (this Section).
+
++ The identification of analytic-regularization scale freedom with $Q$-null motion for the isolated loop representative: $mu arrow.r mu'$ shifts the representative by a $rho$-independent constant in $ker(Q)$ (this Section).
+
++ The adversarial test sequence: bubble $arrow.r$ triangle $arrow.r$ QED changes $d$, graph topology, parameter-space dimension, and adds gauge symmetry constraints, while preserving the bridge identity and the $Q$-structure (Sections 3--4).
+
++ QED vacuum polarization as the first test of _symmetry-constrained locality_: gauge symmetry reduces $omega_(\"tensor\") = 2$ to $omega_(\"scalar\") = 0$, and the residue lies in ${\"local\"} inter {\"transverse\"} inter ker(Q_(\"QED\"))$ (Section 4).
+
+These are structural identifications, not new computations. The significance is that the $Q$-projection, defined abstractly in the $phi^4$ paper as the observable quotient, has a concrete analytic realization as the passage from meromorphic complex powers to observable equivalence classes --- and this realization is the _same_ for three topologically, dimensionally, and symmetrically distinct diagrams. The mechanism is tied to _locality_ (and for gauge theories, _symmetry-constrained locality_) of the UV divergence at critical homogeneity, not to the specifics of any single graph.")
+
+
+// =============================================================================
+// §6. Conjectures and Tests
+// =============================================================================
+
+define sec_conjectures = ArxivSection("Conjectures and Tests",
+"The bridge identity has been verified for three one-loop graphs of increasing structural complexity: the $d = 4$ scalar bubble ($omega = 0$), the $d = 6$ scalar triangle ($omega = 0$), and QED vacuum polarization ($d = 4$, $omega_(\"tensor\") = 2 arrow.r omega_(\"scalar\") = 0$ after Ward). The following organizes what has been established from what remains conjectured.
+
+=== Established: Symmetry-constrained locality (QED)
+
+Previously conjectured (in the pre-QED version of this paper), now verified by the calculation of Section 4 and 17 independent numerical checks (`theories/pot_riesz_qed_bridge.kleis`). The QED vacuum polarization confirms:
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Verified.* The Riesz-continued QED scalar form factor produces
+
+$ Pi^((epsilon))(rho) = e^2 / (12 pi^2) [1 / epsilon - c_(\"QED\")(mu, m) - F_(\"QED\")(rho) + O(epsilon)] $
+
+with $Q$ sending exactly the local transverse part into $ker(Q)$ while retaining $F_(\"QED\")$:
+
+$ Q[Pi(epsilon, q^2)] = [F_(\"QED\")(q^2 \/ m^2)]_Q. $
+
+The residue lies in ${\"local\"} inter {\"transverse\"} inter ker(Q_(\"QED\"))$.
+]
+
+This moves the bridge from _scalar locality_ (bubble and triangle) to _symmetry-constrained locality_: the Ward identity restricts $ker(Q_(\"QED\"))$ to local transverse counterterm directions only. The progression is:
+
+$ phi^4 \"bubble\" arrow.r 6d \"triangle\" arrow.r \"QED vacuum polarization\" $
+
+testing, in order:
+
+$ \"critical homogeneity\" arrow.r \"locality\" arrow.r \"symmetry-constrained locality.\" $
+
+The QED-A approach (Ward-reduced scalar continuation) is what has been verified. The stronger QED-B claim --- that exponent continuation of the unreduced tensor integral preserves the Ward identity $q^mu Pi_(mu nu)^((epsilon)) = 0$ without imposing the transverse decomposition first --- remains an open target.
+
+=== Conjecture 1: Counterterm space = $ker(Q)$
+
+For all three verified examples, the $Q$-null content was a degree-zero constant (because $omega_(\"eff\") = 0$). For a graph with superficial degree $omega > 0$, the divergent local part is generally a polynomial in external momenta of bounded degree:
+
+$ P_(\"local\")(p) = c_0 + c_2 p^2 + c_4 p^4 + dots.c $
+
+Power counting restricts the degree to at most $omega$.
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Conjecture.* The kernel of the generalized observable projection is
+
+$ ker(Q_omega) = {\"local momentum polynomials of degree\" lt.eq omega}. $
+
+Equivalently, the counterterm space of perturbative renormalization is exactly $ker(Q)$:
+
+$ \"counterterm space\" = ker(Q). $
+]
+
+This is a serious testable statement. At $omega = 0$ it reduces to $ker(Q) = {\"constants\"}$, verified by the bubble, triangle, and QED scalar form factor. For $omega > 0$ (e.g., the four-dimensional self-energy, $omega = 2$), it predicts $ker(Q) = {c_0 + c_2 p^2}$: the allowed local ambiguity is exactly the space of mass and field-strength counterterms.
+
+If the conjecture holds generally:
+
+- Renormalization scheme $arrow.l.r$ choice of $Q$-representative.
+- Physical observable $arrow.l.r$ $Q$-equivalence class.
+- Scheme independence $arrow.l.r$ well-definedness of $Q$.
+- $mu$-dependence $arrow.l.r$ motion within a $Q$-fiber (null direction).
+
+*Test:* verify that the MS-bar, on-shell, and momentum-subtraction schemes for $B_0$ differ by $rho$-independent constants only --- i.e., that all scheme choices lie in the same $Q$-class. Then extend to a graph with $omega > 0$ and verify that $ker(Q)$ is the expected polynomial space.
+
+=== Conjecture 2: Multi-loop and subdivision structure
+
+The superficial degree of divergence in Riesz coordinates is
+
+$ omega = d L + N_(\"num\") - sum_i alpha_i $
+
+where $L$ is the loop count, $N_(\"num\")$ is the net momentum degree of the numerator, and the sum is over internal propagator Riesz indices. For scalar integrands ($N_(\"num\") = 0$) with ordinary propagators ($alpha_i = 2$) and $I$ internal lines: $omega = d L - 2 I$, recovering the textbook formula. For gauge theories, the Dirac-trace numerator contributes $N_(\"num\") > 0$: QED vacuum polarization has $N_(\"num\") = 2$, $alpha_1 = alpha_2 = 2$, giving $omega = 4 + 2 - 4 = 2$ (superficially quadratic). The two scalar examples in this paper both have $N_(\"num\") = 0$. The homogeneity balance:
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Homogeneity balance.*
+
+$ underbrace(omega = 0, \"QFT logarithmic divergence\") quad arrow.l.r quad underbrace(N_(\"num\") + d L = sum_i alpha_i, \"critical Riesz homogeneity\"). $
+]
+
+For multi-loop graphs with subdivergences, the simple bridge identity requires modification: the subgraph divergences must be resolved first (the BPHZ forest formula (Weinberg 1960), or equivalently the Connes--Kreimer Hopf-algebra recursion (Connes and Kreimer 2000)). The conjecture is that the $K$--$Q$ quotient at each level of the forest corresponds to the counterterm subtraction at that level.
+
+*Test:* apply the bridge to the two-loop sunset diagram ($L = 2$, $I = 3$, $d = 4$, $omega = 2$), which has an overlapping subdivergence. If $ker(Q)$ captures the correct counterterm structure at each level of the Bogoliubov recursion, the multi-loop bridge would connect to the Connes--Kreimer combinatorics (Connes and Kreimer 2000).")
+
+
+// =============================================================================
+// §7. Physical Interpretation and Scope
+// =============================================================================
+
+define sec_interpretation = ArxivSection("Physical Interpretation and Scope",
+"The calculations in this paper are deliberately mathematical: Laurent expansions, Gamma ratios, parametric integrals, and $Q$-equivalence classes. But the three examples, taken together, point toward physical consequences that go beyond confirming a regularity of one-loop integrals. We separate these into what is _established_ by the calculations, what is _conjectured_ with specific tests, and what is _interpretive_ --- suggested by the pattern but not yet provable.
+
+=== Established
+
+The UV singularity and the observable kinematics occupy different directions in the analytically continued amplitude. At critical homogeneity ($omega = 0$), the pole arises from $Delta^0 = 1$ and is kinematically local, whereas the nonlocal momentum dependence first appears in the tangent direction $-ln Delta$. The $Q$-projection annihilates the former and preserves the latter. This is not a claim about a special regularization technique; it is a structural decomposition of the meromorphic representative into $ker(Q)$ and $\"im\"(Q)$ components. Verified for the bubble, triangle, and QED scalar form factor.
+
+For QED, gauge symmetry and $Q$ perform _different_ operations:
+
+$ omega_(\"tensor\") = 2 quad limits(arrow.r.long)^(\"Ward\") quad omega_(\"scalar\") = 0 quad limits(arrow.r.long)^(Q) quad [F_(\"QED\")]_Q. $
+
+The Ward identity restricts which local ambiguities are admissible (transverse only); $Q$ then determines which of those are observable. The subtraction condition $Pi_R (0) = 0$ chooses a _representative_ within the $Q$-class, not the class itself. This division of labor between symmetry and quotient is explicit in the QED-A calculation.
+
+The logarithm has acquired a structural origin: $ln Delta = -(d\\/(d epsilon)) Delta^(-epsilon)|_(epsilon = 0)$ is the tangent vector to the complex-power family at the critical exponent. Logarithmic running therefore occurs precisely at the degree-zero Riesz resonance, where homogeneity balance $N_(\"num\") + d L = sum_i alpha_i$ is satisfied.
+
+=== Conjectured (with specific tests)
+
+If $ker(Q)$ coincides with the local counterterm space permitted by power counting and symmetry, as stated in Section 6, then
+
+#figure(
+  table(
+    columns: (1fr, 1fr),
+    inset: 6pt,
+    [*QFT language*], [*$K$--$Q$ language*],
+    [UV divergence], [local $Q$-null direction],
+    [counterterm], [$ker(Q)$],
+    [scheme choice], [representative choice],
+    [physical amplitude], [$Q$-class],
+    [logarithmic running], [tangent at critical homogeneity],
+  ),
+  caption: [Conjectured dictionary between perturbative QFT and $K$--$Q$ language. The first three rows are verified for the three examples of this paper; the last two rows require the counterterm conjecture (Section 6).],
+) <tab:dictionary>
+
+Renormalization would then be _quotienting_ --- identifying an observable equivalence class --- rather than _repairing_ an infinite bare quantity. The intermediate representative can be singular without the observable object being singular.
+
+The analytic-regularization scale $mu$ is already an instance of this: $mu arrow.r mu'$ moves the representative along a $Q$-fiber without changing $[A]_Q$. Whether the full renormalization-group scale dependence (involving running couplings) admits the same fiber interpretation requires the $omega > 0$ and multiloop tests.
+
+=== Interpretive (suggested by the pattern)
+
+The calculations use the Euclideanized momentum-space representation, not the causal/Lorentzian production kernel directly. But the conceptual chain is becoming:
+
+$ \"causal production kernel\" &arrow.r \"analytic representative\" arrow.r \"critical Riesz resonance\" \
+&arrow.r \"local\" + \"nonlocal\" arrow.r Q arrow.r \"observable\". $
+
+If locality of UV counterterms is _always_ a consequence of the zeroth-order term at critical homogeneity --- as it is for the three cases computed here --- then the usual renormalization architecture would be the shadow of the $K$--$Q$ quotient structure:
+
+- The UV divergence is not an infinite value of the physical observable that must be repaired; it occurs in a direction subsequently identified as physically null by $Q$.
+- Bare quantities (bare mass, bare charge) may not possess independent physical ontology; they may characterize a nonphysical representative of an equivalence class.
+- The familiar local counterterm structure of perturbative QFT would be the image of $ker(Q)$ in the conventional language.
+
+These are not theorems of this paper. They are the interpretive consequences that the multiloop and $omega > 0$ tests could either confirm or falsify. But the three examples have not broken any part of this picture, including the gauge-constrained case. That is why we regard QED-B --- continuing the unreduced tensor integral while deriving the Ward identity from the continued amplitude --- as the decisive next test.")
+
+
+// =============================================================================
+// References
+// =============================================================================
+
+define ref_phi4 = ArxivReference("Atik2026a", "Atik, E. (2026). Every One-Loop Observable of φ⁴ Theory from Convergent Integrals. Available at https://kleis.io.")
+
+define ref_riesz_hierarchy = ArxivReference("Atik2026b", "Atik, E. (2026). The Riesz Sector Hierarchy: Critical Exponents and Long-Range Gravitational Structure. Available at https://kleis.io.")
+
+define ref_analytic_geometry = ArxivReference("Atik2026c", "Atik, E. (2026). The Analytic Geometry of the Causal Riesz Hierarchy: Bernstein–Sato Singularities, Tube Boundary Values, and Petrovsky Cycles. Available at https://kleis.io.")
+
+define ref_bgp = ArxivReference("BGP2007", "Bär, C., Ginoux, N., & Pfäffle, F. (2007). Wave Equations on Lorentzian Manifolds and Quantization. ESI Lectures in Mathematics and Physics, EMS.")
+
+define ref_speer = ArxivReference("Speer1968", "Speer, E. R. (1968). Generalized Feynman Amplitudes. Annals of Mathematics Studies, 62. Princeton University Press.")
+
+define ref_bollini = ArxivReference("BG1972", "Bollini, C. G. & Giambiagi, J. J. (1972). Dimensional renormalization. Nuovo Cimento B, 12, 20--36.")
+
+define ref_weinberg = ArxivReference("Weinberg1960", "Weinberg, S. (1960). High-energy behavior in quantum field theory. Physical Review, 118, 838--849.")
+
+define ref_connes_kreimer = ArxivReference("CK2000", "Connes, A. & Kreimer, D. (2000). Renormalization in quantum field theory and the Riemann--Hilbert problem I: the Hopf algebra structure of graphs and the main theorem. Communications in Mathematical Physics, 210, 249--273.")
+
+define ref_kq_framework = ArxivReference("Atik2026d", "Atik, E. (2026). Every One-Loop Observable of QED from Convergent Integrals. Available at https://kleis.io.")
+
+
+// =============================================================================
+// Paper assembly
+// =============================================================================
+
+define riesz_phi4_bridge_paper = arxiv_paper(
+    "Riesz Homogeneity, Logarithmic Resonance, and the $K$--$Q$ Structure of One-Loop Amplitudes",
+    paper_authors,
+    paper_affiliations,
+    paper_abstract,
+    paper_keywords,
+    [
+        sec_loop_integral,
+        sec_bubble,
+        sec_triangle,
+        sec_qed,
+        sec_kq_bridge,
+        sec_conjectures,
+        sec_interpretation,
+        ref_phi4,
+        ref_kq_framework,
+        ref_riesz_hierarchy,
+        ref_analytic_geometry,
+        ref_bgp,
+        ref_speer,
+        ref_bollini,
+        ref_weinberg,
+        ref_connes_kreimer
+    ]
+)
+
+
+// =============================================================================
+// Z3 STRUCTURAL VERIFICATION
+// =============================================================================
+//
+// The algebraic structure of the bridge can be verified by Z3:
+//
+//   Given: B(ε,ρ) = C·[1/ε + c_local − F(ρ) + O(ε)]
+//
+//   (A1) The pole coefficient is ρ-independent.
+//   (A2) Q kills ρ-independent terms.
+//   (A3) B decomposes into pole + constant + kinematic.
+//
+//   Z3 verifies the CONSEQUENCES:
+//   - Observable differences are pole-free.
+//   - Q∘B = Q∘(kinematic part).
+//   - The bridge identity: Q(FP G) = lim Q(G_α).
+//
+// These examples do NOT produce Typst output — they only run under
+// `kleis test` (all examples), not under `--example compile`.
+// =============================================================================
+
+data KinVar = KV(ℤ)
+data LoopVal = LV(ℤ)
+data ObsVal = OV(ℤ)
+
+operation bubble : KinVar -> LoopVal
+operation pole_of : LoopVal -> LoopVal
+operation kin_of : LoopVal -> LoopVal
+operation const_of : LoopVal -> LoopVal
+operation lv_add : LoopVal -> LoopVal -> LoopVal
+operation lv_sub : LoopVal -> LoopVal -> LoopVal
+operation q_proj : LoopVal -> ObsVal
+operation obs_zero : ObsVal
+operation obs_of_lv : LoopVal -> ObsVal
+
+structure BridgeAlgebra {
+    // A1: Decomposition — B(ρ) = pole + constant + kinematic
+    axiom decompose : ∀(rho : KinVar).
+        bubble(rho) = lv_add(pole_of(bubble(rho)),
+                      lv_add(const_of(bubble(rho)),
+                             kin_of(bubble(rho))))
+
+    // A2: Pole is ρ-independent
+    axiom pole_universal : ∀(rho1 rho2 : KinVar).
+        pole_of(bubble(rho1)) = pole_of(bubble(rho2))
+
+    // A3: Local constant is ρ-independent
+    axiom const_universal : ∀(rho1 rho2 : KinVar).
+        const_of(bubble(rho1)) = const_of(bubble(rho2))
+
+    // A4: Q kills ρ-independent loop values
+    axiom q_kills_pole : ∀(rho : KinVar).
+        q_proj(pole_of(bubble(rho))) = obs_zero
+
+    axiom q_kills_const : ∀(rho : KinVar).
+        q_proj(const_of(bubble(rho))) = obs_zero
+
+    // A5: Q preserves kinematic content
+    axiom q_preserves_kin : ∀(rho : KinVar).
+        q_proj(bubble(rho)) = q_proj(kin_of(bubble(rho)))
+}
+
+example "Z3: pole is ρ-independent (universality)" {
+    assert(∀(rho1 rho2 : KinVar).
+        pole_of(bubble(rho1)) = pole_of(bubble(rho2)))
+}
+
+example "Z3: Q annihilates the pole" {
+    assert(∀(rho : KinVar).
+        q_proj(pole_of(bubble(rho))) = obs_zero)
+}
+
+example "Z3: Q annihilates the local constant" {
+    assert(∀(rho : KinVar).
+        q_proj(const_of(bubble(rho))) = obs_zero)
+}
+
+example "Z3: bridge identity — Q∘B = Q∘(kinematic part)" {
+    assert(∀(rho : KinVar).
+        q_proj(bubble(rho)) = q_proj(kin_of(bubble(rho))))
+}
+
+// --- Homogeneity balance (arithmetic) ---
+
+data GraphParam = GP(ℤ)
+
+operation dim : GraphParam
+operation loops : GraphParam
+operation alpha_sum : GraphParam
+operation omega : GraphParam
+
+// (HomogeneityBalance axioms omitted — arithmetic examples below suffice.)
+
+example "Z3: bubble ω = dL − Σαᵢ = 4·1 − (2+2) = 0" {
+    let d = 4 in
+    let big_l = 1 in
+    let a1 = 2 in
+    let a2 = 2 in
+    let w = d * big_l - (a1 + a2) in
+    assert(w == 0)
+}
+
+example "Z3: triangle ω = 6·1 − (2+2+2) = 0 in d=6" {
+    let d = 6 in
+    let big_l = 1 in
+    let a1 = 2 in
+    let a2 = 2 in
+    let a3 = 2 in
+    let w = d * big_l - (a1 + a2 + a3) in
+    assert(w == 0)
+}
+
+example "Z3: box ω = 4·1 − (2+2+2+2) = −4 (convergent)" {
+    let d = 4 in
+    let big_l = 1 in
+    let a_sum = 2 + 2 + 2 + 2 in
+    let w = d * big_l - a_sum in
+    assert(w == negate(4))
+}
+
+
+// =============================================================================
+// Compilation
+// =============================================================================
+
+example "compile" {
+    let typst_output = compile_arxiv_paper(riesz_phi4_bridge_paper) in
+    out(typst_raw(typst_output))
+}

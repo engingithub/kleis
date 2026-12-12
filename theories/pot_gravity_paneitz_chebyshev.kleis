@@ -1,0 +1,991 @@
+// =============================================================================
+// Mixed Chebyshev Collocation + Newton for (F, μ) Eigenpair
+// =============================================================================
+//
+// Mixed formulation (avoids forming Δ²):
+//   R⁽¹⁾ = ψ − Δφ = 0
+//   R⁽²⁾ = s·K[e^φ] + μ Δψ = 0
+//
+// Unknowns:  u = [φ₀,...,φ_{N-1}, ψ₀,...,ψ_N, μ]    dim 2N+2
+//   with φ_N = 0 (normalization: F(0) = 1)
+//
+// Boundary-row replacement (standard collocation BVP):
+//   PDE rows at interior nodes j = 1,...,N-1 only.
+//   Endpoint rows replaced by the four BCs from NBC-2:
+//     j=0 (x=X): ψ₀ = 0 and (Dψ)₀ = 0    (natural Paneitz BCs)
+//     j=N (x=0): (Dφ)_N = 0 and (Dψ)_N = 0 (origin regularity)
+//
+// Chebyshev-Lobatto nodes: j=0 → x=X, j=N → x=0
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "pot_gravity_paneitz_diagnostic.kleis"
+
+define pi_val = 3.141592653589793
+
+// =============================================================================
+// CHEBYSHEV INFRASTRUCTURE
+// =============================================================================
+
+define cheb_nodes(nn) =
+    list_map(lambda j . cos(floor(j) * pi_val / nn),
+        linspace(0, nn, nn + 1))
+
+define cheb_grid(nn, x_max) =
+    list_map(lambda j .
+        x_max * (1.0 + cos(floor(j) * pi_val / nn)) / 2.0,
+        linspace(0, nn, nn + 1))
+
+// Clenshaw-Curtis weights on [-1,1] for even N
+define cc_weights(nn) =
+    let nn_f = nn + 0.0 in
+    let nn_sq = nn_f * nn_f in
+    let half_n = floor(nn_f / 2.0) in
+    list_map(lambda idx .
+        let j = floor(idx) in
+        let theta = j * pi_val / nn_f in
+        if j == 0 then 1.0 / (nn_sq - 1.0)
+        else if j == nn then 1.0 / (nn_sq - 1.0)
+        else
+            let v = list_fold(lambda acc kidx .
+                let k = floor(kidx) + 1.0 in
+                acc - 2.0 * cos(2.0 * k * theta) / (4.0 * k * k - 1.0),
+                1.0, linspace(0, half_n - 2.0, half_n - 1.0)) in
+            2.0 * (v - cos(nn_f * theta) / (nn_sq - 1.0)) / nn_f,
+        linspace(0, nn, nn + 1))
+
+define quad_weights(nn, x_max) =
+    let wcc = cc_weights(nn) in
+    list_map(lambda j . x_max * nth(wcc, floor(j)) / 2.0,
+        linspace(0, nn, nn + 1))
+
+// Chebyshev differentiation matrix on [-1,1]
+define cheb_diff(nn) =
+    let np = nn + 1 in
+    let xi = cheb_nodes(nn) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi_i = nth(xi, i) in
+        let c_i = if i == 0 then 2.0 else if i == nn then 2.0 else 1.0 in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            if i == j then
+                if i == 0 then (2.0 * nn * nn + 1.0) / 6.0
+                else if i == nn then 0.0 - (2.0 * nn * nn + 1.0) / 6.0
+                else 0.0 - xi_i / (2.0 * (1.0 - xi_i * xi_i))
+            else
+                let xi_j = nth(xi, j) in
+                let c_j = if j == 0 then 2.0 else if j == nn then 2.0 else 1.0 in
+                let ipj = i + j in
+                let sign = if ipj - 2.0 * floor(ipj / 2.0) < 0.5
+                    then 1.0 else 0.0 - 1.0 in
+                c_i * sign / (c_j * (xi_i - xi_j)),
+            linspace(0, nn, np)),
+        linspace(0, nn, np))
+
+// =============================================================================
+// MATRIX UTILITIES
+// =============================================================================
+
+define mat_mul(a_mat, b_mat, np) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            list_fold(lambda acc kdx .
+                let k = floor(kdx) in
+                acc + nth(nth(a_mat, i), k) * nth(nth(b_mat, k), j),
+                0.0, linspace(0, np - 1, np)),
+            linspace(0, np - 1, np)),
+        linspace(0, np - 1, np))
+
+define mat_scale(mat, c, np) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_map(lambda jdx .
+            c * nth(nth(mat, i), floor(jdx)),
+            linspace(0, np - 1, np)),
+        linspace(0, np - 1, np))
+
+define mat_vec(mat, vec, np) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_fold(lambda acc jdx .
+            acc + nth(nth(mat, i), floor(jdx)) * nth(vec, floor(jdx)),
+            0.0, linspace(0, np - 1, np)),
+        linspace(0, np - 1, np))
+
+define max_norm(v, m) =
+    list_fold(lambda mx idx .
+        let vi = abs(nth(v, floor(idx))) in
+        if vi > mx then vi else mx,
+        0.0, linspace(0, m - 1, m))
+
+// =============================================================================
+// RADIAL LAPLACIAN MATRIX
+// =============================================================================
+//
+// L = D²_x + diag(2/x) D_x,   D_x = (2/X) D_ξ
+// At x=0 (j=N): L_N = 3 D²_x_N  (regular limit Δ_r u(0) = 3u''(0))
+
+define build_radial_lap(nn, x_max) =
+    let np = nn + 1 in
+    let grid = cheb_grid(nn, x_max) in
+    let d_xi = cheb_diff(nn) in
+    let sc = 2.0 / x_max in
+    let d_x = mat_scale(d_xi, sc, np) in
+    let d2_x = mat_scale(mat_mul(d_xi, d_xi, np), sc * sc, np) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            if i == nn then
+                3.0 * nth(nth(d2_x, i), j)
+            else
+                nth(nth(d2_x, i), j) + 2.0 * nth(nth(d_x, i), j) / xi,
+            linspace(0, nn, np)),
+        linspace(0, nn, np))
+
+// =============================================================================
+// FIRST-DERIVATIVE MATRIX (physical space)
+// =============================================================================
+//
+// D_x = (2/X) D_ξ.  Rows 0 and N are used for boundary conditions:
+//   (Dφ)_N = Σ_k D_x[N][k] φ_k = 0    enforces φ'(0) = 0
+//   (Dψ)_0 = Σ_k D_x[0][k] ψ_k = 0    enforces ψ'(X) = 0
+//   (Dψ)_N = Σ_k D_x[N][k] ψ_k = 0    enforces ψ'(0) = 0
+
+define build_deriv_matrix(nn, x_max) =
+    let np = nn + 1 in
+    let d_xi = cheb_diff(nn) in
+    let sc = 2.0 / x_max in
+    mat_scale(d_xi, sc, np)
+
+// =============================================================================
+// WEIGHT MATRICES (Chebyshev quadrature)
+// =============================================================================
+
+define build_wn_cheb(grid, qw, nn) =
+    let np = nn + 1 in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            let xj = nth(grid, j) in
+            let qj = nth(qw, j) in
+            if xj < 0.0001 then 0.0
+            else if xi < 0.0001 then qj * xj
+            else if xj < xi then qj * xj * xj / xi
+            else qj * xj,
+            linspace(0, nn, np)),
+        linspace(0, nn, np))
+
+define build_wl_cheb(grid, qw, nn, x_max) =
+    let np = nn + 1 in
+    let ln_xm = ln(x_max) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            let xj = nth(grid, j) in
+            let qj = nth(qw, j) in
+            if xj < 0.0001 then 0.0
+            else qj * (k3(xi, xj) - ln_xm) * xj * xj,
+            linspace(0, nn, np)),
+        linspace(0, nn, np))
+
+// =============================================================================
+// CONVOLUTION + KERNEL (same formulas, on N+1 = np grid points)
+// =============================================================================
+
+define conv_p(w_mat, phi, p, np) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_fold(lambda acc jdx .
+            let j = floor(jdx) in
+            acc + nth(nth(w_mat, i), j) * exp(0.0 - p * nth(phi, j)),
+            0.0, linspace(0, np - 1, np)),
+        linspace(0, np - 1, np))
+
+define kernel_from_conv(cn3, cn1, cl72, cl12, phi, np) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let pi_v = nth(phi, i) in
+        2.0 * exp(0.0 - pi_v) * nth(cn3, i)
+        + 6.0 * exp(0.0 - 3.0 * pi_v) * nth(cn1, i)
+        - exp(0.0 - 0.5 * pi_v) * nth(cl72, i)
+        - 7.0 * exp(0.0 - 3.5 * pi_v) * nth(cl12, i),
+        linspace(0, np - 1, np))
+
+// Generic convolution-term Jacobian:
+//   ∂[c e^{-aφ_i} C_p(i)] / ∂φ_j
+//   = -ca δ_{ij} e^{-aφ_i} C_p(i) - cp e^{-aφ_i} W_{ij} e^{-pφ_j}
+define term_jacobian(c, a, p, w_mat, conv, phi, np) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let ea = exp(0.0 - a * nth(phi, i)) in
+        let ci = nth(conv, i) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            let ep = exp(0.0 - p * nth(phi, j)) in
+            let diag = if i == j then (0.0 - c * a) * ea * ci else 0.0 in
+            diag + (0.0 - c * p) * ea * nth(nth(w_mat, i), j) * ep,
+            linspace(0, np - 1, np)),
+        linspace(0, np - 1, np))
+
+define kernel_jacobian(w_n, w_l, cn3, cn1, cl72, cl12, phi, np) =
+    let j1 = term_jacobian(2.0, 1.0, 3.0, w_n, cn3, phi, np) in
+    let j2 = term_jacobian(6.0, 3.0, 1.0, w_n, cn1, phi, np) in
+    let j3 = term_jacobian(0.0 - 1.0, 0.5, 3.5, w_l, cl72, phi, np) in
+    let j4 = term_jacobian(0.0 - 7.0, 3.5, 0.5, w_l, cl12, phi, np) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            nth(nth(j1, i), j) + nth(nth(j2, i), j)
+            + nth(nth(j3, i), j) + nth(nth(j4, i), j),
+            linspace(0, np - 1, np)),
+        linspace(0, np - 1, np))
+
+// =============================================================================
+// PACK / UNPACK
+// =============================================================================
+//
+// u = [φ₀,...,φ_{N-1}, ψ₀,...,ψ_N, μ]    dim 2N+2
+// phi_full = [φ₀,...,φ_{N-1}, 0]          (φ_N = 0, normalization)
+// psi_full = [ψ₀,...,ψ_N]                 (all free unknowns)
+
+define unpack_phi(u, nn) =
+    list_map(lambda idx .
+        let j = floor(idx) in
+        if j == nn then 0.0 else nth(u, j),
+        linspace(0, nn, nn + 1))
+
+define unpack_psi(u, nn) =
+    list_map(lambda idx .
+        let j = floor(idx) in
+        nth(u, nn + j),
+        linspace(0, nn, nn + 1))
+
+// =============================================================================
+// MIXED RESIDUAL   R(u; s)     dim 2N+2
+// =============================================================================
+//
+// First block (N+1 rows):
+//   i=0:        ψ₀                       BC: ψ(X) = 0
+//   i=1..N-1:   ψᵢ − (Lφ)ᵢ              interior PDE
+//   i=N:        Σ_k D[N][k] φ_k          BC: φ'(0) = 0
+//
+// Second block (N+1 rows):
+//   i=N+1:      Σ_k D[0][k] ψ_k          BC: ψ'(X) = 0
+//   i=N+2..2N:  s Kⱼ + μ(Lψ)ⱼ            interior PDE (j=1..N-1)
+//   i=2N+1:     Σ_k D[N][k] ψ_k          BC: ψ'(0) = 0
+
+// Last unknown is ν = ln|μ|; μ = -exp(ν) (eigenvalue is negative)
+define get_mu(u, nn) =
+    0.0 - exp(nth(u, 2 * nn + 1))
+
+define build_mixed_residual(u, l_mat, d_mat, w_n, w_l, nn, s) =
+    let np = nn + 1 in
+    let m = 2 * nn + 2 in
+    let phi = unpack_phi(u, nn) in
+    let psi = unpack_psi(u, nn) in
+    let mu = get_mu(u, nn) in
+    let l_phi = mat_vec(l_mat, phi, np) in
+    let l_psi = mat_vec(l_mat, psi, np) in
+    let cn3 = conv_p(w_n, phi, 3.0, np) in
+    let cn1 = conv_p(w_n, phi, 1.0, np) in
+    let cl72 = conv_p(w_l, phi, 3.5, np) in
+    let cl12 = conv_p(w_l, phi, 0.5, np) in
+    let kv = kernel_from_conv(cn3, cn1, cl72, cl12, phi, np) in
+    let d_phi_origin = list_fold(lambda acc k .
+        acc + nth(nth(d_mat, nn), floor(k)) * nth(phi, floor(k)),
+        0.0, linspace(0, nn, np)) in
+    let d_psi_outer = list_fold(lambda acc k .
+        acc + nth(nth(d_mat, 0), floor(k)) * nth(psi, floor(k)),
+        0.0, linspace(0, nn, np)) in
+    let d_psi_origin = list_fold(lambda acc k .
+        acc + nth(nth(d_mat, nn), floor(k)) * nth(psi, floor(k)),
+        0.0, linspace(0, nn, np)) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        if i == 0 then nth(psi, 0)
+        else if i < nn then nth(psi, i) - nth(l_phi, i)
+        else if i == nn then d_phi_origin
+        else if i == nn + 1 then d_psi_outer
+        else if i <= 2 * nn then
+            let j = i - nn - 1 in
+            s * nth(kv, j) + mu * nth(l_psi, j)
+        else d_psi_origin,
+        linspace(0, m - 1, m))
+
+// =============================================================================
+// MIXED JACOBIAN     (2N+2) × (2N+2)
+// =============================================================================
+//
+// Columns: [φ₀..φ_{N-1} | ψ₀..ψ_N | μ]
+//
+// First block rows (i = 0..N):
+//   i=0:       ∂(ψ₀)/∂u         → 1 in ψ₀ col, 0 elsewhere
+//   i=1..N-1:  ∂(ψᵢ−(Lφ)ᵢ)/∂u  → −L[i][k] in φ cols, δᵢⱼ in ψ cols
+//   i=N:       ∂(Dφ_origin)/∂u   → D[N][k] in φ cols, 0 elsewhere
+//
+// Second block rows (i = N+1..2N+1):
+//   i=N+1:     ∂(Dψ_outer)/∂u   → D[0][k] in ψ cols, 0 elsewhere
+//   i=N+2..2N: ∂(sKⱼ+μLψⱼ)/∂u  → s·J_K[j][k] in φ, μ·L[j][k] in ψ, Lψⱼ in μ
+//   i=2N+1:    ∂(Dψ_origin)/∂u  → D[N][k] in ψ cols, 0 elsewhere
+
+define build_mixed_jacobian(u, l_mat, d_mat, w_n, w_l, nn, s) =
+    let np = nn + 1 in
+    let m = 2 * nn + 2 in
+    let phi = unpack_phi(u, nn) in
+    let psi = unpack_psi(u, nn) in
+    let mu = get_mu(u, nn) in
+    let l_psi = mat_vec(l_mat, psi, np) in
+    let cn3 = conv_p(w_n, phi, 3.0, np) in
+    let cn1 = conv_p(w_n, phi, 1.0, np) in
+    let cl72 = conv_p(w_l, phi, 3.5, np) in
+    let cl12 = conv_p(w_l, phi, 0.5, np) in
+    let j_k = kernel_jacobian(w_n, w_l, cn3, cn1, cl72, cl12, phi, np) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_map(lambda kdx .
+            let k = floor(kdx) in
+            if i == 0 then
+                if k == nn then 1.0 else 0.0
+            else if i < nn then
+                if k < nn then
+                    0.0 - nth(nth(l_mat, i), k)
+                else if k <= 2 * nn then
+                    let pj = k - nn in
+                    if pj == i then 1.0 else 0.0
+                else 0.0
+            else if i == nn then
+                if k < nn then nth(nth(d_mat, nn), k)
+                else 0.0
+            else if i == nn + 1 then
+                if k >= nn && k <= 2 * nn then
+                    nth(nth(d_mat, 0), k - nn)
+                else 0.0
+            else if i <= 2 * nn then
+                let j = i - nn - 1 in
+                if k < nn then
+                    s * nth(nth(j_k, j), k)
+                else if k <= 2 * nn then
+                    mu * nth(nth(l_mat, j), k - nn)
+                else
+                    mu * nth(l_psi, j)
+            else
+                if k >= nn && k <= 2 * nn then
+                    nth(nth(d_mat, nn), k - nn)
+                else 0.0,
+            linspace(0, m - 1, m)),
+        linspace(0, m - 1, m))
+
+// =============================================================================
+// GAUSSIAN ELIMINATION WITH PARTIAL PIVOTING
+// =============================================================================
+
+define gauss_solve(jac, rhs, m) =
+    let nc = m + 1 in
+    let aug = list_map(lambda idx .
+        let i = floor(idx) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            if j < m then nth(nth(jac, i), j)
+            else 0.0 - nth(rhs, i),
+            linspace(0, m, nc)),
+        linspace(0, m - 1, m)) in
+    let aug_e = list_fold(lambda mat kk .
+        let k = floor(kk) in
+        let pr = floor(list_fold(lambda best idx .
+            let i = floor(idx) in
+            if i >= k && abs(nth(nth(mat, i), k)) > abs(nth(nth(mat, floor(best)), k))
+            then i else best,
+            k, linspace(0, m - 1, m))) in
+        let ms = if pr == k then mat else
+            list_map(lambda idx .
+                let i = floor(idx) in
+                if i == k then nth(mat, pr)
+                else if i == pr then nth(mat, k)
+                else nth(mat, i),
+                linspace(0, m - 1, m)) in
+        let piv = nth(nth(ms, k), k) in
+        let mn = list_map(lambda idx .
+            let i = floor(idx) in
+            if i == k then
+                list_map(lambda jdx .
+                    nth(nth(ms, k), floor(jdx)) / piv,
+                    linspace(0, m, nc))
+            else nth(ms, i),
+            linspace(0, m - 1, m)) in
+        list_map(lambda idx .
+            let i = floor(idx) in
+            if i != k then
+                let fac = nth(nth(mn, i), k) in
+                list_map(lambda jdx .
+                    let j = floor(jdx) in
+                    nth(nth(mn, i), j) - fac * nth(nth(mn, k), j),
+                    linspace(0, m, nc))
+            else nth(mn, i),
+            linspace(0, m - 1, m)),
+        aug,
+        linspace(0, m - 1, m)) in
+    list_map(lambda idx .
+        nth(nth(aug_e, floor(idx)), m),
+        linspace(0, m - 1, m))
+
+// =============================================================================
+// NEWTON STEP WITH LINE SEARCH
+// =============================================================================
+
+define apply_step(u, delta, lam, m) =
+    list_map(lambda k .
+        nth(u, floor(k)) + lam * nth(delta, floor(k)),
+        linspace(0, m - 1, m))
+
+define trial_norm_mixed(u, delta, lam, l_mat, d_mat, w_n, w_l, nn, s) =
+    let m = 2 * nn + 2 in
+    let ut = apply_step(u, delta, lam, m) in
+    max_norm(build_mixed_residual(ut, l_mat, d_mat, w_n, w_l, nn, s), m)
+
+// Column equilibration: compute 2-norm of each column, divide, unscale step
+define col_norms(jv, m) =
+    list_map(lambda k .
+        let kk = floor(k) in
+        let ssq = list_fold(lambda acc i .
+            let ii = floor(i) in
+            let v = nth(nth(jv, ii), kk) in
+            acc + v * v,
+            0.0, linspace(0, m - 1, m)) in
+        let n = sqrt(ssq) in
+        if n < 1e-30 then 1.0 else n,
+        linspace(0, m - 1, m))
+
+define equil_jac(jv, cnorms, m) =
+    list_map(lambda i .
+        let ii = floor(i) in
+        list_map(lambda k .
+            let kk = floor(k) in
+            nth(nth(jv, ii), kk) / nth(cnorms, kk),
+            linspace(0, m - 1, m)),
+        linspace(0, m - 1, m))
+
+define unscale_step(delta_tilde, cnorms, m) =
+    list_map(lambda i .
+        let ii = floor(i) in
+        nth(delta_tilde, ii) / nth(cnorms, ii),
+        linspace(0, m - 1, m))
+
+define cap_step(delta, max_step, m) =
+    let nd = max_norm(delta, m) in
+    if nd <= max_step then delta
+    else let sc = max_step / nd in
+        list_map(lambda i . sc * nth(delta, floor(i)),
+            linspace(0, m - 1, m))
+
+// Line search via list_fold: try λ = 2^{-k} for k=0..19, take first that reduces ||R||
+define line_search(u, delta, nR, l_mat, d_mat, w_n, w_l, nn, s, m) =
+    let result = list_fold(lambda acc k .
+        let found = nth(acc, 0) in
+        if found > 0.5 then acc
+        else
+            let lam = nth(acc, 1) in
+            let tn = trial_norm_mixed(u, delta, lam, l_mat, d_mat, w_n, w_l, nn, s) in
+            if tn < nR then [1.0, lam, tn]
+            else [0.0, lam * 0.5, nR],
+        [0.0, 1.0, nR], linspace(0, 19, 20)) in
+    let found = nth(result, 0) in
+    let lam = nth(result, 1) in
+    if found > 0.5 then apply_step(u, delta, lam, m)
+    else u
+
+define newton_step_mixed(u, l_mat, d_mat, w_n, w_l, nn, s) =
+    let m = 2 * nn + 2 in
+    let rv = build_mixed_residual(u, l_mat, d_mat, w_n, w_l, nn, s) in
+    let nR = max_norm(rv, m) in
+    let jv = build_mixed_jacobian(u, l_mat, d_mat, w_n, w_l, nn, s) in
+    let cn = col_norms(jv, m) in
+    let je = equil_jac(jv, cn, m) in
+    let dt = gauss_solve(je, rv, m) in
+    let raw = unscale_step(dt, cn, m) in
+    let delta = cap_step(raw, 100.0, m) in
+    line_search(u, delta, nR, l_mat, d_mat, w_n, w_l, nn, s, m)
+
+// =============================================================================
+// JV-2: MIXED JACOBIAN VERIFICATION
+// =============================================================================
+
+example "JV-2: Mixed Jacobian verification" {
+    let nn = 12 in
+    let np = nn + 1 in
+    let m = 2 * nn + 2 in
+    let x_max = 5.0 in
+
+    let grid = cheb_grid(nn, x_max) in
+    let qw = quad_weights(nn, x_max) in
+    let l_mat = build_radial_lap(nn, x_max) in
+    let d_mat = build_deriv_matrix(nn, x_max) in
+    let w_n = build_wn_cheb(grid, qw, nn) in
+    let w_l = build_wl_cheb(grid, qw, nn, x_max) in
+
+    out("=== JV-2: Mixed Chebyshev Jacobian Verification (2N+2 system) ===")
+    out("")
+
+    // Seed: φ(x) = -0.05 x², ψ₀ = small, ψⱼ = -0.3(1-xⱼ²/X²)
+    let phi_init = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        0.0 - 0.05 * xj * xj,
+        linspace(0, nn - 1, nn)) in
+    let psi_init = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        0.0 - 0.3 * (1.0 - xj * xj / (x_max * x_max)),
+        linspace(0, nn, np)) in
+    let mu0 = 0.0 - 1000.0 in
+    let u = list_map(lambda idx .
+        let i = floor(idx) in
+        if i < nn then nth(phi_init, i)
+        else if i <= 2 * nn then nth(psi_init, i - nn)
+        else mu0,
+        linspace(0, m - 1, m)) in
+
+    let s = 1.0 in
+
+    // Check: analytic J vs FD J
+    out("Analytic mixed Jacobian vs FD (eps=1e-7)")
+    let j_a = build_mixed_jacobian(u, l_mat, d_mat, w_n, w_l, nn, s) in
+    let eps = 0.0000001 in
+
+    let j_fd_cols = list_map(lambda kdx .
+        let k = floor(kdx) in
+        let up = list_map(lambda i .
+            let ii = floor(i) in
+            if ii == k then nth(u, ii) + eps else nth(u, ii),
+            linspace(0, m - 1, m)) in
+        let um = list_map(lambda i .
+            let ii = floor(i) in
+            if ii == k then nth(u, ii) - eps else nth(u, ii),
+            linspace(0, m - 1, m)) in
+        let rp = build_mixed_residual(up, l_mat, d_mat, w_n, w_l, nn, s) in
+        let rm_v = build_mixed_residual(um, l_mat, d_mat, w_n, w_l, nn, s) in
+        list_map(lambda i .
+            (nth(rp, floor(i)) - nth(rm_v, floor(i))) / (2.0 * eps),
+            linspace(0, m - 1, m)),
+        linspace(0, m - 1, m)) in
+
+    let max_rel = list_fold(lambda mx kdx .
+        let k = floor(kdx) in
+        list_fold(lambda mx2 idx .
+            let i = floor(idx) in
+            let ja = nth(nth(j_a, i), k) in
+            let jf = nth(nth(j_fd_cols, k), i) in
+            let rel = abs(ja - jf) / (1.0 + abs(jf)) in
+            if rel > mx2 then rel else mx2,
+            mx,
+            linspace(0, m - 1, m)),
+        0.0,
+        linspace(0, m - 1, m)) in
+
+    let _ = out("  max |J_a - J_fd| / (1 + |J_fd|) =") in
+    out(max_rel)
+    out("")
+    if max_rel < 0.0001
+    then out("  PASS  (< 1e-4)")
+    else out("  FAIL  (>= 1e-4)")
+
+    0
+}
+
+// =============================================================================
+// NW-2: MIXED CHEBYSHEV NEWTON SOLVE
+// =============================================================================
+
+example "NW-2: Mixed Chebyshev Newton" {
+    let nn = 16 in
+    let np = nn + 1 in
+    let m = 2 * nn + 2 in
+    let x_max = 5.0 in
+
+    let grid = cheb_grid(nn, x_max) in
+    let qw = quad_weights(nn, x_max) in
+    let l_mat = build_radial_lap(nn, x_max) in
+    let d_mat = build_deriv_matrix(nn, x_max) in
+    let w_n = build_wn_cheb(grid, qw, nn) in
+    let w_l = build_wl_cheb(grid, qw, nn, x_max) in
+
+    // Seed: φ = -0.05 x², ψ consistent with Lφ, μ = -1000
+    let phi_init = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        0.0 - 0.05 * xj * xj,
+        linspace(0, nn - 1, nn)) in
+    let psi_seed = init_psi_from_phi(phi_init, l_mat, nn) in
+    let mu0 = 0.0 - 1000.0 in
+    let u0 = list_map(lambda idx .
+        let i = floor(idx) in
+        if i < nn then nth(phi_init, i)
+        else if i <= 2 * nn then nth(psi_seed, i - nn)
+        else mu0,
+        linspace(0, m - 1, m)) in
+
+    let s = 1.0 in
+    let n_steps = 20 in
+
+    out("=== NW-2: Mixed Chebyshev Newton (corrected BCs) ===")
+    out("N=16, X=5, s=1, 4 BCs: phi'(0)=0, psi'(0)=0, psi(X)=0, psi'(X)=0")
+    out("")
+
+    let u_final = list_fold(lambda u_curr step_idx .
+        let st = floor(step_idx) in
+        let rc = build_mixed_residual(u_curr, l_mat, d_mat, w_n, w_l, nn, s) in
+        let _ = out("Step") in
+        let _ = out(st) in
+        let _ = out("  ||R|| =") in
+        let _ = out(max_norm(rc, m)) in
+        let _ = out("  mu =") in
+        let _ = out(nth(u_curr, 2 * nn + 1)) in
+        newton_step_mixed(u_curr, l_mat, d_mat, w_n, w_l, nn, s),
+        u0,
+        linspace(0, n_steps - 1, n_steps)) in
+
+    let rf = build_mixed_residual(u_final, l_mat, d_mat, w_n, w_l, nn, s) in
+    out("")
+    let _ = out("Final: ||R|| =") in
+    out(max_norm(rf, m))
+    let _ = out("  mu* =") in
+    out(get_mu(u_final, nn))
+
+    let phi_f = unpack_phi(u_final, nn) in
+    let psi_f = unpack_psi(u_final, nn) in
+    let f_f = list_map(lambda j . exp(nth(phi_f, floor(j))),
+        linspace(0, nn, np)) in
+    let _ = out("  F(0) =") in
+    let _ = out(nth(f_f, nn)) in
+    let _ = out("  F(X) =") in
+    let _ = out(nth(f_f, 0)) in
+    let _ = out("  psi(X) =") in
+    let _ = out(nth(psi_f, 0)) in
+    let _ = out("  psi(0) =") in
+    out(nth(psi_f, nn))
+
+    diagram(
+        plot(grid, f_f, color = "blue", label = "Newton F(x)"),
+        title = "Mixed Chebyshev eigenpair (corrected BCs)",
+        xlabel = "x",
+        ylabel = "F(x)",
+        width = 14,
+        height = 8
+    )
+}
+
+// =============================================================================
+// HC-1: HOMOTOPY CONTINUATION  s: 0.01 → 1
+// =============================================================================
+//
+// Solve  s·K[e^φ] + μ Δψ = 0  at each s, using previous solution as seed.
+
+define run_newton_block(u, l_mat, d_mat, w_n, w_l, nn, s, n_iter) =
+    list_fold(lambda uc step .
+        newton_step_mixed(uc, l_mat, d_mat, w_n, w_l, nn, s),
+        u, linspace(0, n_iter - 1, n_iter))
+
+define newton_step_verbose(u, l_mat, d_mat, w_n, w_l, nn, s, step_num) =
+    let m = 2 * nn + 2 in
+    let rv = build_mixed_residual(u, l_mat, d_mat, w_n, w_l, nn, s) in
+    let nR = max_norm(rv, m) in
+    let jv = build_mixed_jacobian(u, l_mat, d_mat, w_n, w_l, nn, s) in
+    let cn = col_norms(jv, m) in
+    let je = equil_jac(jv, cn, m) in
+    let dt = gauss_solve(je, rv, m) in
+    let raw = unscale_step(dt, cn, m) in
+    let delta = cap_step(raw, 100.0, m) in
+    let ndelta = max_norm(delta, m) in
+    // Line search: try λ = 2^{-k}, report which one accepts
+    let result = list_fold(lambda acc k .
+        let found = nth(acc, 0) in
+        if found > 0.5 then acc
+        else
+            let lam = nth(acc, 1) in
+            let tn = trial_norm_mixed(u, delta, lam, l_mat, d_mat, w_n, w_l, nn, s) in
+            if tn < nR then [1.0, lam, tn]
+            else [0.0, lam * 0.5, nR],
+        [0.0, 1.0, nR], linspace(0, 19, 20)) in
+    let found = nth(result, 0) in
+    let lam = nth(result, 1) in
+    let new_norm = nth(result, 2) in
+    let _ = out("  step") in let _ = out(step_num) in
+    let _ = out("    ||R||=") in let _ = out(nR) in
+    let _ = out("    ||d||=") in let _ = out(ndelta) in
+    if found > 0.5 then
+        let _ = out("    lam=") in let _ = out(lam) in
+        let _ = out("    new=") in let _ = out(new_norm) in
+        apply_step(u, delta, lam, m)
+    else
+        let _ = out("    REJECT (20 levels)") in
+        u
+
+define run_newton_verbose(u, l_mat, d_mat, w_n, w_l, nn, s, n_iter) =
+    list_fold(lambda uc step .
+        newton_step_verbose(uc, l_mat, d_mat, w_n, w_l, nn, s, floor(step)),
+        u, linspace(0, n_iter - 1, n_iter))
+
+define get_s(step) =
+    if step == 0 then 0.01
+    else if step == 1 then 0.03
+    else if step == 2 then 0.1
+    else if step == 3 then 0.2
+    else if step == 4 then 0.3
+    else if step == 5 then 0.5
+    else if step == 6 then 0.7
+    else if step == 7 then 0.9
+    else 1.0
+
+// Compute ψ from L×φ (consistent initialization, returns N+1 values)
+define init_psi_from_phi(phi_init, l_mat, nn) =
+    let np = nn + 1 in
+    let phi_full = list_map(lambda j .
+        let jj = floor(j) in
+        if jj == nn then 0.0 else nth(phi_init, jj),
+        linspace(0, nn, np)) in
+    let l_phi = mat_vec(l_mat, phi_full, np) in
+    list_map(lambda j . nth(l_phi, floor(j)),
+        linspace(0, nn, np))
+
+// Optimal μ via least-squares: μ = -s Σ K_j (Lψ)_j / Σ (Lψ)_j²
+define optimal_mu(phi_full, psi_full, l_mat, w_n, w_l, nn, s) =
+    let np = nn + 1 in
+    let l_psi = mat_vec(l_mat, psi_full, np) in
+    let cn3 = conv_p(w_n, phi_full, 3.0, np) in
+    let cn1 = conv_p(w_n, phi_full, 1.0, np) in
+    let cl72 = conv_p(w_l, phi_full, 3.5, np) in
+    let cl12 = conv_p(w_l, phi_full, 0.5, np) in
+    let kv = kernel_from_conv(cn3, cn1, cl72, cl12, phi_full, np) in
+    let num = list_fold(lambda acc j .
+        let jj = floor(j) in
+        acc + s * nth(kv, jj) * nth(l_psi, jj),
+        0.0, linspace(0, nn, np)) in
+    let den = list_fold(lambda acc j .
+        let jj = floor(j) in
+        let lp = nth(l_psi, jj) in
+        acc + lp * lp,
+        0.0, linspace(0, nn, np)) in
+    let mu_raw = if abs(den) < 1e-30 then 0.0 - 100.0
+        else 0.0 - num / den in
+    ln(abs(mu_raw))
+
+example "HC-1: Homotopy continuation" {
+    let nn = 12 in
+    let np = nn + 1 in
+    let m = 2 * nn + 2 in
+    let x_max = 5.0 in
+
+    let grid = cheb_grid(nn, x_max) in
+    let qw = quad_weights(nn, x_max) in
+    let l_mat = build_radial_lap(nn, x_max) in
+    let d_mat = build_deriv_matrix(nn, x_max) in
+    let w_n = build_wn_cheb(grid, qw, nn) in
+    let w_l = build_wl_cheb(grid, qw, nn, x_max) in
+
+    // Seed: consistent (φ, ψ) pair + optimal ν = ln|μ|
+    let x2h = x_max * x_max in
+    let x4h = x2h * x2h in
+    let phi_at_Xh = x4h * x2h / 42.0 - x2h * x4h / 10.0 + x4h * x2h / 6.0 in
+    let c_h = (0.0 - 0.2231) / phi_at_Xh in
+    let phi_seedh = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        let xj2 = xj * xj in
+        c_h * (xj2 * xj2 * xj2 / 42.0 - x2h * xj2 * xj2 / 10.0 + x4h * xj2 / 6.0),
+        linspace(0, nn, np)) in
+    let psi_seedh = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        let t = xj * xj - x2h in
+        c_h * t * t,
+        linspace(0, nn, np)) in
+    let nu_opt = optimal_mu(phi_seedh, psi_seedh, l_mat, w_n, w_l, nn, 0.01) in
+    let u0 = list_map(lambda idx .
+        let i = floor(idx) in
+        if i < nn then nth(phi_seedh, i)
+        else if i <= 2 * nn then nth(psi_seedh, i - nn)
+        else nu_opt,
+        linspace(0, m - 1, m)) in
+
+    out("=== HC-1: Homotopy Continuation (log-mu, corrected BCs) ===")
+    out("N=12, X=5, 30 Newton steps per stage")
+    out("Consistent seed: psi = c(x^2-X^2)^2, phi solves Lphi=psi")
+    let _ = out("Initial nu = ln|mu| =") in
+    out(nu_opt)
+    let _ = out("Initial mu =") in
+    out(get_mu(u0, nn))
+
+    let r0 = build_mixed_residual(u0, l_mat, d_mat, w_n, w_l, nn, 0.01) in
+    let _ = out("Initial ||R|| =") in
+    out(max_norm(r0, m))
+    out("")
+
+    let n_stages = 9 in
+    let n_iter = 30 in
+
+    let u_final = list_fold(lambda u_prev stage_idx .
+        let st = floor(stage_idx) in
+        let s = get_s(st) in
+        let u_conv = run_newton_block(u_prev, l_mat, d_mat, w_n, w_l, nn, s, n_iter) in
+        let rc = build_mixed_residual(u_conv, l_mat, d_mat, w_n, w_l, nn, s) in
+        let phi_c = unpack_phi(u_conv, nn) in
+        let psi_c = unpack_psi(u_conv, nn) in
+        let f_x = exp(nth(phi_c, 0)) in
+        let _ = out("Stage") in
+        let _ = out(st) in
+        let _ = out("  s =") in
+        let _ = out(s) in
+        let _ = out("  ||R|| =") in
+        let _ = out(max_norm(rc, m)) in
+        let _ = out("  mu =") in
+        let _ = out(get_mu(u_conv, nn)) in
+        let _ = out("  F(X) =") in
+        let _ = out(f_x) in
+        let _ = out("  psi(X) =") in
+        let _ = out(nth(psi_c, 0)) in
+        u_conv,
+        u0,
+        linspace(0, n_stages - 1, n_stages)) in
+
+    let rf = build_mixed_residual(u_final, l_mat, d_mat, w_n, w_l, nn, 1.0) in
+    out("")
+    let _ = out("Final (s=1): ||R|| =") in
+    out(max_norm(rf, m))
+    let _ = out("  mu* =") in
+    out(get_mu(u_final, nn))
+
+    let phi_f = unpack_phi(u_final, nn) in
+    let psi_f = unpack_psi(u_final, nn) in
+    let f_f = list_map(lambda j . exp(nth(phi_f, floor(j))),
+        linspace(0, nn, np)) in
+    let _ = out("  F(0) =") in
+    let _ = out(nth(f_f, nn)) in
+    let _ = out("  F(X) =") in
+    let _ = out(nth(f_f, 0)) in
+    let _ = out("  psi(0) =") in
+    out(nth(psi_f, nn))
+
+    diagram(
+        plot(grid, f_f, color = "blue", label = "F(x)"),
+        title = "Homotopy eigenpair s->1 (corrected BCs)",
+        xlabel = "x",
+        ylabel = "F(x)",
+        width = 14,
+        height = 8
+    )
+}
+
+// =============================================================================
+// NW-3: DIAGNOSTIC NEWTON AT s=1 (verbose, per-step output)
+// =============================================================================
+
+example "NW-3: Diagnostic Newton at s=1" {
+    let nn = 6 in
+    let np = nn + 1 in
+    let m = 2 * nn + 2 in
+    let x_max = 5.0 in
+
+    let grid = cheb_grid(nn, x_max) in
+    let qw = quad_weights(nn, x_max) in
+    let l_mat = build_radial_lap(nn, x_max) in
+    let d_mat = build_deriv_matrix(nn, x_max) in
+    let w_n = build_wn_cheb(grid, qw, nn) in
+    let w_l = build_wl_cheb(grid, qw, nn, x_max) in
+
+    // Seed: φ = -0.5 ln(1 + 0.1 x²) → F = (1+0.1x²)^{-0.5}
+    // F(0)=1, F(5)=0.535, substantial K variation.
+    // ψ = c(x²-X²)² (BC-compatible), inconsistent with Lφ but Newton fixes Block 1.
+    let x2 = x_max * x_max in
+    let x4 = x2 * x2 in
+
+    let phi_seed = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        0.0 - 0.5 * ln(1.0 + 0.1 * xj * xj),
+        linspace(0, nn, np)) in
+    // BC-compatible ψ with amplitude ≈ Δφ(0)
+    let psi_seed = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        let t = xj * xj - x2 in
+        0.0 - 0.3 * t * t / x4,
+        linspace(0, nn, np)) in
+
+    // μ from optimal_mu at s=1 with the BC-compatible ψ
+    let mu_opt = optimal_mu(phi_seed, psi_seed, l_mat, w_n, w_l, nn, 1.0) in
+
+    // Pack u: [φ₀,...,φ_{N-1}, ψ₀,...,ψ_N, μ], with φ_N = 0 fixed
+    let u0 = list_map(lambda idx .
+        let i = floor(idx) in
+        if i < nn then nth(phi_seed, i)
+        else if i <= 2 * nn then nth(psi_seed, i - nn)
+        else mu_opt,
+        linspace(0, m - 1, m)) in
+
+    out("=== NW-3: Diagnostic Newton at s=1 (corrected BCs) ===")
+    out("Seed: phi = -0.5 ln(1+0.1x^2), psi = -0.3(x^2-X^2)^2/X^4")
+    out("N=6, X=5, 50 verbose Newton steps")
+    let _ = out("phi(X) =") in
+    out(nth(phi_seed, 0))
+    let _ = out("F(X) =") in
+    out(exp(nth(phi_seed, 0)))
+    let _ = out("psi(0) =") in
+    out(nth(psi_seed, nn))
+    let _ = out("Initial mu =") in
+    out(get_mu(u0, nn))
+
+    let r0 = build_mixed_residual(u0, l_mat, d_mat, w_n, w_l, nn, 1.0) in
+    let _ = out("Initial ||R|| =") in
+    out(max_norm(r0, m))
+    out("")
+
+    let uf = run_newton_verbose(u0, l_mat, d_mat, w_n, w_l, nn, 1.0, 50) in
+
+    out("")
+    let rf = build_mixed_residual(uf, l_mat, d_mat, w_n, w_l, nn, 1.0) in
+    let _ = out("Final ||R|| =") in
+    out(max_norm(rf, m))
+    let _ = out("  mu =") in
+    out(get_mu(uf, nn))
+    let _ = out("  nu =") in
+    out(nth(uf, 2 * nn + 1))
+    let phif = unpack_phi(uf, nn) in
+    let psif = unpack_psi(uf, nn) in
+    let _ = out("  F(X) =") in
+    out(exp(nth(phif, 0)))
+    let _ = out("  psi(0) =") in
+    out(nth(psif, nn))
+    let _ = out("  psi(X) =") in
+    out(nth(psif, 0))
+
+    // Block-wise diagnostics
+    let blk1_max = list_fold(lambda acc i .
+        let ii = floor(i) in
+        let v = abs(nth(rf, ii)) in
+        if v > acc then v else acc,
+        0.0, linspace(0, nn, np)) in
+    let blk2_max = list_fold(lambda acc i .
+        let ii = floor(i) in
+        let v = abs(nth(rf, nn + 1 + ii)) in
+        if v > acc then v else acc,
+        0.0, linspace(0, nn, np)) in
+    let _ = out("  Block1 max (psi-Lphi BCs) =") in
+    out(blk1_max)
+    let _ = out("  Block2 max (K+muLpsi BCs) =") in
+    out(blk2_max)
+
+    // Print residual vector for first 5 and last 5 components
+    out("  Residual components:")
+    let _ = list_map(lambda i .
+        let ii = floor(i) in
+        let _ = out("    R[") in let _ = out(ii) in let _ = out("] =") in
+        out(nth(rf, ii)),
+        linspace(0, 5, 6)) in
+    list_map(lambda i .
+        let ii = floor(i) in
+        let _ = out("    R[") in let _ = out(nn + 1 + ii) in let _ = out("] =") in
+        out(nth(rf, nn + 1 + ii)),
+        linspace(0, 5, 6))
+}

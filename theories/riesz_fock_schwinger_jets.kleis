@@ -1,0 +1,783 @@
+import "stdlib/symbolic_diff.kleis"
+
+// =============================================================================
+// FOCK–SCHWINGER JET CALCULUS — LAYER 1
+// =============================================================================
+// AUTHOR: Engin Atik
+//
+// PURPOSE:
+//   Mechanize the Fock–Schwinger gauge expansion of the geodesic transporter.
+//   This file knows NOTHING about Riesz distributions.
+//   It computes:
+//     b_mu(z) → j1, j2, j3 → three j3 traces → divC → De Witt identity
+//   entirely from symbolic differentiation of the connection polynomial.
+//
+// ARCHITECTURE:
+//   All jets are COMPUTED by diff + subst + simplify, not asserted as axioms.
+//   The covariant derivative includes B*B product terms; their vanishing
+//   at coincidence (because B(0)=0) is DERIVED, not assumed.
+//
+// NOTE: All function names use lowercase initials. In Kleis, uppercase
+//   initials are treated as data constructors (Pattern 28).
+//
+// =============================================================================
+// COORDINATES AND SYMBOLIC VARIABLES
+// =============================================================================
+
+define zcoords = ["z0", "z1", "z2", "z3"]
+define z_var(i) = var(nth(zcoords, i))
+
+// Evaluate at coincidence z = 0
+define sub_zero(e) =
+    simplify(subst(subst(subst(subst(e, "z0", num(0)), "z1", num(0)), "z2", num(0)), "z3", num(0)))
+
+// Differentiate with respect to z^i and simplify
+define dz(e, i) = simplify(diff(e, nth(zcoords, i)))
+
+// =============================================================================
+// CURVATURE VARIABLES: C(mu, nu) with antisymmetry
+// =============================================================================
+// 6 independent components: C_01, C_02, C_03, C_12, C_13, C_23
+// C(mu,mu) = 0, C(nu,mu) = -C(mu,nu)
+
+define curv(mu, nu) =
+    if mu = nu then num(0)
+    else if mu < nu then var(concat("C_", intToStr(mu), intToStr(nu)))
+    else e_neg(var(concat("C_", intToStr(nu), intToStr(mu))))
+
+// =============================================================================
+// COVARIANT DERIVATIVE OF CURVATURE: DC(sigma, rho, mu)
+// =============================================================================
+// DC(sigma, rho, mu) = D_sigma C_{rho,mu}
+// Antisymmetric in last two indices: DC(s,r,m) = -DC(s,m,r)
+// DC(s,m,m) = 0
+
+define dcurv(sigma, rho, mu) =
+    if rho = mu then num(0)
+    else if rho < mu then
+        var(concat("DC_", intToStr(sigma), intToStr(rho), intToStr(mu)))
+    else e_neg(var(concat("DC_", intToStr(sigma), intToStr(mu), intToStr(rho))))
+
+// =============================================================================
+// FOCK–SCHWINGER CONNECTION
+// =============================================================================
+//
+// In radial gauge about y = 0:
+//   B_mu(z) = (1/2) z^rho C_{rho,mu} + (1/3) z^rho z^sigma DC_{sigma,rho,mu} + O(z^3)
+//
+// We truncate at quadratic order (sufficient for j3).
+
+// Linear term: (1/2) z^rho C(rho, mu)
+define b_linear(mu, rho) =
+    let c = curv(rho, mu) in
+    let z = z_var(rho) in
+    e_mul(e_mul(e_div(num(1), num(2)), z), c)
+
+// Quadratic term: (1/3) z^rho z^sigma DC(sigma, rho, mu)
+define b_quad(mu, rho, sigma) =
+    let dc = dcurv(sigma, rho, mu) in
+    let zr = z_var(rho) in
+    let zs = z_var(sigma) in
+    e_mul(e_mul(e_div(num(1), num(3)), e_mul(zr, zs)), dc)
+
+// Sum quadratic over sigma for fixed rho
+define b_quad_sigma(mu, rho) =
+    let a = b_quad(mu, rho, 0) in
+    let b = b_quad(mu, rho, 1) in
+    let c = b_quad(mu, rho, 2) in
+    let d = b_quad(mu, rho, 3) in
+    let raw = e_add(e_add(a, b), e_add(c, d)) in
+    simplify(raw)
+
+// Sum quadratic over (rho, sigma)
+define b_quad_total(mu) =
+    let a = b_quad_sigma(mu, 0) in
+    let b = b_quad_sigma(mu, 1) in
+    let c = b_quad_sigma(mu, 2) in
+    let d = b_quad_sigma(mu, 3) in
+    let raw = e_add(e_add(a, b), e_add(c, d)) in
+    simplify(raw)
+
+// Sum linear over rho
+define b_linear_total(mu) =
+    let a = b_linear(mu, 0) in
+    let b = b_linear(mu, 1) in
+    let c = b_linear(mu, 2) in
+    let d = b_linear(mu, 3) in
+    let raw = e_add(e_add(a, b), e_add(c, d)) in
+    simplify(raw)
+
+define b_mu(mu) =
+    let lin = b_linear_total(mu) in
+    let quad = b_quad_total(mu) in
+    let raw = e_add(lin, quad) in
+    simplify(raw)
+
+// =============================================================================
+// TRANSPORTER JETS VIA COVARIANT DERIVATIVES
+// =============================================================================
+//
+// In Fock–Schwinger gauge: W(z,0) = I, so D_mu W = B_mu(z).
+//
+// The covariant derivative acts by LEFT multiplication:
+//   D_rho (F) = d_rho(F) + B_rho * F
+//
+// j1(mu) = [D_mu W]_Delta = B_mu(0) = 0
+// j2(rho,mu) = [D_rho D_mu W]_Delta = [d_rho(B_mu) + B_rho * B_mu]_(z=0)
+// j3(lam,rho,mu) = [D_lam D_rho D_mu W]_Delta
+
+// j1: just B_mu at z = 0
+define j1(mu) =
+    let b = b_mu(mu) in
+    sub_zero(b)
+
+// D_rho D_mu W = d_rho(B_mu) + B_rho ∘ B_mu  (before coincidence limit)
+// fiber_prod preserves non-commutative ordering of fiber-algebra multiplication.
+define d2w(rho, mu) =
+    let bmu = b_mu(mu) in
+    let brho = b_mu(rho) in
+    let partial = dz(bmu, rho) in
+    let product = fiber_prod(brho, bmu) in
+    let raw = e_add(partial, product) in
+    simplify(raw)
+
+// j2: evaluate at z = 0
+define j2(rho, mu) =
+    let d = d2w(rho, mu) in
+    sub_zero(d)
+
+// D_lam D_rho D_mu W = d_lam(D2W) + B_lam ∘ D2W  (before coincidence limit)
+define d3w(lam, rho, mu) =
+    let d = d2w(rho, mu) in
+    let blam = b_mu(lam) in
+    let partial = dz(d, lam) in
+    let product = fiber_prod(blam, d) in
+    let raw = e_add(partial, product) in
+    simplify(raw)
+
+// j3: evaluate at z = 0
+define j3(lam, rho, mu) =
+    let d = d3w(lam, rho, mu) in
+    sub_zero(d)
+
+// =============================================================================
+// D²W AND ITS DERIVATIVE
+// =============================================================================
+// D²W = g^{alpha,beta} D_alpha D_beta W
+// On Minkowski: g^{ab} = diag(-1,1,1,1)
+
+define d2w_traced =
+    let d00 = d2w(0, 0) in
+    let d11 = d2w(1, 1) in
+    let d22 = d2w(2, 2) in
+    let d33 = d2w(3, 3) in
+    let raw = e_add(e_add(e_mul(num(0 - 1), d00), d11), e_add(d22, d33)) in
+    simplify(raw)
+
+// [D²W]_(z=0) — should be 0 (traced second jet = 0 by antisymmetry)
+define d2w_traced_at_zero =
+    let traced = d2w_traced in
+    sub_zero(traced)
+
+// [d_nu(D²W)]_(z=0) — key quantity for T3 mixing
+define d2w_traced_deriv(nu) =
+    let traced = d2w_traced in
+    let deriv = dz(traced, nu) in
+    sub_zero(deriv)
+
+// =============================================================================
+// J3 TRACES — DIAGONAL CONTRACTIONS
+// =============================================================================
+// eta^{ab} is DIAGONAL: diag(-1,1,1,1). Only a=b terms survive.
+//
+// j3_tr_12(nu) = eta^{lam,rho} j3(lam,rho,nu) = -j3(0,0,nu) + j3(1,1,nu) + j3(2,2,nu) + j3(3,3,nu)
+// j3_tr_13(nu) = eta^{lam,rho} j3(lam,nu,rho) = -j3(0,nu,0) + j3(1,nu,1) + j3(2,nu,2) + j3(3,nu,3)
+// j3_tr_23(nu) = eta^{lam,rho} j3(nu,lam,rho) = -j3(nu,0,0) + j3(nu,1,1) + j3(nu,2,2) + j3(nu,3,3)
+
+define j3_tr_12(nu) =
+    let a = j3(0, 0, nu) in
+    let b = j3(1, 1, nu) in
+    let c = j3(2, 2, nu) in
+    let d = j3(3, 3, nu) in
+    simplify(e_add(e_add(e_mul(num(0 - 1), a), b), e_add(c, d)))
+
+define j3_tr_13(nu) =
+    let a = j3(0, nu, 0) in
+    let b = j3(1, nu, 1) in
+    let c = j3(2, nu, 2) in
+    let d = j3(3, nu, 3) in
+    simplify(e_add(e_add(e_mul(num(0 - 1), a), b), e_add(c, d)))
+
+define j3_tr_23(nu) =
+    let a = j3(nu, 0, 0) in
+    let b = j3(nu, 1, 1) in
+    let c = j3(nu, 2, 2) in
+    let d = j3(nu, 3, 3) in
+    simplify(e_add(e_add(e_mul(num(0 - 1), a), b), e_add(c, d)))
+
+// =============================================================================
+// divC — DERIVED FROM DC, NOT AN INDEPENDENT VARIABLE
+// =============================================================================
+// divC(nu) = eta^{mu,rho} DC(mu, nu, rho) = -DC(0,nu,0) + DC(1,nu,1) + DC(2,nu,2) + DC(3,nu,3)
+// Diagonal contraction only.
+
+define div_curv(nu) =
+    let a = dcurv(0, nu, 0) in
+    let b = dcurv(1, nu, 1) in
+    let c = dcurv(2, nu, 2) in
+    let d = dcurv(3, nu, 3) in
+    simplify(e_add(e_add(e_mul(num(0 - 1), a), b), e_add(c, d)))
+
+// =============================================================================
+// VERIFICATION EXAMPLES
+// =============================================================================
+
+// --- J1: must be zero ---
+example "FS-J1: j1(mu) = B_mu(0) = 0" {
+    let j0 = j1(0) let j1v = j1(1)
+    let j2v = j1(2) let j3v = j1(3)
+    out("j1(0) = ") out(j0)
+    out("j1(1) = ") out(j1v)
+    out("j1(2) = ") out(j2v)
+    out("j1(3) = ") out(j3v)
+}
+
+// --- J2: must be (1/2) C(rho, mu) ---
+example "FS-J2: j2(rho,mu) = (1/2) C(rho,mu)" {
+    let j01 = j2(0, 1)
+    let j10 = j2(1, 0)
+    out("j2(0,1) = ") out(j01)
+    out("j2(1,0) = ") out(j10)
+    out("Expected: (1/2)*C_01 and -(1/2)*C_01")
+}
+
+// --- J3: must be (1/3)(DC(lam,rho,mu) + DC(rho,lam,mu)) ---
+example "FS-J3: j3(lam,rho,mu) symmetric in first two" {
+    let j012 = j3(0, 1, 2)
+    let j102 = j3(1, 0, 2)
+    out("j3(0,1,2) = ") out(j012)
+    out("j3(1,0,2) = ") out(j102)
+    out("Expected: (1/3)(DC_012 + DC_102) — symmetric")
+}
+
+// --- Traced second jet = 0 ---
+example "FS-D2W: [D²W]_(z=0) = 0" {
+    let traced = d2w_traced_at_zero
+    out("[D²W]_(z=0) = ") out(traced)
+}
+
+// --- CHECKPOINT: trace ratios ---
+// Predicted from pen-and-paper:
+//   j3_tr_12(nu) = -(2/3) divC(nu)
+//   j3_tr_13(nu) = +(1/3) divC(nu)
+//   j3_tr_23(nu) = +(1/3) divC(nu)
+//   d2w_traced_deriv(nu) = +(1/3) divC(nu)
+
+example "FS-TRACES nu=0: three J3 traces and divC" {
+    let tr12 = j3_tr_12(0)
+    let tr13 = j3_tr_13(0)
+    let tr23 = j3_tr_23(0)
+    let dc = div_curv(0)
+    let dw = d2w_traced_deriv(0)
+    out("j3_tr_12(0) = ") out(tr12)
+    out("j3_tr_13(0) = ") out(tr13)
+    out("j3_tr_23(0) = ") out(tr23)
+    out("divC(0)     = ") out(dc)
+    out("[d_0 D²W]   = ") out(dw)
+}
+
+example "FS-TRACES nu=1: three J3 traces and divC" {
+    let tr12 = j3_tr_12(1)
+    let tr13 = j3_tr_13(1)
+    let tr23 = j3_tr_23(1)
+    let dc = div_curv(1)
+    let dw = d2w_traced_deriv(1)
+    out("j3_tr_12(1) = ") out(tr12)
+    out("j3_tr_13(1) = ") out(tr13)
+    out("j3_tr_23(1) = ") out(tr23)
+    out("divC(1)     = ") out(dc)
+    out("[d_1 D²W]   = ") out(dw)
+}
+
+example "FS-TRACES nu=2: three J3 traces and divC" {
+    let tr12 = j3_tr_12(2)
+    let tr13 = j3_tr_13(2)
+    let tr23 = j3_tr_23(2)
+    let dc = div_curv(2)
+    let dw = d2w_traced_deriv(2)
+    out("j3_tr_12(2) = ") out(tr12)
+    out("j3_tr_13(2) = ") out(tr13)
+    out("j3_tr_23(2) = ") out(tr23)
+    out("divC(2)     = ") out(dc)
+    out("[d_2 D²W]   = ") out(dw)
+}
+
+example "FS-TRACES nu=3: three J3 traces and divC" {
+    let tr12 = j3_tr_12(3)
+    let tr13 = j3_tr_13(3)
+    let tr23 = j3_tr_23(3)
+    let dc = div_curv(3)
+    let dw = d2w_traced_deriv(3)
+    out("j3_tr_12(3) = ") out(tr12)
+    out("j3_tr_13(3) = ") out(tr13)
+    out("j3_tr_23(3) = ") out(tr23)
+    out("divC(3)     = ") out(dc)
+    out("[d_3 D²W]   = ") out(dw)
+}
+
+// =============================================================================
+// EXPORT: values needed by Layer 2 (distributional mixing)
+// =============================================================================
+//
+// Layer 2 needs:
+//   j3_tr_12(nu)        — 1-2 trace of j3
+//   j3_tr_13(nu)        — 1-3 trace of j3
+//   j3_tr_23(nu)        — 2-3 trace of j3
+//   d2w_traced_deriv(nu) — [d_nu(D²W)]_(z=0)
+//   div_curv(nu)         — diagonal eta contraction of DC
+//
+// These are all Expression values, computed from C and DC variables.
+
+// =============================================================================
+// π₂ EXTENSION: SECOND COVARIANT DERIVATIVE OF CURVATURE
+// =============================================================================
+//
+// DDC(lambda, sigma, rho, mu) = D_lambda D_sigma C_{rho,mu}
+//
+// CRITICAL: DDC does NOT commute in first two indices.
+//   DDC(lam,sig,rho,mu) − DDC(sig,lam,rho,mu) = [C_{lam,sig}, C_{rho,mu}]
+// This commutator is the CC (curvature product) that may carry dynamics.
+//
+// Antisymmetric in LAST two indices (inherited from C):
+//   DDC(a,b,rho,mu) = −DDC(a,b,mu,rho)
+//   DDC(a,b,mu,mu) = 0
+
+define ddcurv(lam, sigma, rho, mu) =
+    if rho = mu then num(0)
+    else if rho < mu then
+        var(concat("DDC_", intToStr(lam), intToStr(sigma), intToStr(rho), intToStr(mu)))
+    else e_neg(var(concat("DDC_", intToStr(lam), intToStr(sigma), intToStr(mu), intToStr(rho))))
+
+// CC(lambda, sigma, rho, mu) = C_{lambda,sigma} * C_{rho,mu}
+// Non-Abelian curvature product. For scalar fields CC = 0.
+// Enters through [D_sigma, D_lambda] C_{rho,mu} = [C_{sigma,lambda}, C_{rho,mu}]
+// which we represent as CC(sigma,lambda,rho,mu) - CC(rho,mu,sigma,lambda).
+//
+// For now we treat CC as a single monomial: C_{lam,sig} * C_{rho,mu}.
+
+define ccurv(lam, sigma, rho, mu) =
+    fiber_prod(curv(lam, sigma), curv(rho, mu))
+
+// =============================================================================
+// FOCK–SCHWINGER CONNECTION — CUBIC TERM
+// =============================================================================
+//
+// B_mu(z) = (1/2) z^rho C_{rho,mu}
+//         + (1/3) z^rho z^sigma DC_{sigma,rho,mu}
+//         + (1/8) z^rho z^sigma z^lambda D_{(sigma} D_{lambda)} C_{rho,mu}
+//         + O(z^4)
+//
+// The symmetrized second covariant derivative:
+//   D_{(sig} D_{lam)} C_{rho,mu} = (1/2)(D_sig D_lam + D_lam D_sig) C_{rho,mu}
+//
+// Coefficient 1/8 comes from ∫_0^1 t^3/2 dt = 1/8 in the radial-gauge integral.
+
+// Symmetrized DDC: (1/2)(DDC(sig,lam,rho,mu) + DDC(lam,sig,rho,mu))
+define ddc_sym(sig, lam, rho, mu) =
+    let a = ddcurv(sig, lam, rho, mu) in
+    let b = ddcurv(lam, sig, rho, mu) in
+    e_mul(e_div(num(1), num(2)), e_add(a, b))
+
+// Cubic term: (1/8) z^rho z^sigma z^lambda D_{(sigma,lambda)} C_{rho,mu}
+define b_cubic(mu, rho, sigma, lam) =
+    let ddc = ddc_sym(sigma, lam, rho, mu) in
+    let zr = z_var(rho) in
+    let zs = z_var(sigma) in
+    let zl = z_var(lam) in
+    e_mul(e_mul(e_div(num(1), num(8)), e_mul(zr, e_mul(zs, zl))), ddc)
+
+// Sum cubic over lambda for fixed (rho, sigma)
+define b_cubic_lam(mu, rho, sigma) =
+    let a = b_cubic(mu, rho, sigma, 0) in
+    let b = b_cubic(mu, rho, sigma, 1) in
+    let c = b_cubic(mu, rho, sigma, 2) in
+    let d = b_cubic(mu, rho, sigma, 3) in
+    simplify(e_add(e_add(a, b), e_add(c, d)))
+
+// Sum cubic over (sigma, lambda) for fixed rho
+define b_cubic_sig(mu, rho) =
+    let a = b_cubic_lam(mu, rho, 0) in
+    let b = b_cubic_lam(mu, rho, 1) in
+    let c = b_cubic_lam(mu, rho, 2) in
+    let d = b_cubic_lam(mu, rho, 3) in
+    simplify(e_add(e_add(a, b), e_add(c, d)))
+
+// Sum cubic over (rho, sigma, lambda)
+define b_cubic_total(mu) =
+    let a = b_cubic_sig(mu, 0) in
+    let b = b_cubic_sig(mu, 1) in
+    let c = b_cubic_sig(mu, 2) in
+    let d = b_cubic_sig(mu, 3) in
+    simplify(e_add(e_add(a, b), e_add(c, d)))
+
+// Extended connection including cubic term
+define b_mu_ext(mu) =
+    let lin = b_linear_total(mu) in
+    let quad = b_quad_total(mu) in
+    let cub = b_cubic_total(mu) in
+    simplify(e_add(e_add(lin, quad), cub))
+
+// =============================================================================
+// FOURTH TRANSPORTER JET: J₄ via covariant derivatives
+// =============================================================================
+//
+// D_d W = B_d(z)  (in FS gauge, W = I)
+// D_c D_d W = ∂_c(B_d) + B_c B_d
+// D_b D_c D_d W = ∂_b(D_c D_d W) + B_b (D_c D_d W)
+// D_a D_b D_c D_d W = ∂_a(D_b D_c D_d W) + B_a (D_b D_c D_d W)
+//
+// We use the extended connection b_mu_ext for all B evaluations.
+
+// D_d W (extended) = B_d(z) since W=1, ∂W=0, so D_d W = 0 + B_d · 1 = B_d
+// The d2w_ext computation uses b_mu_ext directly (not fiber_prod(B,1)),
+// so d1w_ext must match that convention.
+define d1w_ext(d) = b_mu_ext(d)
+
+// D_c D_d W (extended) — fiber_prod for ordered gauge multiplication
+define d2w_ext(c, d) =
+    let bd = b_mu_ext(d) in
+    let bc = b_mu_ext(c) in
+    let partial = dz(bd, c) in
+    let product = fiber_prod(bc, bd) in
+    simplify(e_add(partial, product))
+
+// D_b D_c D_d W (extended) — fiber_prod for ordered gauge multiplication
+define d3w_ext(b, c, d) =
+    let d2 = d2w_ext(c, d) in
+    let bb = b_mu_ext(b) in
+    let partial = dz(d2, b) in
+    let product = fiber_prod(bb, d2) in
+    simplify(e_add(partial, product))
+
+// D_a D_b D_c D_d W (extended, before coincidence)
+define d4w_ext(a, b, c, d) =
+    let d3 = d3w_ext(b, c, d) in
+    let ba = b_mu_ext(a) in
+    let partial = dz(d3, a) in
+    let product = fiber_prod(ba, d3) in
+    simplify(e_add(partial, product))
+
+// J₄: evaluate at z = 0
+define j4(a, b, c, d) =
+    let d4 = d4w_ext(a, b, c, d) in
+    sub_zero(d4)
+
+// =============================================================================
+// ABELIAN DIAGNOSTIC: collapse fiber_prod to ordinary multiplication
+// =============================================================================
+// For sanity checks, eval_abelian maps fiber_prod(A,B) → e_mul(A,B).
+// In the Abelian limit [C,C] = 0, this collapses ordered products to scalars.
+// Do NOT use for non-Abelian structure analysis — only for coefficient checks.
+
+define eval_abelian(e) = match e {
+    ENumber(v) => ENumber(v)
+    EVariable(n) => EVariable(n)
+    EOperation("fiber_prod", Cons(a, Cons(b, Nil))) =>
+        e_mul(eval_abelian(a), eval_abelian(b))
+    EOperation(name, args) => EOperation(name, map_eval_abelian(args))
+}
+
+define map_eval_abelian(args) = match args {
+    Nil => Nil
+    Cons(x, xs) => Cons(eval_abelian(x), map_eval_abelian(xs))
+}
+
+// =============================================================================
+// SCALAR–FIBER BILINEAR NORMALIZATION
+// =============================================================================
+//
+// In a fiber algebra, scalar coefficients are central:
+//   (a·A) ∘ (b·B) = ab · (A ∘ B)
+//
+// So fiber_prod(e_mul(a, A), e_mul(b, B)) canonicalizes to
+//   e_mul(a*b, fiber_prod(A, B))
+//
+// This is essential: without it, e.g. fiber_prod(-½C₀₁, ½C₀₁) looks like
+// a non-Abelian term but is actually -¼(C₀₁∘C₀₁).
+//
+// extract_scalar: pull out all numeric/sign prefactors as a scalar number.
+// extract_fiber: return the fiber core with all scalar prefactors removed.
+
+define extract_scalar(e) = match e {
+    ENumber(n) => n
+    EOperation("times", Cons(ENumber(a), Cons(x, Nil))) =>
+        a * extract_scalar(x)
+    EOperation("negate", Cons(x, Nil)) =>
+        (0 - 1) * extract_scalar(x)
+    _ => 1
+}
+
+define extract_fiber(e) = match e {
+    ENumber(n) => num(1)
+    EOperation("times", Cons(ENumber(a), Cons(x, Nil))) =>
+        extract_fiber(x)
+    EOperation("negate", Cons(x, Nil)) =>
+        extract_fiber(x)
+    _ => e
+}
+
+// normalize_fp: walk an expression tree, canonicalizing every fiber_prod
+// into q · fiber_prod(A, B) where A, B are pure fiber atoms.
+define normalize_fp(e) = match e {
+    ENumber(v) => ENumber(v)
+    EVariable(n) => EVariable(n)
+    EOperation("fiber_prod", Cons(a, Cons(b, Nil))) =>
+        let sa = extract_scalar(a) in
+        let sb = extract_scalar(b) in
+        let ca = extract_fiber(a) in
+        let cb = extract_fiber(b) in
+        simplify(e_mul(num(sa * sb), fiber_prod(ca, cb)))
+    EOperation(name, args) => EOperation(name, map_normalize_fp(args))
+}
+
+define map_normalize_fp(args) = match args {
+    Nil => Nil
+    Cons(x, xs) => Cons(normalize_fp(x), map_normalize_fp(xs))
+}
+
+// =============================================================================
+// π₂ VERIFICATION: inspect J₄ structure (with normalization)
+// =============================================================================
+// Print both raw and normalized J₄ to verify C² sector structure.
+// Expected:
+//   j4(0,1,0,1): C² sector cancels after normalization (-1/4 + 1/4 = 0)
+//   j4(0,0,1,1): C² sector survives: +1/2 * fiber_prod(C_01, C_01)
+//   j4(0,1,2,3): three genuinely distinct ordered words
+
+example "PI2-J4: j4(0,1,0,1) — C² should cancel" {
+    let raw = j4(0, 1, 0, 1)
+    let norm = normalize_fp(raw)
+    out("j4(0,1,0,1) raw  = ") out(raw)
+    out("j4(0,1,0,1) norm = ") out(norm)
+}
+
+example "PI2-J4: j4(0,0,1,1) — C² should survive" {
+    let raw = j4(0, 0, 1, 1)
+    let norm = normalize_fp(raw)
+    out("j4(0,0,1,1) raw  = ") out(raw)
+    out("j4(0,0,1,1) norm = ") out(norm)
+}
+
+example "PI2-J4: j4(0,1,2,3) — distinct ordered words" {
+    let raw = j4(0, 1, 2, 3)
+    let norm = normalize_fp(raw)
+    out("j4(0,1,2,3) raw  = ") out(raw)
+    out("j4(0,1,2,3) norm = ") out(norm)
+}
+
+// =============================================================================
+// Check consistency: J₃ from extended connection should match original
+// =============================================================================
+
+example "PI2-CONSISTENCY: j3 from extended B matches original" {
+    let j3_orig = j3(0, 1, 2)
+    let j3_ext = sub_zero(d3w_ext(0, 1, 2))
+    out("j3(0,1,2) original = ") out(j3_orig)
+    out("j3(0,1,2) extended = ") out(j3_ext)
+    out("Expected: both = (1/3)(DC_012 + DC_102)")
+}
+
+// =============================================================================
+// SECTOR SPLITTING: separate DDC and C² contributions
+// =============================================================================
+//
+// has_fiber_prod: returns true if any fiber_prod appears in the AST.
+// cc_sector: keep only terms containing fiber_prod (C² words).
+// ddc_sector: keep only terms NOT containing fiber_prod (DDC terms).
+
+define has_fiber_prod(e) = match e {
+    EOperation("fiber_prod", _) => true
+    EOperation(_, args) => any_has_fp(args)
+    _ => false
+}
+
+define any_has_fp(args) = match args {
+    Nil => false
+    Cons(x, xs) => if has_fiber_prod(x) then true else any_has_fp(xs)
+}
+
+define cc_sector(e) = match e {
+    EOperation("plus", Cons(a, Cons(b, Nil))) =>
+        simplify(e_add(cc_sector(a), cc_sector(b)))
+    EOperation("times", Cons(ENumber(s), Cons(inner, Nil))) =>
+        simplify(e_mul(num(s), cc_sector(inner)))
+    EOperation("times", Cons(inner, Cons(ENumber(s), Nil))) =>
+        simplify(e_mul(num(s), cc_sector(inner)))
+    EOperation("negate", Cons(inner, Nil)) =>
+        simplify(e_neg(cc_sector(inner)))
+    _ => if has_fiber_prod(e) then e else num(0)
+}
+
+define ddc_sector(e) = match e {
+    EOperation("plus", Cons(a, Cons(b, Nil))) =>
+        simplify(e_add(ddc_sector(a), ddc_sector(b)))
+    EOperation("times", Cons(ENumber(s), Cons(inner, Nil))) =>
+        simplify(e_mul(num(s), ddc_sector(inner)))
+    EOperation("times", Cons(inner, Cons(ENumber(s), Nil))) =>
+        simplify(e_mul(num(s), ddc_sector(inner)))
+    EOperation("negate", Cons(inner, Nil)) =>
+        simplify(e_neg(ddc_sector(inner)))
+    _ => if has_fiber_prod(e) then num(0) else e
+}
+
+// =============================================================================
+// J₄ CONTRACTIONS: rank-2 tensors with (ρ,ν) free
+// =============================================================================
+//
+// K1(ρ,ν) = η^{μλ} J₄(ρ, ν, μ, λ)   — trace on slots 3-4
+// K2(ρ,ν) = η^{μλ} J₄(ρ, μ, ν, λ)   — trace on slots 2-4
+// K3(ρ,ν) = η^{μλ} J₄(μ, ρ, ν, λ)   — trace on slots 1-4
+// K4(ρ,ν) = η^{μλ} J₄(μ, ν, ρ, λ)   — trace on slots 1-4 with ρ in slot 3
+//
+// Each is a Minkowski-diagonal contraction: −f(0) + f(1) + f(2) + f(3).
+
+define eta_trace_j4(rho, nu, slot_fn) =
+    let a = slot_fn(rho, nu, 0) in
+    let b = slot_fn(rho, nu, 1) in
+    let c = slot_fn(rho, nu, 2) in
+    let d = slot_fn(rho, nu, 3) in
+    normalize_fp(simplify(e_add(e_add(e_mul(num(0 - 1), a), b), e_add(c, d))))
+
+define k1_slot(rho, nu, mu) = j4(rho, nu, mu, mu)
+define k2_slot(rho, nu, mu) = j4(rho, mu, nu, mu)
+define k3_slot(rho, nu, mu) = j4(mu, rho, nu, mu)
+define k4_slot(rho, nu, mu) = j4(mu, nu, rho, mu)
+
+define k1(rho, nu) = eta_trace_j4(rho, nu, k1_slot)
+define k2(rho, nu) = eta_trace_j4(rho, nu, k2_slot)
+define k3(rho, nu) = eta_trace_j4(rho, nu, k3_slot)
+define k4(rho, nu) = eta_trace_j4(rho, nu, k4_slot)
+
+// =============================================================================
+// SYMMETRIC / ANTISYMMETRIC DECOMPOSITION
+// =============================================================================
+
+define sym_part(f, rho, nu) =
+    simplify(e_mul(num(0.5), e_add(f(rho, nu), f(nu, rho))))
+
+define asym_part(f, rho, nu) =
+    simplify(e_mul(num(0.5), e_add(f(rho, nu), e_mul(num(0 - 1), f(nu, rho)))))
+
+// =============================================================================
+// π₂ TARGETED CONTRACTIONS: (ρ,ν) = (0,1) diagnostic
+// =============================================================================
+// Start with (0,1) and (1,0) — an off-diagonal pair lets us see both
+// the DDC and CC sectors AND compute symmetric/antisymmetric parts.
+
+example "PI2-K: K1(0,1) sector split" {
+    let full = k1(0, 1)
+    let ddc = ddc_sector(full)
+    let cc = cc_sector(full)
+    out("K1(0,1) DDC = ") out(ddc)
+    out("K1(0,1) CC  = ") out(cc)
+}
+
+example "PI2-K: K2(0,1) sector split" {
+    let full = k2(0, 1)
+    let ddc = ddc_sector(full)
+    let cc = cc_sector(full)
+    out("K2(0,1) DDC = ") out(ddc)
+    out("K2(0,1) CC  = ") out(cc)
+}
+
+example "PI2-K: K3(0,1) sector split" {
+    let full = k3(0, 1)
+    let ddc = ddc_sector(full)
+    let cc = cc_sector(full)
+    out("K3(0,1) DDC = ") out(ddc)
+    out("K3(0,1) CC  = ") out(cc)
+}
+
+example "PI2-K: K4(0,1) sector split" {
+    let full = k4(0, 1)
+    let ddc = ddc_sector(full)
+    let cc = cc_sector(full)
+    out("K4(0,1) DDC = ") out(ddc)
+    out("K4(0,1) CC  = ") out(cc)
+}
+
+// =============================================================================
+// (ρ,ν) = (1,0) — needed for symmetric/antisymmetric decomposition
+// =============================================================================
+
+example "PI2-K: K1(1,0) CC" {
+    let cc = cc_sector(k1(1, 0))
+    out("K1(1,0) CC  = ") out(cc)
+}
+
+example "PI2-K: K2(1,0) CC" {
+    let cc = cc_sector(k2(1, 0))
+    out("K2(1,0) CC  = ") out(cc)
+}
+
+example "PI2-K: K3(1,0) CC" {
+    let cc = cc_sector(k3(1, 0))
+    out("K3(1,0) CC  = ") out(cc)
+}
+
+example "PI2-K: K4(1,0) CC" {
+    let cc = cc_sector(k4(1, 0))
+    out("K4(1,0) CC  = ") out(cc)
+}
+
+// =============================================================================
+// (ρ,ν) = (0,0) — diagonal timelike
+// =============================================================================
+
+example "PI2-K: K1(0,0) sector split" {
+    let full = k1(0, 0)
+    let ddc = ddc_sector(full)
+    let cc = cc_sector(full)
+    out("K1(0,0) DDC = ") out(ddc)
+    out("K1(0,0) CC  = ") out(cc)
+}
+
+example "PI2-K: K2(0,0) CC" {
+    out("K2(0,0) CC  = ") out(cc_sector(k2(0, 0)))
+}
+
+example "PI2-K: K3(0,0) CC" {
+    out("K3(0,0) CC  = ") out(cc_sector(k3(0, 0)))
+}
+
+example "PI2-K: K4(0,0) CC" {
+    out("K4(0,0) CC  = ") out(cc_sector(k4(0, 0)))
+}
+
+// =============================================================================
+// (ρ,ν) = (1,2) — purely spatial off-diagonal (CRITICAL: tests fixed splitter)
+// =============================================================================
+
+example "PI2-K: K1(1,2) sector split" {
+    let full = k1(1, 2)
+    let ddc = ddc_sector(full)
+    let cc = cc_sector(full)
+    out("K1(1,2) DDC = ") out(ddc)
+    out("K1(1,2) CC  = ") out(cc)
+}
+
+example "PI2-K: K2(1,2) sector split" {
+    let full = k2(1, 2)
+    let ddc = ddc_sector(full)
+    let cc = cc_sector(full)
+    out("K2(1,2) DDC = ") out(ddc)
+    out("K2(1,2) CC  = ") out(cc)
+}
+
+example "PI2-K: K3(1,2) CC" {
+    out("K3(1,2) CC  = ") out(cc_sector(k3(1, 2)))
+}
+
+example "PI2-K: K4(1,2) CC" {
+    out("K4(1,2) CC  = ") out(cc_sector(k4(1, 2)))
+}

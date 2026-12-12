@@ -1,0 +1,69 @@
+// =============================================================================
+// GROUP INVERSE RECOVERY — Under Group Associativity Law
+// =============================================================================
+//
+// FILE:    theories/pot_sm_group_inverse_lemma.kleis
+// PURPOSE: Verify CANCEL-4 in a context with ONLY group axioms.
+//          No PrincipalAction — prevents p_act_compose from triggering
+//          on fib_compose terms (diagnosed: 14K+ instances in minimal
+//          action context, even though this lemma is pure algebra).
+//
+// MATH:    fib_compose(fib_inv(h), g) = fib_id  ⟹  g = h.
+//
+//          This is group inverse recovery UNDER THE GROUP ASSOCIATIVITY
+//          LAW. Identity and inverse axioms alone do NOT suffice —
+//          the proof requires one instance of associativity:
+//
+//            fib_compose(fib_inv(h), g) = fib_id
+//            ⟹ fib_compose(h, fib_compose(fib_inv(h), g)) = fib_compose(h, fib_id)
+//            ⟹ fib_compose(fib_compose(h, fib_inv(h)), g) = h    [ASSOC, id_r]
+//            ⟹ fib_compose(fib_id, g) = h                        [inv_r]
+//            ⟹ g = h                                              [id_l]
+//                                                                        □
+// ENCODING: HGroup provides id_l, id_r, inv_l, inv_r (4 axioms).
+//           Associativity is injected as a LOCAL PREMISE (Pattern 26),
+//           not a global axiom (Pattern 10: global assoc causes 300K+
+//           instantiation blowup). This is proof engineering, not extra
+//           mathematics — associativity is part of the group structure.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// --- Fiber group (same declarations as main realizability file) ---
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+
+structure HGroup {
+    axiom id_l : ∀(h : Fib). fib_compose(fib_id, h) = h
+    axiom id_r : ∀(h : Fib). fib_compose(h, fib_id) = h
+    axiom inv_l : ∀(h : Fib). fib_compose(fib_inv(h), h) = fib_id
+    axiom inv_r : ∀(h : Fib). fib_compose(h, fib_inv(h)) = fib_id
+}
+
+// =============================================================================
+// CANCEL-4: Left-multiply by h recovers g = h
+// =============================================================================
+
+example "CANCEL-4: h⁻¹g = e implies g = h (with assoc premise)" {
+    // Associativity as local premise (Pattern 26).
+    // This avoids installing it as a global 3-variable trigger.
+    assert(
+        (∀(a : Fib, b : Fib, c : Fib).
+            fib_compose(fib_compose(a, b), c) = fib_compose(a, fib_compose(b, c)))
+        →
+        ∀(g : Fib, h : Fib).
+            fib_compose(fib_inv(h), g) = fib_id → g = h)
+}
+
+example "CANCEL-4b: full inverse recovery (both directions)" {
+    // Also verify the symmetric case: g h⁻¹ = e → g = h.
+    assert(
+        (∀(a : Fib, b : Fib, c : Fib).
+            fib_compose(fib_compose(a, b), c) = fib_compose(a, fib_compose(b, c)))
+        →
+        ∀(g : Fib, h : Fib).
+            fib_compose(g, fib_inv(h)) = fib_id → g = h)
+}

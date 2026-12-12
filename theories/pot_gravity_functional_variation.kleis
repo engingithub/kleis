@@ -1,0 +1,298 @@
+// =============================================================================
+// Functional Variation of the Bilocal Effective Action
+// =============================================================================
+//
+// The previous stationarity equation retained only the source-endpoint
+// contribution to δΓ/δφ(z). This file derives the full variation with
+// BOTH delta-function contributions: δ(x-z) and δ(y-z).
+//
+// KEY RESULT: For every Riesz sector, the total endpoint weight is
+//   w_source + w_field = n = 4  (in the exponent)
+// so the variational coefficient is -(w_source + w_field) = -n = -4,
+// independent of the Riesz order α.
+//
+// The previous equation used -1 for R₂ and -1/2 for R₃.
+// The correct variation produces TWO DIFFERENT convolution integrals
+// per sector, not a single convolution with a modified coefficient.
+//
+// PREREQUISITES:
+//   pot_gravity_riesz_normalization.kleis (C₁, C₂)
+//   pot_gravity_r3_local_weyl.kleis      (Graham-Zworski weights)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// FV-1: THE BILOCAL FUNCTIONAL
+// -------------------------------------------------------
+//
+// Define:
+//   Γ[φ] = Σ_α C_α ∬ G_{α,φ}(x,y) dμ(x) dμ(y)
+//
+// where the conformal Green function transforms as:
+//
+//   G_{α,φ}(x,y) = e^{-w_s(α)·φ(x)} · G_α(x,y) · e^{-w_f(α)·φ(y)}
+//
+// with GJMS conformal weights (n = 4, half-order k = α/2):
+//
+//   w_s(α) = (n - α)/2     [source-point weight]
+//   w_f(α) = (n + α)/2     [field-point weight]
+//
+// For the two sectors:
+//
+//   α = 2 (R₂): w_s = 1,   w_f = 3     → e^{-φ(x)}   G₂  e^{-3φ(y)}
+//   α = 3 (R₃): w_s = 1/2, w_f = 7/2   → e^{-φ(x)/2} G₃  e^{-7φ(y)/2}
+
+// -------------------------------------------------------
+// FV-2: FULL FUNCTIONAL DERIVATIVE
+// -------------------------------------------------------
+//
+// δΓ_α/δφ(z) = C_α ∬ [δG_{α,φ}(x,y)/δφ(z)] dμ(x) dμ(y)
+//
+// The variation hits two places:
+//
+//   δ/δφ(z) [e^{-w_s φ(x)}] = -w_s · δ(x-z) · e^{-w_s φ(x)}
+//   δ/δφ(z) [e^{-w_f φ(y)}] = -w_f · δ(y-z) · e^{-w_f φ(y)}
+//
+// So (suppressing dμ):
+//
+//   δΓ_α/δφ(z) = C_α { -w_s · e^{-w_s φ(z)} · [G_α * e^{-w_f φ}](z)
+//                       -w_f · e^{-w_f φ(z)} · [G_α * e^{-w_s φ}](z) }
+//
+// ┌───────────────────────────────────────────────────────────────────┐
+// │  TWO TERMS per sector, with DIFFERENT convolution integrands:    │
+// │                                                                   │
+// │  Term A (x = z):  -w_s · e^{-w_s φ(z)} · [G_α * e^{-w_f φ}]   │
+// │  Term B (y = z):  -w_f · e^{-w_f φ(z)} · [G_α * e^{-w_s φ}]   │
+// │                                                                   │
+// │  Term A convolves G_α against e^{-w_f φ} (heavy weight).        │
+// │  Term B convolves G_α against e^{-w_s φ} (light weight).        │
+// │                                                                   │
+// │  These are NOT the same integral.                                 │
+// └───────────────────────────────────────────────────────────────────┘
+
+// -------------------------------------------------------
+// FV-3: UNIVERSAL WEIGHT IDENTITY
+// -------------------------------------------------------
+//
+//   w_s(α) + w_f(α) = (n-α)/2 + (n+α)/2 = n
+//
+// So the TOTAL variational weight is -n = -4, for every α.
+// This is exact and dimension-dependent, not order-dependent.
+
+operation n_dim : ℝ
+operation alpha : ℝ
+
+structure WeightIdentity {
+    axiom n_is_4 : n_dim = 4
+}
+
+define w_source(a) = (n_dim - a) / 2
+define w_field(a) = (n_dim + a) / 2
+
+example "FV-3a: w_s + w_f = n for any alpha" {
+    verify w_source(alpha) + w_field(alpha) = n_dim
+}
+
+example "FV-3b: w_s(2) = 1, w_f(2) = 3" {
+    verify w_source(2) = 1
+    verify w_field(2) = 3
+}
+
+example "FV-3c: w_s(3) = 1/2, w_f(3) = 7/2" {
+    verify w_source(3) = 1 / 2
+    verify w_field(3) = 7 / 2
+}
+
+example "FV-3d: total weight is -4 for both sectors" {
+    verify -(w_source(2) + w_field(2)) = -4
+    verify -(w_source(3) + w_field(3)) = -4
+}
+
+// -------------------------------------------------------
+// FV-4: WHAT THE PREVIOUS DERIVATION DID (INCORRECTLY)
+// -------------------------------------------------------
+//
+// The previous stationarity equation retained ONLY Term A:
+//
+//   C₁A · (-1)  · e^{-φ}   · [G₂ * e^{-3φ}]
+// + C₂B · (-1/2)· e^{-φ/2} · [G₃ * e^{-7φ/2}] = 0
+//
+// This is the source-endpoint-only variation. It gives
+// the coefficients -w_s(2) = -1 and -w_s(3) = -1/2,
+// and the 1/2 in the R₃ term propagated all the way to
+// the fixed-point equation as γ = C₂/C₁ = 1/2.
+//
+// The missing field-endpoint Term B is:
+//
+//   C₁A · (-3)  · e^{-3φ}  · [G₂ * e^{-φ}]
+// + C₂B · (-7/2)· e^{-7φ/2}· [G₃ * e^{-φ/2}] = 0
+//
+// The FULL stationarity equation (A + B = 0) is:
+//
+//   C₁A { e^{-φ} [G₂ * e^{-3φ}] + 3 e^{-3φ} [G₂ * e^{-φ}] }
+// + C₂B { (1/2) e^{-φ/2} [G₃ * e^{-7φ/2}]
+//        + (7/2) e^{-7φ/2} [G₃ * e^{-φ/2}] } = 0
+//
+// This is a system of TWO DIFFERENT convolutions per sector.
+
+// -------------------------------------------------------
+// FV-5: WHEN DO THE TWO TERMS COMBINE?
+// -------------------------------------------------------
+//
+// The terms combine into a single convolution ONLY if the
+// two integrands are the same, i.e., e^{-w_f φ} = e^{-w_s φ}
+// at all points. This requires w_s = w_f, hence α = 0.
+//
+// For α ≠ 0, Terms A and B are genuinely different.
+//
+// HOWEVER: if G_α is symmetric (G_α(x,y) = G_α(y,x)),
+// then Term B at z equals Term A with (w_s, w_f) swapped.
+// So the full variation is the SUM of the "heavy-source"
+// and "light-source" convolutions, each weighted by the
+// opposite endpoint coefficient.
+//
+// In the established F = e^φ convention (g_POT = F² g_N):
+//   e^{-w φ} = F^{-w}
+//
+// For R₂ (w_s = 1, w_f = 3):
+//   Term A: F^{-1} · [G₂ * F^{-3}]    (coefficient -1)
+//   Term B: F^{-3} · [G₂ * F^{-1}]    (coefficient -3)
+//
+// For R₃ (w_s = 1/2, w_f = 7/2):
+//   Term A: F^{-1/2} · [G₃ * F^{-7/2}]    (coefficient -1/2)
+//   Term B: F^{-7/2} · [G₃ * F^{-1/2}]    (coefficient -7/2)
+//
+// These are four distinct convolution integrals in total.
+
+// -------------------------------------------------------
+// FV-6: MEASURE VARIATION (OPEN)
+// -------------------------------------------------------
+//
+// If the functional uses the metric volume element
+//   dV_g = √det(g) dx = Ω^n dV_{g₀} = e^{nφ} dV_{g₀},
+// then δ/δφ(z) also hits the measures:
+//
+//   δ/δφ(z) [dV_g(x)] = n · δ(x-z) · dV_g(x)
+//   δ/δφ(z) [dV_g(y)] = n · δ(y-z) · dV_g(y)
+//
+// Each measure variation adds +n to the endpoint weight
+// at the corresponding point:
+//
+//   Total at x:  -w_s + n = -(n-α)/2 + n = (n+α)/2 = w_f
+//   Total at y:  -w_f + n = -(n+α)/2 + n = (n-α)/2 = w_s
+//
+// So with metric-volume measures, each endpoint's net weight
+// is the OTHER endpoint's Green-function weight!
+//
+//   Term A (x=z): net coeff = w_f,  convolves against e^{-w_f φ}
+//   Term B (y=z): net coeff = w_s,  convolves against e^{-w_s φ}
+//
+// With this measure convention (F = e^φ):
+//
+//   C₁A { 3 F^{-1} [G₂ * F^{-3}] + 1 · F^{-3} [G₂ * F^{-1}] }
+// + C₂B { (7/2) F^{-1/2} [G₃ * F^{-7/2}]
+//        + (1/2) F^{-7/2} [G₃ * F^{-1/2}] } = 0
+//
+// (Note: measure variation SWAPS the coefficients relative to FV-4.)
+//
+// CRITICAL OPEN QUESTION: Which measure convention applies?
+//   (a) Fixed background measure dV_{g₀}: coefficients as in FV-4
+//   (b) Metric volume dV_g: swapped coefficients as above
+//   (c) Conformally covariant measure: possibly different
+//
+// The choice determines the structure of the corrected equation.
+
+// -------------------------------------------------------
+// FV-7: WHAT CHANGES IN THE FIXED-POINT EQUATION
+// -------------------------------------------------------
+//
+// The previous fixed-point equation had the form:
+//
+//   F^{-1} I₂[F^{-3}] = γ F^{-1/2} I₃[F^{-7/2}]
+//
+// where γ = C₂/C₁ = 1/2 came from the RATIO of source-endpoint
+// weights: w_s(3)/w_s(2) = (1/2)/1 = 1/2.
+//
+// The corrected equation has FOUR convolution terms (two per sector).
+// Even in the radial-symmetric case, these produce FOUR different
+// integral operators on F, not two.
+//
+// In particular, the R₂ sector now contains (F = e^φ):
+//   -1 · F^{-1} [G₂ * F^{-3}] - 3 · F^{-3} [G₂ * F^{-1}]
+//
+// The second term has a much HEAVIER prefactor (F^{-3} vs F^{-1})
+// and a LIGHTER integrand (F^{-1} vs F^{-3}). These do not
+// reduce to a single convolution.
+//
+// IMPLICATION: The reduction to F = 4I₂²/D² was premature.
+// The correct stationarity equation is a system of FOUR
+// convolution integrals. The D(0) < 0 no-go theorem applies
+// only to the single-convolution reduction.
+//
+// Whether the four-integral system admits regular positive
+// solutions is a new open question.
+//
+// -------------------------------------------------------
+// FV-8: SYMMETRY SCOPE AND IRREDUCIBILITY
+// -------------------------------------------------------
+//
+// CAUTION: R_α⁺ is a RETARDED Lorentzian Riesz distribution.
+// It is NOT symmetric: R_α⁺(x,y) ≠ R_α⁺(y,x); exchanging
+// x ↔ y swaps retarded and advanced orientation.
+//
+// The symmetry G_α(x,y) = G_α(y,x) holds ONLY for the static
+// Euclidean shadow (the radial kernels 1/|r-r'| and ln|r-r'|
+// are symmetric). The x ↔ y symmetrization below applies to
+// the radial problem on ℝ³, NOT to the full causal kernel.
+//
+// In the static radial setting: under x ↔ y exchange,
+//   F^{-w_s}(x) G_α(x,y) F^{-w_f}(y)
+//   → F^{-w_f}(x) G_α(x,y) F^{-w_s}(y)
+//
+// So Γ_α = (1/2) ∬ [F^{-w_s}(x) F^{-w_f}(y)
+//                   + F^{-w_f}(x) F^{-w_s}(y)] G_α(x,y) dx dy
+//
+// The variation of the symmetrized form reproduces the two-term
+// result of FV-2 (which itself does NOT require symmetry).
+//
+// In the F = e^φ convention, the symmetrized kernel is:
+//   F(x)^{-w_s} F(y)^{-w_f} + F(x)^{-w_f} F(y)^{-w_s}
+//
+// This is symmetric in (x,y) but NOT factored as F(x)^{-a} F(y)^{-a}
+// unless w_s = w_f (i.e., α = 0). So the radial quadratic form
+// is NOT a standard L² inner product of a single power of F.
+//
+// CONCLUSION: The two-endpoint structure is irreducible for α ≠ 0.
+// The stationarity equation is genuinely a four-integral system,
+// even in the static radial reduction.
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+//   ┌──────────────────────────────────────────────────────────────┐
+//   │  The previous stationarity equation used only the source    │
+//   │  endpoint of the bilocal functional derivative. The full    │
+//   │  variation includes both endpoints:                          │
+//   │                                                              │
+//   │  δΓ_α/δφ(z) = -w_s · A_α(z) - w_f · B_α(z)               │
+//   │                                                              │
+//   │  where A_α and B_α are DIFFERENT convolutions.              │
+//   │                                                              │
+//   │  w_s + w_f = n = 4 for every Riesz order α (Z3-verified).  │
+//   │                                                              │
+//   │  The γ = 1/2 coupling constant arose from retaining only    │
+//   │  w_s(3)/w_s(2) = (1/2)/1. The correct equation has four    │
+//   │  convolution integrals with distinct F-dependent weights.   │
+//   │                                                              │
+//   │  The D(0) < 0 no-go theorem applies to the single-integral │
+//   │  reduction and does not necessarily extend to the full      │
+//   │  four-integral system.                                       │
+//   │                                                              │
+//   │  NEXT: Reduce the four-integral system to radial form and  │
+//   │  determine whether it admits a regular positive F(x).       │
+//   └──────────────────────────────────────────────────────────────┘
+//
+// =============================================================================

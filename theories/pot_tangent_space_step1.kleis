@@ -1,0 +1,152 @@
+// =============================================================================
+// POT Tangent Space — CLOSED BRANCH (ker dQ route)
+// =============================================================================
+//
+// STATUS: CLOSED / REJECTED.
+//
+// The type-signature audit (Sep 7, 2026) examined Q across five papers:
+//
+//   pot_action_from_projection_paper.kleis    Q_K = projective quadric
+//   pot_abstract_kq_framework_paper.kleis     Q : FormalExpr → Observable
+//   pot_projection_gauge_paper.kleis          Q : V = Γ(E) → O
+//   pot_ker_q_atlas_paper.kleis               Q domain never declared
+//   pot_kernel_gauge_geometry_paper.kleis      Q does not appear
+//
+// FINDING: dQ_{φ₀} is ILL-TYPED, not merely unproved.
+//
+//   Q acts on ontological states (V), formal expressions, or projective
+//   varieties. The action-field φ ∈ C∞(M,ℝ) appears only DOWNSTREAM,
+//   after Q has already extracted geometry and the operator P = □_g - U.
+//
+//   No paper gives Q a domain containing C∞(M,ℝ).
+//   Q and φ never appear in the same expression.
+//   Q⁻¹(o) fiber notation is absent from all papers.
+//   The only composition is Q∘K (Q left, K right).
+//
+// The chain is:
+//   V_ont →Q→ O → geometry → [g] → P = □_g - U → S[φ]
+//
+// Therefore:
+//   T_{φ₀} A_POT = ker(dQ_{φ₀})  is REJECTED (ill-typed).
+//
+// The candidate structures below are preserved as a documented failed
+// branch. They record exactly WHY the apparently natural virtual-work
+// analogy failed at this point: Q's domain is the ontological state
+// space, not the field configuration space.
+//
+// LIVE QUESTION (replaces this route):
+//   Does POT induce any nontrivial constraint F : F_action → C on φ?
+//   If yes:  T_{φ₀} A_POT = ker(DF_{φ₀})
+//   If no:   T_{φ₀} A_POT = T_{φ₀} F_action (subject to test-space
+//            / support conditions only)
+//
+// The second outcome is not a failure — it means POT constrains
+// geometry/operator class upstream, while field variations are
+// unrestricted downstream. Consistent with the permissiveness thesis.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+structure CandidateProjectionFiber(phi, Observable, Bool) {
+  // *** CLOSED BRANCH — Q does not act on phi ***
+  //
+  // This structure assumed Q : phi → Observable was well-typed.
+  // The type-signature audit showed Q acts on V = Γ(E) or
+  // FormalExpr, not on C∞(M,ℝ). This structure is therefore
+  // ILL-TYPED for the action-field variations.
+  //
+  // Preserved for documentation of the failed route.
+  
+  operation project : phi -> Observable
+  operation in_fiber : phi -> phi -> Bool
+  operation tangent_to_fiber : phi -> phi -> Bool
+  
+  axiom fiber_iff_observable : ∀(a : phi). ∀(b : phi).
+    in_fiber(a, b) = true ↔ project(a) = project(b)
+  
+  // tangent_to_fiber(phi_0, eta) = true  iff  dQ_{phi_0}(eta) = 0
+  // This is a CANDIDATE admissibility restriction, not yet established.
+}
+
+structure CandidateGaugeQuotient(phi, LieAlg, Bool) {
+  // *** CLOSED BRANCH — Q does not act on phi ***
+  //
+  // This structure assumed fixed-fiber admissibility Q(φ_ε) = Q(φ₀).
+  // Since Q does not act on φ at all, this quotient construction
+  // is inapplicable. Gauge quotient on the field space, if needed,
+  // must come from a different source (e.g., the stabilizer G_Q
+  // acting on V, descended to field space via the geometry chain).
+  //
+  // Preserved for documentation of the failed route.
+  
+  operation fundamental_field : LieAlg -> phi -> phi
+  operation is_gauge_direction : phi -> phi -> Bool
+  operation is_fiber_tangent : phi -> phi -> Bool
+  operation is_physical_variation : phi -> phi -> Bool
+  
+  // gauge ⊂ fiber tangent (sound IF Q acts on this space)
+  axiom gauge_inside_fiber : ∀(phi0 : phi). ∀(eta : phi).
+    is_gauge_direction(phi0, eta) = true → is_fiber_tangent(phi0, eta) = true
+  
+  // physical ⊂ fiber tangent
+  axiom physical_inside_fiber : ∀(phi0 : phi). ∀(eta : phi).
+    is_physical_variation(phi0, eta) = true →
+    is_fiber_tangent(phi0, eta) = true
+}
+
+structure CandidateConnectionVariation(Connection, LieAlg, Bool) {
+  // NOTE: This structure is NOT closed by the Q typing result.
+  // Connection variations δB_μ come from kernel equivariance,
+  // which lives in the V_ont / kernel layer (where Q does act).
+  // This may remain relevant for the gauge/connection sector,
+  // even though it does not restrict scalar field variations φ.
+  
+  operation is_connection_variation : Connection -> Bool
+  operation is_gauge_connection_variation : Connection -> Bool
+  operation is_physical_connection_variation : Connection -> Bool
+  
+  axiom gauge_conn_is_conn : ∀(dB : Connection).
+    is_gauge_connection_variation(dB) = true →
+    is_connection_variation(dB) = true
+  
+  axiom physical_conn_is_conn : ∀(dB : Connection).
+    is_physical_connection_variation(dB) = true →
+    is_connection_variation(dB) = true
+}
+
+structure CandidateTangentDimensions(phi, Scalar) {
+  // *** CLOSED BRANCH — Q does not act on phi ***
+  //
+  // This structure encoded the layered tangent space
+  //   {0} ⊂ gauge ⊂ ker(dQ) ⊂ T_{φ₀} F
+  // which required Q : phi → Observable to be well-typed.
+  //
+  // Since Q acts on V_ont (not on phi), this entire dimension
+  // hierarchy is inapplicable to the action-field tangent space.
+  //
+  // If no induced field-space constraint F exists, then
+  //   dim_fiber_tangent = dim_ambient
+  //   dim_physical = dim_ambient - dim_gauge
+  // with gauge coming from the descended symmetry action,
+  // not from ker(dQ).
+  //
+  // Preserved for documentation of the failed route.
+  
+  operation dim_ambient : phi -> Scalar
+  operation dim_fiber_tangent : phi -> Scalar
+  operation dim_gauge : phi -> Scalar
+  operation dim_physical : phi -> Scalar
+  
+  axiom gauge_inside_fiber : ∀(phi0 : phi).
+    dim_gauge(phi0) <= dim_fiber_tangent(phi0)
+  
+  axiom fiber_inside_ambient : ∀(phi0 : phi).
+    dim_fiber_tangent(phi0) <= dim_ambient(phi0)
+  
+  axiom physical_is_quotient : ∀(phi0 : phi).
+    dim_physical(phi0) = dim_fiber_tangent(phi0) - dim_gauge(phi0)
+  
+  axiom gauge_nonneg : ∀(phi0 : phi). dim_gauge(phi0) >= 0
+  axiom physical_nonneg : ∀(phi0 : phi). dim_physical(phi0) >= 0
+}

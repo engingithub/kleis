@@ -1,0 +1,352 @@
+// =============================================================================
+// Curvature from Path-Dependent Transport
+// =============================================================================
+//
+// Prerequisites:
+//   pot_kernel_symmetry.kleis                 (scalar, 14 Z3)
+//   pot_kernel_internal_symmetry.kleis        (bundle baseline, 4 Z3)
+//   pot_kernel_local_equivariance.kleis       (two-point transporter, 6 Z3)
+//   pot_kernel_infinitesimal_transport.kleis  (connection from jet, 4 Z3)
+//
+// This file:
+//   Part 1: Path-labelled transport algebra
+//   Part 2: Infinitesimal loop → curvature coefficient C_{μν}
+//   Part 3: Adjoint transformation of C_{μν}
+//   Part 4: Flatness: endpoint-only composition ⟹ C = 0
+//   Part 5: Abelian vs non-Abelian: [B,B]=0 ⟹ C = dB
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// Fiber endomorphism algebra (ring structure needed for curvature)
+// =============================================================================
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_add : Fib → Fib → Fib
+operation fib_neg : Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+operation fib_zero : Fib
+operation fib_comm : Fib → Fib → Fib   // [A,B] = AB − BA
+
+structure FibRing {
+    axiom id_l : ∀(A : Fib). fib_compose(fib_id, A) = A
+    axiom id_r : ∀(A : Fib). fib_compose(A, fib_id) = A
+    axiom inv_l : ∀(A : Fib). fib_compose(fib_inv(A), A) = fib_id
+    axiom inv_r : ∀(A : Fib). fib_compose(A, fib_inv(A)) = fib_id
+    axiom assoc : ∀(A : Fib, B : Fib, C : Fib).
+        fib_compose(fib_compose(A, B), C)
+        = fib_compose(A, fib_compose(B, C))
+    axiom add_comm : ∀(A : Fib, B : Fib). fib_add(A, B) = fib_add(B, A)
+    axiom add_assoc : ∀(A : Fib, B : Fib, C : Fib).
+        fib_add(fib_add(A, B), C) = fib_add(A, fib_add(B, C))
+    axiom zero_l : ∀(A : Fib). fib_add(fib_zero, A) = A
+    axiom zero_r : ∀(A : Fib). fib_add(A, fib_zero) = A
+    axiom neg_cancel : ∀(A : Fib). fib_add(A, fib_neg(A)) = fib_zero
+    axiom compose_zero_l : ∀(A : Fib). fib_compose(fib_zero, A) = fib_zero
+    axiom compose_zero_r : ∀(A : Fib). fib_compose(A, fib_zero) = fib_zero
+    axiom distrib_l : ∀(A : Fib, B : Fib, C : Fib).
+        fib_compose(A, fib_add(B, C))
+        = fib_add(fib_compose(A, B), fib_compose(A, C))
+    axiom distrib_r : ∀(A : Fib, B : Fib, C : Fib).
+        fib_compose(fib_add(A, B), C)
+        = fib_add(fib_compose(A, C), fib_compose(B, C))
+    axiom neg_compose_l : ∀(A : Fib, B : Fib).
+        fib_compose(fib_neg(A), B) = fib_neg(fib_compose(A, B))
+    axiom neg_compose_r : ∀(A : Fib, B : Fib).
+        fib_compose(A, fib_neg(B)) = fib_neg(fib_compose(A, B))
+    axiom comm_def : ∀(A : Fib, B : Fib).
+        fib_comm(A, B) = fib_add(
+            fib_compose(A, B),
+            fib_neg(fib_compose(B, A))
+        )
+}
+
+// =============================================================================
+// PART 1: Path-Labelled Transport
+// =============================================================================
+//
+// A path γ labels transport.  Composition holds for concatenated paths:
+//   W_{γ₂∘γ₁}(x,z) = W_{γ₂}(y,z) · W_{γ₁}(x,y)
+//
+// But for different paths γ₁ ≠ γ₂ from the same endpoints,
+// W_{γ₁}(x,y) ≠ W_{γ₂}(x,y) in general.
+//
+// We model path-labelled transport abstractly:
+
+operation W_path : Path → Fib         // W_γ
+operation path_concat : Path → Path → Path  // γ₂ ∘ γ₁
+operation path_rev : Path → Path       // γ reversed
+
+structure PathTransport {
+    axiom path_compose : ∀(g1 : Path, g2 : Path).
+        W_path(path_concat(g2, g1))
+        = fib_compose(W_path(g2), W_path(g1))
+}
+
+// =============================================================================
+// PART 2: Infinitesimal Loop and Curvature
+// =============================================================================
+//
+// Consider a rectangular loop in the μν-plane with side lengths ε^μ, ε^ν.
+// The four edges are traversed using the first jet W(x,x+ε) = I + ε B(x).
+//
+// Edge 1: x → x+εμ                   W₁ = I + ε^μ B_μ(x)
+// Edge 2: x+εμ → x+εμ+εν            W₂ = I + ε^ν B_ν(x+εμ)
+// Edge 3: x+εμ+εν → x+εν (reverse)  W₃ = I − ε^μ B_μ(x+εν)
+// Edge 4: x+εν → x (reverse)         W₄ = I − ε^ν B_ν(x)
+//
+// Where B_ν(x+εμ) = B_ν(x) + ε^μ ∂_μ B_ν(x) + O(ε²)
+// and   B_μ(x+εν) = B_μ(x) + ε^ν ∂_ν B_μ(x) + O(ε²).
+//
+// The loop product W₄ W₃ W₂ W₁, keeping terms through ε^μ ε^ν:
+//
+//   W_□ = I + ε^μ ε^ν [∂_μ B_ν − ∂_ν B_μ + B_μ B_ν − B_ν B_μ]
+//       = I + ε^μ ε^ν [∂_μ B_ν − ∂_ν B_μ + [B_μ, B_ν]]
+//
+// Define:  C_{μν} = ∂_μ B_ν − ∂_ν B_μ + [B_μ, B_ν]
+
+// Connection coefficients (two directions)
+operation B_mu : Fib          // B_μ(x)
+operation B_nu : Fib          // B_ν(x)
+
+// Partial derivatives of connection coefficients
+operation dmu_Bnu : Fib       // ∂_μ B_ν(x)
+operation dnu_Bmu : Fib       // ∂_ν B_μ(x)
+
+// Curvature coefficient
+operation C_munu : Fib        // C_{μν}(x)
+
+structure CurvatureDefinition {
+    axiom curv_def : C_munu = fib_add(
+        fib_add(dmu_Bnu, fib_neg(dnu_Bmu)),
+        fib_comm(B_mu, B_nu)
+    )
+}
+
+// =============================================================================
+// K-CURV-1: Curvature coefficient = dB + [B,B]
+// =============================================================================
+//
+// The infinitesimal loop expansion (derived externally from the four-edge
+// product W₄W₃W₂W₁ at second order) gives
+//   W_□ = I + ε^μ ε^ν C_{μν}
+// with C_{μν} = ∂_μ B_ν − ∂_ν B_μ + [B_μ, B_ν].
+//
+// CurvatureDefinition axiomatizes this relation.  K-CURV-1 then verifies
+// that the expanded fib_comm form is algebraically equivalent.
+//
+// Division of labor:
+//   EXTERNAL: geometric/calculus derivation of the loop coefficient
+//   KLEIS/Z3: algebraic consequences of that coefficient
+
+example "K-CURV-1: curvature = dB + [B,B]" {
+    verify C_munu = fib_add(
+        fib_add(dmu_Bnu, fib_neg(dnu_Bmu)),
+        fib_add(fib_compose(B_mu, B_nu), fib_neg(fib_compose(B_nu, B_mu)))
+    )
+}
+
+// =============================================================================
+// PART 3: Adjoint Transformation of Curvature
+// =============================================================================
+//
+// Under U, using B'_μ = U B_μ U⁻¹ − (∂_μ U) U⁻¹:
+//
+//   C'_{μν} = ∂_μ B'_ν − ∂_ν B'_μ + [B'_μ, B'_ν]
+//           = U C_{μν} U⁻¹
+//
+// The inhomogeneous terms in B' cancel in C'.
+// This is the key structural fact: the curvature transforms
+// HOMOGENEOUSLY (adjoint), unlike the connection.
+
+operation U_local : Fib       // U(x)
+operation dmu_U : Fib         // ∂_μ U
+operation dnu_U : Fib         // ∂_ν U
+
+// Transformed connection
+operation B_mu_prime : Fib
+operation B_nu_prime : Fib
+
+// Transformed curvature
+operation C_munu_prime : Fib
+
+// Derivatives of transformed connection
+operation dmu_Bnu_prime : Fib
+operation dnu_Bmu_prime : Fib
+
+structure GaugeTransformSetup {
+    // Connection transformation (from K-INF-1)
+    axiom B_mu_gauge : B_mu_prime = fib_add(
+        fib_compose(U_local, fib_compose(B_mu, fib_inv(U_local))),
+        fib_neg(fib_compose(dmu_U, fib_inv(U_local)))
+    )
+    axiom B_nu_gauge : B_nu_prime = fib_add(
+        fib_compose(U_local, fib_compose(B_nu, fib_inv(U_local))),
+        fib_neg(fib_compose(dnu_U, fib_inv(U_local)))
+    )
+
+    // Curvature of the transformed connection
+    axiom curv_prime_def : C_munu_prime = fib_add(
+        fib_add(dmu_Bnu_prime, fib_neg(dnu_Bmu_prime)),
+        fib_comm(B_mu_prime, B_nu_prime)
+    )
+
+    // The derivatives of the transformed connection.
+    // ∂_μ B'_ν = ∂_μ [U B_ν U⁻¹ − (∂_ν U) U⁻¹]
+    //
+    // After applying the product/chain rule and collecting terms,
+    // the derivative of the transformed connection is:
+    //
+    // ∂_μ B'_ν = U(∂_μ B_ν)U⁻¹
+    //          + (∂_μ U) B_ν U⁻¹ − U B_ν U⁻¹(∂_μ U) U⁻¹
+    //          − (∂_μ ∂_ν U) U⁻¹ + (∂_ν U) U⁻¹ (∂_μ U) U⁻¹
+    //
+    // We encode this externally-supplied derivative expansion.
+    // (Kleis verifies the algebraic consequences, not the calculus.)
+
+    axiom dmu_Bnu_prime_expand : dmu_Bnu_prime = fib_add(
+        fib_add(
+            fib_compose(U_local, fib_compose(dmu_Bnu, fib_inv(U_local))),
+            fib_add(
+                fib_compose(dmu_U, fib_compose(B_nu, fib_inv(U_local))),
+                fib_neg(fib_compose(U_local, fib_compose(B_nu, fib_compose(fib_inv(U_local), fib_compose(dmu_U, fib_inv(U_local))))))
+            )
+        ),
+        fib_add(
+            fib_neg(fib_compose(dmunu_U, fib_inv(U_local))),
+            fib_compose(dnu_U, fib_compose(fib_inv(U_local), fib_compose(dmu_U, fib_inv(U_local))))
+        )
+    )
+
+    axiom dnu_Bmu_prime_expand : dnu_Bmu_prime = fib_add(
+        fib_add(
+            fib_compose(U_local, fib_compose(dnu_Bmu, fib_inv(U_local))),
+            fib_add(
+                fib_compose(dnu_U, fib_compose(B_mu, fib_inv(U_local))),
+                fib_neg(fib_compose(U_local, fib_compose(B_mu, fib_compose(fib_inv(U_local), fib_compose(dnu_U, fib_inv(U_local))))))
+            )
+        ),
+        fib_add(
+            fib_neg(fib_compose(dmunu_U, fib_inv(U_local))),
+            fib_compose(dmu_U, fib_compose(fib_inv(U_local), fib_compose(dnu_U, fib_inv(U_local))))
+        )
+    )
+}
+
+// Mixed partial (symmetric: ∂_μ ∂_ν U = ∂_ν ∂_μ U)
+operation dmunu_U : Fib
+
+// K-CURV-2: C'_{μν} = U C_{μν} U⁻¹
+
+example "K-CURV-2: curvature transforms in the adjoint" {
+    verify C_munu_prime
+        = fib_compose(U_local, fib_compose(C_munu, fib_inv(U_local)))
+}
+
+// =============================================================================
+// PART 4: Flatness
+// =============================================================================
+//
+// If transport is endpoint-only (path-independent), then transport
+// around ANY loop is trivial.  In particular, W_□ = I.
+// Therefore C_{μν} = 0.
+
+operation W_endpoint : Point → Point → Fib   // endpoint-only transporter
+
+structure EndpointTransport {
+    axiom endpoint_compose : ∀(x : Point, y : Point, z : Point).
+        W_endpoint(x, z) = fib_compose(W_endpoint(x, y), W_endpoint(y, z))
+    axiom endpoint_diag : ∀(x : Point). W_endpoint(x, x) = fib_id
+}
+
+// K-CURV-3: endpoint-only composition ⟹ loop holonomy is trivial
+
+example "K-CURV-3: endpoint-only transport ⟹ trivial loop holonomy" {
+    verify ∀(x : Point, y : Point).
+        fib_compose(
+            fib_compose(W_endpoint(x, y), W_endpoint(y, x)),
+            fib_compose(W_endpoint(x, y), W_endpoint(y, x))
+        ) = fib_id
+}
+
+// Stronger: any round-trip is trivial
+example "K-CURV-3b: endpoint transport round-trip = I" {
+    verify ∀(x : Point, y : Point).
+        fib_compose(W_endpoint(x, y), W_endpoint(y, x)) = fib_id
+}
+
+// =============================================================================
+// PART 5: Abelian Specialization
+// =============================================================================
+//
+// If [B_μ, B_ν] = 0, then:
+//   C_{μν} = ∂_μ B_ν − ∂_ν B_μ
+//
+// The commutator term vanishes and we recover the exterior derivative.
+// This is the structural distinction between abelian and non-abelian
+// curvature — without naming Maxwell or Yang–Mills.
+
+operation B_mu_ab : Fib
+operation B_nu_ab : Fib
+operation dmu_Bnu_ab : Fib
+operation dnu_Bmu_ab : Fib
+operation C_munu_ab : Fib
+
+structure AbelianCase {
+    axiom abelian_comm : fib_comm(B_mu_ab, B_nu_ab) = fib_zero
+    axiom curv_ab_def : C_munu_ab = fib_add(
+        fib_add(dmu_Bnu_ab, fib_neg(dnu_Bmu_ab)),
+        fib_comm(B_mu_ab, B_nu_ab)
+    )
+}
+
+example "K-CURV-4: abelian ⟹ curvature is exterior derivative dB" {
+    verify C_munu_ab = fib_add(dmu_Bnu_ab, fib_neg(dnu_Bmu_ab))
+}
+
+// And verify that the commutator is what distinguishes the two cases:
+
+example "K-CURV-4b: non-abelian curvature = dB + commutator" {
+    verify C_munu = fib_add(
+        fib_add(dmu_Bnu, fib_neg(dnu_Bmu)),
+        fib_comm(B_mu, B_nu)
+    )
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// K-CURV-1:  C_{μν} = ∂_μ B_ν − ∂_ν B_μ + [B_μ, B_ν]
+//            (loop holonomy coefficient = dB + [B,B])
+//
+// K-CURV-2:  C'_{μν} = U C_{μν} U⁻¹
+//            (curvature transforms in the adjoint representation)
+//
+// K-CURV-3:  endpoint-only transport ⟹ trivial loop holonomy
+//            (one direction only; local converse requires regularity
+//             and topology hypotheses not encoded here)
+//
+// K-CURV-4:  [B_μ, B_ν] = 0 ⟹ C_{μν} = ∂_μ B_ν − ∂_ν B_μ
+//            (abelian limit = exterior derivative)
+//
+// DERIVATION CHAIN (complete):
+//
+//   K_α ⊗ I_V           → global internal commutant     (K-INT-2)
+//   U → U(x)            → equivariance defect            (K-LOC-5)
+//   Δ_K ≠ 0             → two-point transporter W(x,y)   (K-LOC-1)
+//   W' = U W U⁻¹        → first jet B_μ                  (K-INF-1)
+//   B'_μ = UBU⁻¹−(∂U)U⁻¹  connection transformation law
+//   W_□ ≠ I              → curvature C_{μν}              (K-CURV-1)
+//   C'_{μν} = UCU⁻¹     → adjoint transformation         (K-CURV-2)
+//
+// No Lagrangian. No Yang–Mills. No covariant derivative assumed.
+// Transporter covariance and its connection transformation law are
+// forced by local kernel equivariance (K-LOC/NEC biconditional);
+// path-dependent transport then carries the corresponding curvature
+// structure.
+//
+// =============================================================================

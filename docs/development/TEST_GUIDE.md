@@ -1,56 +1,25 @@
 # Kleis Test Suite Guide
 
-**Last Updated:** November 22, 2025 (verified by running all tests)  
-**ACTUAL Total Tests:** 412 passing ✅  
-**Status:** All tests passing, 100% feature coverage
+**Current guidance reviewed:** 2026-12-11. No tests were rerun for this update.
 
----
+## Running tests
 
-## ⚠️ CRITICAL: How to Run ALL 352 Tests
+Use `cargo test --all` for the local full-suite gate. Ordinary `cargo test`
+includes integration tests under `tests/`; `cargo test --lib` excludes them.
+Standalone diagnostic programs under `src/bin/` may require separate invocation
+when relevant, but are not a substitute for the Rust test suite.
 
-**Previous documentation claimed "204 tests" - THIS WAS WRONG!**
+New uncommitted regression files cover bit-vector/Z3 evaluation (52 test
+functions), CSE (22), and datatype matching (5), with further additions to
+existing tests. These are source counts, not passing results.
 
-The `cargo test` command only runs **256 tests** (201 unit + 55 golden) and **misses 156 integration test binaries**.
+See [quality gates](../QUALITY_GATES.md) for the complete pre-commit/push workflow
+and [current status](CURRENT_STATUS.md) for pending validation.
 
-### To Run Complete Test Suite (269 tests - VERIFIED):
+## Historical test inventory — November 2025
 
-```bash
-# 1. Unit tests (204 tests)
-cargo test --all
-# Output: "167 passed" + "37 passed" = 204
-
-# 2. Roundtrip (100 tests) - validates ALL renderer patterns
-cargo run --bin roundtrip_test
-# Output: "Successful parses: 100/100"
-
-# 3. Guide examples (21 tests) - real-world LaTeX
-cargo run --bin test_guide_examples
-# Output: "Results: 21/21 passed (100%)"
-
-# 4. Parser checks (11 tests) - timed validation
-cargo run --bin check_parser
-# Output: 11 "Testing X: ✅" lines
-
-# 5. Basic tests (9 tests)
-cargo run --bin test_parser
-# Output: 9 "📝 Test:" lines
-
-# 6. Top 5 features (7 tests)
-cargo run --bin test_top5
-# Output: 7 numbered tests (1-7)
-```
-
-**YOU MUST RUN ALL 6 COMMANDS ABOVE TO VALIDATE FULL TEST SUITE**
-
-### Complete Test Inventory (VERIFIED COUNTS)
-
-| Category | Tests | Command | Verified |
-|----------|-------|---------|----------|
-| **Unit Tests** | 204 | `cargo test --all` | ✅ Ran: 167+37=204 |
-| **Integration Binaries** | 148 | `cargo run --bin <name>` (5 binaries) | ✅ Ran: 100+21+11+9+7=148 |
-| **ACTUAL TOTAL** | **352** | See 6 commands above | ✅ All ran and counted |
-
----
+The module counts and sample results below are retained as an old snapshot;
+they do not establish today's test count, coverage percentage or pass status.
 
 ## 📊 Test Suite Overview - COMPLETE
 

@@ -1,7 +1,22 @@
 # Quality Gates for Kleis Development
 
+## Current gate scope
+
+Library-only tests (`--lib`) are useful focused checks but do not replace unit
+and integration coverage. The source `scripts/pre-push.sh` requires formatting,
+Clippy with warnings denied, `cargo test --all`, strict manual-example validation
+and sitemap checking. Check Markdown links before committing documentation.
+
+CI currently runs its main tests on macOS, with separate Ubuntu jobs. Its Clippy
+step allows failure; this does not relax the local strict gate. The installed
+`.git/hooks/pre-push` differs from the source script, so do not assume they are
+identical. No gate was run by merely updating this document.
+
+Use ASCII commit messages. Pushing requires explicit user authorization;
+force-push and production pushes remain prohibited by project policy.
+
 **Purpose:** Ensure code quality before committing  
-**Updated:** December 10, 2025 - Added Z3 verification tests
+**Updated:** 2026-12-11 - reconciled with project policy, CI and pre-push script
 
 ---
 
@@ -24,7 +39,7 @@ cargo fmt --all
 ### 2. Run Clippy (Required)
 
 ```bash
-export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo clippy --all-targets --all-features
+export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo clippy --all-targets --all-features -- -D warnings
 ```
 
 **Purpose:** Catches common mistakes and anti-patterns  
@@ -38,15 +53,15 @@ export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo clippy --all-
 
 ---
 
-### 3. Run Library Tests (Required)
+### 3. Run the Full Test Suite (Required)
 
 ```bash
-export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo test --lib
+export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo test --all
 ```
 
 **Purpose:** Ensures no regressions in core functionality  
-**CI Check:** `cargo test --lib --verbose`  
-**Requirement:** Must pass (currently 421+ tests)
+**CI Check:** `cargo test --verbose` (the local push script uses `cargo test --all`)
+**Requirement:** Must pass; determine counts from the current run, not older reports
 
 **Platform-specific Z3 header paths:**
 - **macOS ARM:** `/opt/homebrew/opt/z3/include/z3.h`
@@ -76,7 +91,7 @@ cargo test --features axiom-verification
 - `tests/over_clause_z3_test.rs` - Over clause
 - `tests/z3_dependency_proof_tests.rs` - Dependency proofs
 
-**Known issue (Dec 10, 2025):**
+**Historical report (Dec 10, 2025; not revalidated):**
 - 3 out of 5 proof tests pass rigorously
 - 2 tests need operation registration fixes (see NEXT_SESSION_PRIORITY.md)
 - All other Z3 tests pass
@@ -92,10 +107,10 @@ cargo test --features axiom-verification
 cargo fmt --all
 
 # 2. Lint (with Z3 support)
-export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo clippy --all-targets --all-features
+export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo clippy --all-targets --all-features -- -D warnings
 
 # 3. Test core (with Z3 support)
-export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo test --lib
+export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo test --all
 
 # 4. Test Z3 verification (if applicable)
 export Z3_SYS_Z3_HEADER=/opt/homebrew/opt/z3/include/z3.h && cargo test --features axiom-verification

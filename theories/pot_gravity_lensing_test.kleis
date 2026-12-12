@@ -1,0 +1,345 @@
+// =============================================================================
+// Lensing Discriminant and Effective Dark Matter
+// =============================================================================
+//
+// The Cartan separation theorem (pot_gravity_cartan_separation.kleis)
+// shows that the R₃⁺ sector is invisible to the conformal/Cartan
+// projection. This has a striking observational consequence.
+//
+// GEOMETRIC FACT:
+//
+//   Null geodesics (photon paths) as unparameterized curves are
+//   conformally invariant. Two conformally related metrics
+//   g and Ω²g have the same null geodesics as point sets.
+//   (Wald 1984, Appendix D; Penrose 1972.)
+//
+//   The null cone at each point is determined by the conformal
+//   class [g]. Since [g]_POT = [g]_N (GRK-IRD-1), the null cones
+//   — and hence photon trajectories — are the same.
+//
+// DISCRIMINANT:
+//
+//   But massive-particle acceleration IS affected by the R₃⁺ sector:
+//   a_POT = -A/r² - B/r ≠ a_N = -A/r².
+//
+//   This creates a separation between null and massive dynamics
+//   that particulate dark matter would NOT produce. Real dark matter
+//   sources T_μν, which curves spacetime for BOTH photons and massive
+//   particles equally. The R₃⁺ sector modifies only the kernel, not
+//   the reconstructed conformal geometry.
+//
+// GR OBSERVER'S INTERPRETATION:
+//
+//   An observer using GR to interpret the POT rotation curves would
+//   attribute the extra acceleration -B/r to additional gravitating
+//   matter. The inferred effective mass profile:
+//
+//     GM_eff(r)/r² = B/r  →  M_eff(r) = Br/G
+//
+//   gives ρ_eff ∝ 1/r² — the isothermal dark matter halo profile.
+//
+// THE LENSING TEST:
+//
+//   If dark matter is particulate, lensing and rotation curves agree
+//   on the same mass profile. If "dark matter" is actually the R₃⁺
+//   sector, lensing deflection is determined by [g]_N (no B) while
+//   rotation curves see [g] + B/r (with B). This breaks the
+//   lensing–rotation correlation.
+//
+//   This is the critical observational discriminant.
+//
+// DEPENDENCIES:
+//   - pot_gravity_cartan_separation.kleis: Cartan separation theorem
+//   - pot_gravity_ird_bridge.kleis: [g]_POT = [g]_N
+//   - pot_gravity_global_riesz.kleis: B globally persistent
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. TYPES AND OPERATIONS
+// -------------------------------------------------------
+
+data ConformalClass = CC(ℤ)
+data GreenKernel = GK(ℤ)
+
+operation conformal_class : GreenKernel → ConformalClass
+
+operation k_newton : GreenKernel
+operation k_pot : GreenKernel
+
+// Null geodesic deflection as a function of conformal class.
+// This models the external theorem: lensing is conformally
+// determined. The codomain ℤ is abstract — what matters is
+// that equal conformal classes give equal deflection.
+operation null_deflection : ConformalClass → ℤ
+
+// Massive-particle accelerations
+operation a_newton : ℝ → ℝ → ℝ       // (A, r) → -A/r²
+operation a_pot : ℝ → ℝ → ℝ → ℝ     // (A, B, r) → -A/r² - B/r
+operation a_riesz3 : ℝ → ℝ → ℝ       // (B, r) → -B/r
+
+// Effective dark matter mass (GR observer's interpretation)
+operation M_eff : ℝ → ℝ → ℝ → ℝ     // (B, G_N, r) → Br/G_N
+
+// -------------------------------------------------------
+// 2. CONFORMAL INVARIANCE OF NULL GEODESICS
+// -------------------------------------------------------
+//
+// EXTERNAL THEOREM (Wald 1984, Appendix D; Penrose 1972):
+//
+//   Let (M, g) be a Lorentzian manifold. A curve γ is a null
+//   geodesic of g if and only if it is a null geodesic of Ω²g
+//   for any smooth positive function Ω. The null geodesic
+//   equations for conformally related metrics give the same
+//   curves as point sets (the affine parameterization changes,
+//   but the trajectory does not).
+//
+// Consequence: any observable that depends only on null geodesic
+// PATHS is a function of the conformal class alone.
+
+structure NullConformalInvariance {
+    axiom null_from_conformal :
+        ∀(g1 g2 : ConformalClass).
+            g1 = g2 → null_deflection(g1) = null_deflection(g2)
+}
+
+// -------------------------------------------------------
+// 3. CONFORMAL EQUALITY (IMPORTED)
+// -------------------------------------------------------
+//
+// From GRK-IRD-1 (pot_gravity_ird_bridge.kleis):
+// The logarithmic deformation preserves the conformal class.
+
+structure ConformalImport {
+    axiom gc1 :
+        conformal_class(k_pot) = conformal_class(k_newton)
+}
+
+// -------------------------------------------------------
+// 4. LENS-1/2/3: LENSING UNCHANGED BY B
+// -------------------------------------------------------
+
+example "LENS-1: [g]_POT = [g]_N" {
+    assert(conformal_class(k_pot) = conformal_class(k_newton))
+}
+
+example "LENS-2: null deflection is conformally determined" {
+    assert(null_deflection(conformal_class(k_pot)) =
+           null_deflection(conformal_class(k_newton)))
+}
+
+// -------------------------------------------------------
+// 5. MASSIVE DYNAMICS (IMPORTED)
+// -------------------------------------------------------
+
+structure MassiveDynamics {
+    axiom newton_accel :
+        ∀(A r : ℝ). A > 0 ∧ r > 0 →
+        a_newton(A, r) = -A/(r*r)
+
+    axiom pot_accel :
+        ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_pot(A, B, r) = -A/(r*r) - B/r
+
+    axiom riesz3_accel :
+        ∀(B r : ℝ). B > 0 ∧ r > 0 →
+        a_riesz3(B, r) = -B/r
+}
+
+example "LENS-3: massive-particle acceleration differs" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_pot(A, B, r) ≠ a_newton(A, r)
+}
+
+example "LENS-4: acceleration difference = R₃ sector" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_pot(A, B, r) - a_newton(A, r) = a_riesz3(B, r)
+}
+
+// -------------------------------------------------------
+// 6. THE DISCRIMINANT
+// -------------------------------------------------------
+//
+// Null geodesic paths: SAME for POT and Newton.
+// Massive-particle acceleration: DIFFERENT.
+//
+// This separation does not occur with particulate dark matter.
+// Real dark matter sources T_μν and modifies the metric g_μν,
+// affecting BOTH photons and massive particles. The R₃⁺ sector
+// modifies the kernel content without changing [g].
+//
+// The discriminant is: does the inferred dark matter profile
+// from rotation curves correctly predict lensing?
+//
+//   Particulate dark matter: YES (same M_DM enters both).
+//   R₃⁺ sector: the sector modifies rotation curves but leaves
+//   null geodesic paths conformally invariant.
+
+example "LENS-5: null paths same AND massive acceleration different" {
+    assert(conformal_class(k_pot) = conformal_class(k_newton))
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_pot(A, B, r) ≠ a_newton(A, r)
+}
+
+// -------------------------------------------------------
+// 7. GR OBSERVER'S EFFECTIVE DARK MATTER
+// -------------------------------------------------------
+//
+// An observer using Einstein gravity to interpret the extra
+// acceleration -B/r equates it to the gravitational pull of
+// additional enclosed mass:
+//
+//   G_N M_eff(r) / r² = B/r
+//   M_eff(r) = Br / G_N
+//
+// The enclosed mass grows LINEARLY with radius.
+//
+// The effective density (from dM_eff/dr = B/G_N over a shell
+// of area 4πr²) is:
+//
+//   ρ_eff(r) = B / (4π G_N r²)
+//
+// This is the ISOTHERMAL DARK MATTER HALO profile: ρ ∝ r⁻².
+// It is the standard profile invoked to explain flat rotation
+// curves in galaxy dynamics.
+
+structure EffectiveDarkMatter {
+    axiom eff_mass_def :
+        ∀(B G_N r : ℝ). B > 0 ∧ G_N > 0 ∧ r > 0 →
+        M_eff(B, G_N, r) = B*r/G_N
+}
+
+// The effective mass produces the correct extra acceleration:
+// G_N · M_eff / r² = B/r
+example "DM-1: effective mass reproduces R₃ acceleration" {
+    verify ∀(B G_N r : ℝ). B > 0 ∧ G_N > 0 ∧ r > 0 →
+        G_N * M_eff(B, G_N, r) / (r*r) = B/r
+}
+
+// Effective mass grows linearly with radius (isothermal halo
+// signature: M(r) ∝ r)
+example "DM-2: linear mass growth" {
+    verify ∀(B G_N r : ℝ). B > 0 ∧ G_N > 0 ∧ r > 0 →
+        M_eff(B, G_N, 2*r) = 2 * M_eff(B, G_N, r)
+}
+
+// Mass growth rate dM/dr = B/G_N is constant (no scale dependence)
+example "DM-3: constant mass growth rate" {
+    verify ∀(B G_N r₁ r₂ : ℝ). B > 0 ∧ G_N > 0 ∧ r₁ > 0 ∧ r₂ > r₁ →
+        M_eff(B, G_N, r₂) - M_eff(B, G_N, r₁) = B*(r₂ - r₁)/G_N
+}
+
+// The effective dark matter mass is proportional to B:
+// doubling B doubles the inferred dark matter
+example "DM-4: M_eff proportional to R₃ coefficient B" {
+    verify ∀(B G_N r : ℝ). B > 0 ∧ G_N > 0 ∧ r > 0 →
+        M_eff(2*B, G_N, r) = 2 * M_eff(B, G_N, r)
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 9 verified results:
+//
+//   LENSING (LENS):
+//
+//   LENS-1:  [g]_POT = [g]_N (conformal equality, imported).
+//   LENS-2:  Null deflection of POT = null deflection of Newton
+//            (conformal invariance of null geodesics).
+//   LENS-3:  Massive-particle acceleration differs (a_POT ≠ a_N).
+//   LENS-4:  The difference is exactly the R₃⁺ sector (-B/r).
+//   LENS-5:  THE DISCRIMINANT: null paths same, massive
+//            acceleration different.
+//
+//   EFFECTIVE DARK MATTER (DM):
+//
+//   DM-1:    G_N M_eff / r² = B/r (effective mass reproduces
+//            the R₃⁺ acceleration).
+//   DM-2:    M_eff(r) ∝ r (linear mass growth — isothermal
+//            halo signature).
+//   DM-3:    dM/dr = B/G_N (constant mass growth rate).
+//   DM-4:    M_eff ∝ B (dark matter mass proportional to
+//            R₃⁺ coefficient).
+//
+// CENTRAL RESULTS:
+//
+//   1. NULL-PATH DISCRIMINANT. The R₃⁺ sector modifies massive-
+//      particle dynamics (rotation curves) while leaving null
+//      geodesic PATHS conformally invariant. This separates null
+//      and massive dynamics in a way that particulate dark matter
+//      would not. Whether full OPTICAL observables (magnification,
+//      shear, convergence, time delay) are also unchanged depends
+//      on the metric representative selection — see
+//      pot_gravity_metric_representative.kleis.
+//
+//   2. EFFECTIVE ISOTHERMAL HALO. A GR observer interpreting the
+//      POT rotation curves would infer an effective dark matter
+//      mass M_eff(r) = Br/G_N, giving ρ_eff ∝ 1/r² — the
+//      isothermal dark matter halo profile.
+//
+//   3. B AS DARK MATTER PROXY. The Riesz coefficient B plays the
+//      role of the dark matter "abundance parameter" from the GR
+//      observer's perspective. But B is not additional matter; it
+//      is the weight of a geometrically invisible causal Riesz
+//      sector of the gravitational kernel.
+//
+// OBSERVATIONAL STATUS:
+//
+//   What is established here:
+//     • Null geodesic PATHS unchanged by B   (conformal invariance)
+//     • Massive-particle acceleration changed (−B/r from R₃⁺)
+//     • GR observer infers isothermal halo   (M_eff = Br/G)
+//
+//   What is NOT yet established:
+//     • Whether full OPTICAL lensing observables (magnification,
+//       shear, convergence, time delay) are also B-independent.
+//       These depend on the metric representative g, not just [g].
+//     • The metric representative selection map [g] → g may or may
+//       not carry B information. See pot_gravity_metric_representative.
+//
+//   The null-path discriminant is a necessary but possibly not
+//   sufficient condition for a full lensing–rotation mismatch.
+//
+// EPISTEMIC BOUNDARIES:
+//
+//   WHAT IS PROVED:
+//     • Null geodesic paths are conformally invariant.
+//     • [g]_POT = [g]_N.
+//     • Therefore null geodesic PATHS are unchanged by B.
+//     • Massive dynamics ARE changed by B.
+//     • A GR observer would infer an isothermal halo from B.
+//
+//   WHAT IS NOT PROVED (open questions):
+//
+//     1. AFFINE STRUCTURE. Null geodesics are conformally invariant
+//        as unparameterized curves, but the affine parameter IS
+//        NOT conformally invariant. Observables involving the
+//        affine parameter (time delay, magnification, frequency
+//        shift) may still be affected by the choice of metric
+//        representative within [g]. This requires specifying how
+//        POT selects a representative.
+//
+//     2. BEYOND CONFORMAL. The analysis assumes lensing depends
+//        only on [g]. In GR, lensing depends on the full metric
+//        (including scale). The POT framework reconstructs [g],
+//        not g. Whether POT dynamics determine a metric
+//        representative — and whether it carries B information —
+//        is not yet established.
+//
+//     3. CLUSTER LENSING. Galaxy cluster lensing (Bullet Cluster,
+//        etc.) provides the strongest evidence that the dark matter
+//        mass distribution tracks the lensing mass. If B-sector
+//        effects could be shown to produce the observed lensing
+//        through a mechanism beyond conformal invariance, the
+//        dark matter identification would strengthen considerably.
+//
+//     4. WHAT FIXES B. Even if B mimics dark matter for rotation
+//        curves, the question of what determines B for a given
+//        system remains open. Is B a property of the source? Of
+//        the kernel family? Of boundary conditions? This is the
+//        ontological question that follows the analytical program.
+//
+// =============================================================================

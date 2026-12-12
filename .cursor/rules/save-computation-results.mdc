@@ -1,0 +1,42 @@
+---
+description: Always save long computation results to permanent files
+alwaysApply: true
+---
+
+# Save Computation Results
+
+**Any computation that takes more than 60 seconds MUST have its output
+saved to a permanent file in the workspace before analysis begins.**
+
+Terminal output files (`~/.cursor/projects/.../terminals/*.txt`) are
+EPHEMERAL — they get overwritten by subsequent commands and are not
+under version control. Never rely on them as the permanent record of
+a computation.
+
+## The rule
+
+1. After a long-running `kleis test` or similar computation completes,
+   **immediately** copy the terminal output to a dated file:
+   `theories/<name>_output_YYYYMMDD.txt`
+
+2. If the output contains structured data (sector splits, coefficients,
+   word counts), extract it to a JSON file:
+   `theories/<name>_results_YYYYMMDD.json`
+
+3. Both files must be `git add`-ed and committed with the corresponding
+   theory files.
+
+4. Only THEN proceed to analysis, interpretation, or further computation.
+
+## Why this exists
+
+A 44-minute π₂ computation produced results in a terminal file that
+would have been lost if the terminal was reused. The structured JSON
+was saved, but the raw AST output (needed for algebraic collection)
+was not. This rule prevents that from happening again.
+
+## File naming
+
+- Raw output: `theories/<theory>_output_<date>.txt`
+- Structured: `theories/<theory>_results_<date>.json`
+- Collected:  `theories/<theory>_collected_<date>.kleis`

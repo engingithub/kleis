@@ -1,0 +1,185 @@
+// ============================================================================
+// Tic-Tac-Toe: Playing a Complete Game via Feedback Law
+// ============================================================================
+//
+// The measure-based priority system IS a feedback control law:
+//
+//   π*(measures) = first cell i satisfying:
+//     1. win_contrib(i) ≥ 1     → complete a line
+//     2. block_contrib(i) ≥ 1   → prevent opponent win
+//     3. fork_contrib(i) ≥ 2    → create unblockable fork
+//     4. max density(i), empty  → develop optimally
+//
+// This file plays a complete game: X uses the feedback law, O plays
+// a challenging (but non-optimal) defense. At each ply, we verify that
+// the measures DETERMINE the move — no search, no lookahead, just
+// function evaluation at the current state.
+//
+// The feedback law is the output of dynamic programming applied to the
+// compressed (measure-based) value function. Once derived, it requires
+// only O(9 × 8) arithmetic per move to evaluate.
+//
+// ============================================================================
+
+import "tictactoe_rules.kleis"
+
+// ============================================================================
+// GAME: X (feedback law) vs O (plays corners then edges)
+// ============================================================================
+//
+// We trace one complete game. At each X-move, we show which priority
+// rule fires and verify the measure computation.
+//
+// Board encoding reminder:
+//   0 | 1 | 2
+//   3 | 4 | 5
+//   6 | 7 | 8
+//
+// ============================================================================
+
+// ── PLY 1: X's first move ───────────────────────────────────────────────────
+// State: bx=0, bo=0 (empty board)
+// Feedback law evaluation:
+//   Rule 1 (win): No cell has win_contrib ≥ 1 (X has no pieces)
+//   Rule 2 (block): No cell has block_contrib ≥ 1 (O has no pieces)
+//   Rule 3 (fork): No cell has fork_contrib ≥ 2 (X has no pieces)
+//   Rule 4 (density): Cell 4 has density 4 (max). Pick first max = cell 4.
+// MOVE: X plays cell 4.
+
+example "ply1_x_plays_center" {
+    // Rule 4 fires: density determines the move
+    assert(bit(7,4)+bit(56,4)+bit(448,4)+bit(73,4)+bit(146,4)+bit(292,4)+bit(273,4)+bit(84,4) = 4)
+    assert(bit(7,0)+bit(56,0)+bit(448,0)+bit(73,0)+bit(146,0)+bit(292,0)+bit(273,0)+bit(84,0) = 3)
+    assert(4 > 3)
+    // X plays cell 4. New state: bx=16, bo=0.
+}
+
+// ── PLY 2: O responds with corner (cell 0) ─────────────────────────────────
+// State: bx=16, bo=1
+
+// ── PLY 3: X's second move ──────────────────────────────────────────────────
+// State: bx=16, bo=1
+// Feedback law evaluation:
+//   Rule 1 (win): X has 1 cell — can't have win_contrib ≥ 1 anywhere.
+//   Rule 2 (block): O has 1 cell — can't threaten (needs 2 for a threat).
+//   Rule 3 (fork): Check fork_contrib for each empty cell.
+//     We need cells where X has 1-on-mask AND O has 0-on-mask AND cell is on mask.
+//     X=16 (cell 4). Masks through cell 4: row1(56), col1(146), diag(273), anti(84).
+//     For each empty cell i, check masks through i where X=1 and O=0:
+//       Cell 2: mask7(84): X=1(cell4), O: bit_and(84,1)=0 → YES. Count for cell 2: ≥1
+//               mask0(7): X: bit_and(7,16)=0 → NO. mask5(292): X: bit_and(292,16)=0 → NO.
+//       Cell 6: mask7(84): X=1(cell4), O: bit_and(84,1)=0 → YES.
+//               mask3(73): X: bit_and(73,16)=0 → NO. mask2(448): X: bit_and(448,16)=0 → NO.
+//       Cell 8: mask6(273): X=1(cell4), O: bit_and(273,1)=1≠0 → NO (O blocks diagonal!)
+//       Cell 2 and 6 each have fork_contrib=1. Not ≥2. Rule 3 doesn't fire.
+//   Rule 4 (density): Among empty cells, corners have density 3, edges have 2.
+//     Empty corners: {2, 6, 8}. All density 3.
+//     Pick first = cell 2.
+// MOVE: X plays cell 2.
+
+example "ply3_x_plays_corner" {
+    // Verify rule 3 doesn't fire (no fork_contrib ≥ 2):
+    // Cell 2 on mask7(84): X has cell 4 on it, O doesn't block
+    assert(bit(84, 2) = 1)
+    assert(popcount(bit_and(84, 16)) = 1)
+    assert(bit_and(84, 1) = 0)
+    // Cell 2 on mask0(7): X has 0 on it → no contribution
+    assert(bit_and(7, 16) = 0)
+    // Cell 2 on mask5(292): X has 0 → no contribution
+    assert(bit_and(292, 16) = 0)
+    // Total for cell 2: 1 (only mask7 qualifies). Not ≥ 2.
+
+    // Rule 4 fires: cell 2 has density 3 (same as all corners).
+    assert(bit(7,2)+bit(56,2)+bit(448,2)+bit(73,2)+bit(146,2)+bit(292,2)+bit(273,2)+bit(84,2) = 3)
+    // X plays cell 2. New state: bx = 16+4 = 20, bo = 1.
+    assert(set_bit(16, 2) = 20)
+}
+
+// ── PLY 4: O responds with cell 6 (opposite corner) ────────────────────────
+// State: bx=20, bo=65 (1+64)
+
+// ── PLY 5: X's third move ───────────────────────────────────────────────────
+// State: bx=20 (cells 2,4), bo=65 (cells 0,6)
+// Feedback law evaluation:
+//   Rule 1 (win): X has 2 cells. Check win_contrib:
+//     X on mask7(84=bits246): bit_and(84,20)=20, popcount=2.
+//       O blocks? bit_and(84,65)=64≠0 → YES O blocks (cell 6 on antidiag). No win here.
+//     X on mask0(7=bits012): bit_and(7,20)=4, popcount=1. Not 2 → no.
+//     No immediate win. Rule 1 doesn't fire.
+//   Rule 2 (block): O has 2 cells. Check if O threatens:
+//     O=65 on mask3(73=bits036): bit_and(73,65)=65, popcount=2.
+//       X blocks? bit_and(73,20)=0 → NO! O threatens col0!
+//     O threatens mask3. Target cell: cell 3 (the missing cell on mask3).
+//     block_contrib(3, bx=20, bo=65) ≥ 1. RULE 2 FIRES.
+// MOVE: X plays cell 3 (blocks O's col0 threat).
+
+example "ply5_x_blocks_column" {
+    // O threatens mask3 (73=bits036): O has cells 0,6
+    assert(popcount(bit_and(73, 65)) = 2)
+    // X doesn't block mask3: bit_and(73, 20) = 0
+    assert(bit_and(73, 20) = 0)
+    // Cell 3 is on mask3 and blocks:
+    assert(bit(73, 3) = 1)
+    // Verify cell 3 is empty: not in bx=20, not in bo=65
+    assert(bit(20, 3) = 0)
+    assert(bit(65, 3) = 0)
+    // X plays cell 3. New state: bx = 20+8 = 28, bo = 65.
+    assert(set_bit(20, 3) = 28)
+}
+
+// ── PLY 6: O responds with cell 8 (last corner) ────────────────────────────
+// State: bx=28, bo=321 (65+256)
+
+// ── PLY 7: X's fourth move ──────────────────────────────────────────────────
+// State: bx=28 (cells 2,3,4), bo=321 (cells 0,6,8)
+// Feedback law evaluation:
+//   Rule 1 (win): Check each mask for X having 2 and O having 0:
+//     mask1(56=bits345): bit_and(56,28)=24(bits3,4), popcount=2. bit_and(56,321)=0 → WIN!
+//     win_contrib(5, bx=28, bo=321) ≥ 1. Cell 5 completes row1.
+//     RULE 1 FIRES.
+// MOVE: X plays cell 5. X WINS.
+
+example "ply7_x_wins_row1" {
+    // X has 2 on mask1 (56=bits345): cells 3 and 4
+    assert(popcount(bit_and(56, 28)) = 2)
+    // O doesn't block mask1
+    assert(bit_and(56, 321) = 0)
+    // Cell 5 is on mask1 and completes it
+    assert(bit(56, 5) = 1)
+    // Cell 5 is empty
+    assert(bit(28, 5) = 0)
+    assert(bit(321, 5) = 0)
+    // After X plays cell 5: new_bx = 28 + 32 = 60
+    assert(set_bit(28, 5) = 60)
+    // Verify X wins: bit_and(56, 60) should equal 56 (all 3 bits covered)
+    assert(bit_and(56, 60) = 56)
+    // 56 = win_mask(1). X has won!
+    assert(56 = win_mask(1))
+}
+
+// ============================================================================
+// GAME SUMMARY
+// ============================================================================
+//
+//   Ply 1: X→4 (center)    Rule 4: max density       bx=16, bo=0
+//   Ply 2: O→0 (corner)                              bx=16, bo=1
+//   Ply 3: X→2 (corner)    Rule 4: max density       bx=20, bo=1
+//   Ply 4: O→6 (corner)                              bx=20, bo=65
+//   Ply 5: X→3 (block)     Rule 2: block col0        bx=28, bo=65
+//   Ply 6: O→8 (corner)                              bx=28, bo=321
+//   Ply 7: X→5 (win!)      Rule 1: complete row1     bx=60, bo=321
+//
+// Final board:
+//   O | . | X
+//   X | X | X  ← winning row
+//   O | . | O
+//
+// The feedback law produced the optimal game in 4 function evaluations.
+// Each evaluation: scan 9 cells × 8 masks = 72 arithmetic operations.
+// Total compute: ~288 arithmetic ops for the entire game.
+// Compare: minimax explores ~15,000 nodes.
+//
+// THE FEEDBACK LAW IS THE COMPRESSED BELLMAN EQUATION EVALUATED AT RUNTIME.
+// No search. No tree. Just: measures → priority → move.
+//
+// ============================================================================

@@ -1,0 +1,257 @@
+// =============================================================================
+// QED-SPIN-2: PAULI / WEITZENBOCK IDENTIFIABILITY
+// =============================================================================
+//
+// ANALYTIC INPUT (not proved by Z3)
+// ---------------------------------
+// Let L = gamma^mu nabla_mu, nabla gamma = 0, and
+//
+//   D_k = L + Phi_k,       Phi_k = m I + k M,
+//   M = sigma^{mu nu} F_{mu nu}.
+//
+// For the literal same-sign square:
+//
+//   D_k^2 = nabla^2 + {gamma^mu,Phi_k} nabla_mu
+//             + E_L + gamma^mu nabla_mu Phi_k + Phi_k^2.
+//
+// Its unique canonical Laplace/Weitzenbock connection is shifted by
+//
+//   a_mu(k) = 1/2 {gamma_mu,Phi_k}
+//           = m gamma_mu + k/2 C_mu,
+//   C_mu    = {gamma_mu,M}.
+//
+// The canonical endomorphism is
+//
+//   E_k = E_L + Phi_k^2 + 1/2[gamma^mu,nabla_mu Phi_k]
+//                   - 1/4{gamma^mu,Phi_k}{gamma_mu,Phi_k}.
+//
+// In four dimensions C_mu is, up to convention, dual to
+// (*F)_{mu nu} gamma^nu gamma_5.  On the full faithful Dirac bundle,
+// C_mu = 0 for every mu iff F = 0.
+//
+// For the complementary product (L-Phi_k)(L+Phi_k), anticommutators in
+// the first-order coefficient are replaced by commutators.  Scalar mass then
+// drops from that coefficient, while the Pauli term remains visible for F != 0.
+// Thus the composition used to define P_k is part of the theorem statement.
+//
+// EPISTEMIC STATUS
+// ----------------
+// Kleis checks the identification implications after the external Clifford
+// and canonical-decomposition facts are exposed as typed scalar premises.  It
+// does not prove those analytic facts, nor does it infer identifiability from
+// traced heat coefficients.  Full-operator and projected observations remain
+// separate.
+//
+// FOCUSED LITERATURE AUDIT
+// ------------------------
+// Generalized Lichnerowicz/Weitzenbock formulas: Ackermann--Tolksdorf prove
+// the intrinsic decomposition for general Dirac operators. Wu--Wang--Wang
+// give an explicit scalar-plus-bivector case and the standard uniqueness
+// result: every Laplace-type operator has a unique canonical connection and
+// endomorphism. Thus k-dependent first-order terms must be compared through
+// the induced connection, not dismissed as presentation artifacts.
+// References: arXiv:hep-th/9503153; DOI:10.1007/s44198-021-00009-6.
+//
+// Pauli terminology warning: Persson, arXiv:math/0604066, studies ordinary
+// 2D magnetic Dirac operators whose squares are Pauli operators. It does NOT
+// compute a 4D anomalous zeroth-order k sigma.F coupling.
+//
+// Inverse problems: Sakhnovich (arXiv:1401.3605) and Kurylev--Lassas
+// (DOI:10.1016/j.aim.2008.10.016) recover first-order Dirac potentials from
+// rich Weyl or boundary data. They do not prove injectivity of D -> D^2 or of
+// this restricted k -> P_k family. Without fixed-symbol restrictions D and
+// -D already have the same square.
+//
+// Heat/Hadamard coefficients: for P = -(nabla^2 + E), local untraced
+// coefficients begin, up to conventions, with a_0 = I and a_2 = E + R I/6.
+// Higher coefficients contain E^2, derivatives of E, and connection curvature.
+// Traced/integrated coefficients keep only traces/integrals and are not
+// generally injective for E or Phi. Full off-diagonal data also carry parallel
+// transport and are strictly more informative. References: Vassilevich,
+// arXiv:hep-th/0306138; Baer--Ginoux--Pfaeffle, DOI:10.4171/037.
+//
+// COMPOSITION WARNING
+// -------------------
+// P_k must mean one specified construction:
+//   literal square: (L+Phi_k)(L+Phi_k) -> {gamma,Phi_k}
+//   complementary: (L-Phi_k)(L+Phi_k) -> [gamma,Phi_k]
+//   adjoint square: D_k^dagger D_k -> convention/domain dependent.
+// The complementary product removes scalar-mass first-order information but
+// generally retains Pauli information because [gamma_rho,sigma.F] is
+// proportional to F_{rho nu}gamma^nu. Mass-sign loss does not imply k-sign loss.
+//
+// EXCEPTIONAL BACKGROUNDS / OBSERVATION LEVELS
+// --------------------------------------------
+// - F=0: k is completely unidentifiable.
+// - covariantly constant F: derivative terms vanish, but full-operator
+//   identification survives for F!=0.
+// - null F: scalar invariants may vanish while the Clifford coefficient does not.
+// - self-dual/anti-self-dual F: visible on the full Dirac bundle; one chiral
+//   restriction can make a duality sector invisible.
+// - U(1) gauge transformations preserve F and k; broader bundle quotients need
+//   a separate theorem.
+// Full operators/canonical pairs therefore contain more information than
+// spectra, traced coefficients, scalar coincidence invariants, or normalized
+// observables. This is precisely the persistent-excitation distinction.
+//
+// LOCAL POT CORPUS AUDIT
+// ----------------------
+// No conflict was found. Clifford forcing fixes the principal symbol, not Phi.
+// Action from projection reconstructs V_0,V_1 only in the scalar normally
+// hyperbolic class and leaves fermions open. Kernel gauge geometry reconstructs
+// connection/curvature provenance but does not put curvature into fermionic
+// Phi. Riesz dynamics extracts a second-order residual to derive Yang--Mills
+// coherence, not the spinorial zeroth-order endomorphism.
+//
+// The literature supplies the canonical decomposition, not a preferred k.
+// No published theorem was found proving injectivity of this fixed-background
+// Pauli family. The conditional result below is the independent Kleis test.
+// The remaining POT question is whether projection retains the full untraced
+// canonical pair or only a quotient capable of erasing k information.
+//
+// Run:
+//   kleis test theories/pot_qed_pauli_weitzenbock_identifiability.kleis
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// A fixed nonzero Clifford component witnessing Pauli visibility on the
+// chosen background.  Its precise normalization is convention-dependent.
+operation clifford_witness : ℝ
+
+define same_square_first_order(k1, k2) =
+    k1 * clifford_witness = k2 * clifford_witness
+
+// The complementary composition has a different Clifford witness but the
+// same logical identification structure.  Keeping it separate prevents the
+// two products from being silently conflated.
+operation complementary_witness : ℝ
+
+define same_complementary_first_order(k1, k2) =
+    k1 * complementary_witness = k2 * complementary_witness
+
+// Observation levels.
+define observation_full_operator = 0
+define observation_canonical_pair = 1
+define observation_untraced_coefficients = 2
+define observation_traced_invariants = 3
+
+define exact_operator_level(level) =
+    level = observation_full_operator ∨ level = observation_canonical_pair
+
+// =============================================================================
+// SPIN2-1: LITERAL SQUARE — CONDITIONAL INJECTIVITY
+// =============================================================================
+
+example "SPIN2-1a: nonzero Clifford witness makes the square map injective" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        clifford_witness != 0.0
+        ∧ same_square_first_order(k1, k2)
+        → k1 = k2)
+}
+
+example "SPIN2-1b: zero-field witness gives no kappa information" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        clifford_witness = 0.0
+        → same_square_first_order(k1, k2))
+}
+
+example "SPIN2-1c: distinct kappas are excluded on an excited background" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        clifford_witness != 0.0
+        ∧ k1 != k2
+        → ¬same_square_first_order(k1, k2))
+}
+
+// =============================================================================
+// SPIN2-2: COMPLEMENTARY COMPOSITION IS A DISTINCT MAP
+// =============================================================================
+
+example "SPIN2-2a: nonzero complementary witness also identifies kappa" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        complementary_witness != 0.0
+        ∧ same_complementary_first_order(k1, k2)
+        → k1 = k2)
+}
+
+example "SPIN2-2b: complementary zero witness is non-identifying" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        complementary_witness = 0.0
+        → same_complementary_first_order(k1, k2))
+}
+
+// No theorem equates the two witnesses.  Their underlying Clifford tensors
+// are an anticommutator and a commutator respectively.
+example "SPIN2-2c: each composition requires its own visibility premise" {
+    assert(
+        clifford_witness != 0.0
+        ∧ complementary_witness != 0.0
+        → clifford_witness * complementary_witness != 0.0)
+}
+
+// =============================================================================
+// SPIN2-3: FULL OPERATOR VERSUS OBSERVATIONAL QUOTIENT
+// =============================================================================
+
+example "SPIN2-3a: full operator and canonical pair are exact levels" {
+    assert(
+        exact_operator_level(observation_full_operator)
+        ∧ exact_operator_level(observation_canonical_pair))
+}
+
+example "SPIN2-3b: traced invariants are not an exact operator level" {
+    assert(¬exact_operator_level(observation_traced_invariants))
+}
+
+example "SPIN2-3c: untraced coefficient data are kept distinct from equality of P" {
+    assert(¬exact_operator_level(observation_untraced_coefficients))
+}
+
+// =============================================================================
+// SPIN2-4: PERSISTENT-EXCITATION FORM
+// =============================================================================
+
+define pauli_identifiable_from_square(excited, equal_image, k1, k2) =
+    excited ∧ equal_image ∧ k1 = k2
+
+example "SPIN2-4a: nonzero background witness supplies persistent excitation" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        clifford_witness != 0.0
+        ∧ k1 * clifford_witness = k2 * clifford_witness
+        → k1 = k2)
+}
+
+example "SPIN2-4b: F=0 is an explicit non-identifying countermodel" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        clifford_witness = 0.0
+        → k1 * clifford_witness = k2 * clifford_witness)
+}
+
+// =============================================================================
+// QED-SPIN-2 RESULT
+// =============================================================================
+//
+// Equality of the complete differential operators is stronger than equality
+// of spectra, traced heat coefficients, normalized observables, or selected
+// coincidence scalars.  At fixed gamma, nabla, and F:
+//
+//   F != 0 and D_{k1}^2 = D_{k2}^2  ==>  k1 = k2
+//
+// for the full faithful four-dimensional Dirac bundle, because the canonical
+// first-order coefficient already contains a nonzero term linear in k.
+// Covariantly constant, null, or (anti-)self-dual fields can erase scalar
+// invariants without erasing the full Clifford-valued coefficient.  F = 0 is
+// the clean countermodel.  A chiral restriction or a further observational
+// quotient requires a new theorem and may restore degeneracy.
+//
+// This is a conditional identifiability theorem, not yet a POT derivation that
+// the full canonical pair is observable.  The next POT question is exactly
+// which untraced connection/endomorphism data survive its projection map.
+

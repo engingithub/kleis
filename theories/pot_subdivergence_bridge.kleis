@@ -1,0 +1,398 @@
+// =============================================================================
+// SUBDIVERGENCE AND THE BRIDGE IDENTITY
+// =============================================================================
+//
+// NOTATION: ω_UV = superficial degree of UV divergence.
+//
+// QUESTION: Does a genuine subdivergence destroy the primitive Bridge
+// hypothesis? And does local subgraph preparation restore it?
+//
+// SETUP: A two-loop graph G with a single divergent subgraph γ.
+// Schematic multiplicative model:
+//
+//   G(ε, ρ) = A(ε) · B(ε, ρ)
+//
+// where:
+//   A(ε) = L_A/ε + F_A       (subgraph γ, ω_γ = 0, no ρ-dependence)
+//   B(ε, ρ) = J6(ε,ρ)/ε      (outer graph G/γ, ω_{G/γ} = 2)
+//   J6(ε, ρ) = ∫₀¹ [1+ρx(1-x)]^{1-ε} dx
+//
+// Laurent expansion of B:
+//   B = (1+ρ/6)/ε − F₆(ρ) + O(ε)
+//   where F₆(ρ) = ∫₀¹ Δ ln Δ dx (nonlocal)
+//
+// Laurent expansion of G = A · B:
+//
+//   G_{-2} = L_A (1+ρ/6)                       [local polynomial]
+//   G_{-1} = −L_A F₆(ρ) + F_A (1+ρ/6)          [has NONLOCAL part!]
+//   G_0    = −F_A F₆(ρ) + ...
+//
+// The double pole is local, but the single pole is NOT.
+// This is where the primitive theorem breaks.
+//
+// BPHZ PREPARATION:
+//
+//   R̄G = G − (T_γ γ)(G/γ) = G − (L_A/ε)B = F_A · B
+//
+//   Res(R̄G) = F_A (1+ρ/6)     [LOCAL: number × polynomial]
+//   FP(R̄G)  = −F_A F₆(ρ)      [nonlocal but projected correctly]
+//
+// The subtraction removes the nested pole and restores the primitive
+// theorem's input for the overall divergence.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+define pi = 3.14159265358979323846
+
+// Model parameters
+define L_A = 1.0
+define F_A = 0.5
+
+// Feynman-parameter integral ∫₀¹ [1+ρx(1-x)]^{1-ε} dx
+define j6(eps, rho) =
+    let traj = ode45(
+        lambda x y . [exp((1.0 - eps) * ln(1.0 + rho * x * (1.0 - x)))],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    nth(nth(nth(traj, n - 1), 1), 0)
+
+// Finite-part functional F₆(ρ) = ∫₀¹ Δ ln Δ dx
+define f6(rho) =
+    let traj = ode45(
+        lambda x y .
+            let delta = 1.0 + rho * x * (1.0 - x) in
+            [delta * ln(delta)],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    nth(nth(nth(traj, n - 1), 1), 0)
+
+
+// =============================================================================
+// SD-1: PRIMITIVE TREATMENT FAILS
+// =============================================================================
+
+example "SD-1a: The double pole G_{-2} IS local (Q₂-null)" {
+    let rho = 4.0 in
+    let g_neg2 = L_A * (1.0 + rho / 6.0) in
+    let q2_g_neg2 = g_neg2 - L_A * 1.0 - rho * L_A / 6.0 in
+
+    let ok = if abs(q2_g_neg2) < 0.0001 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("═══════════════════════════════════════════════════════════════")
+    out("  SUBDIVERGENCE AND THE BRIDGE IDENTITY")
+    out("═══════════════════════════════════════════════════════════════")
+    out("")
+    out("  SD-1: PRIMITIVE TREATMENT FAILS")
+    out("")
+    out("  G_{-2}(ρ) = L_A · (1+ρ/6) = ") out(g_neg2)
+    out("  Q₂(G_{-2}) = ") out(q2_g_neg2)
+    out("  The double pole IS local. Q₂ kills it. ✓")
+}
+
+example "SD-1b: The single pole G_{-1} is NOT Q₂-null (OBSTRUCTION)" {
+    let rho = 4.0 in
+
+    let f6_rho = f6(rho) in
+    let f6_0 = f6(0.0) in
+    let f6_prime_0 = 1.0 / 6.0 in
+
+    let g_neg1 = negate(L_A) * f6_rho + F_A * (1.0 + rho / 6.0) in
+
+    let g_neg1_at_0 = negate(L_A) * f6_0 + F_A * 1.0 in
+    let g_neg1_prime_0 = negate(L_A) * f6_prime_0 + F_A / 6.0 in
+    let q2_g_neg1 = g_neg1 - g_neg1_at_0 - rho * g_neg1_prime_0 in
+
+    let ok = if abs(q2_g_neg1) > 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  G_{-1}(ρ) = −L_A F₆(ρ) + F_A (1+ρ/6)")
+    out("    = −") out(f6_rho) out(" + ") out(F_A * (1.0 + rho / 6.0))
+    out("    = ") out(g_neg1)
+    out("")
+    out("  Q₂(G_{-1}) = −L_A · Q₂(F₆) + F_A · Q₂(1+ρ/6)")
+    out("             = −L_A · Q₂(F₆) + 0")
+    out("             = ") out(q2_g_neg1) out(" ≠ 0")
+    out("")
+    out("  ╔════════════════════════════════════════════════════════╗")
+    out("  ║  OBSTRUCTION: G_{-1} ∉ ker Q₂.                       ║")
+    out("  ║  The subgraph pole L_A multiplies the outer FP F₆(ρ), ║")
+    out("  ║  injecting nonlocal content into the single pole.     ║")
+    out("  ║  Theorem 0 CANNOT be applied to the bare graph G.    ║")
+    out("  ╚════════════════════════════════════════════════════════╝")
+}
+
+// =============================================================================
+// SD-2: SUBGRAPH LOCALITY (ALREADY ESTABLISHED)
+// =============================================================================
+
+example "SD-2: Subgraph γ satisfies primitive locality" {
+    out("  SD-2: SUBGRAPH LOCALITY")
+    out("")
+    out("  The subgraph γ is a primitive ω_γ = 0 bubble.")
+    out("  By Theorem 1 + primitive locality theorem:")
+    out("    Res γ = L_A = constant ∈ P^local_0 ⊆ ker Q₀")
+    out("")
+    out("  But L_A ∈ ker Q₀ does NOT imply L_A · F₆ ∈ ker Q₂.")
+    out("  Subgraph Q-nullity is not automatically global Q-nullity.")
+    out("  This is precisely where the forest operation enters.")
+}
+
+
+// =============================================================================
+// SD-3: LOCAL SUBTRACTION PREPARES G
+// =============================================================================
+//
+// R̄G = G − (T_γ γ)(G/γ) = G − (L_A/ε) · B
+//     = [A(ε) − L_A/ε] · B(ε, ρ)
+//     = F_A · B(ε, ρ)
+//     = F_A · J6(ε, ρ)/ε
+//
+// The double pole is removed. R̄G is a simple-pole family.
+
+example "SD-3: Subtraction removes the double pole" {
+    let rho = 4.0 in
+    let eps = 0.001 in
+
+    let j = j6(eps, rho) in
+    let g_bare = (1.0 / eps + F_A) * j / eps in
+    let g_sub = (L_A / eps) * j / eps in
+    let rg = g_bare - g_sub in
+    let rg_direct = F_A * j / eps in
+
+    let ok = if abs(rg - rg_direct) < 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  SD-3: LOCAL SUBTRACTION")
+    out("")
+    out("  R̄G = G − (L_A/ε)B = F_A · B = F_A · J6(ε,ρ)/ε")
+    out("")
+    out("  At ε = 0.001, ρ = 4:")
+    out("    G(ε)    = (1/ε + F_A) · J6/ε = ") out(g_bare)
+    out("    T_γ·B   = (L_A/ε) · J6/ε     = ") out(g_sub)
+    out("    R̄G(ε)  = F_A · J6/ε          = ") out(rg_direct)
+    out("")
+    out("  G has 1/ε² term. R̄G has only 1/ε. Double pole removed.")
+}
+
+
+// =============================================================================
+// SD-4: PREPARED GRAPH SATISFIES PRIMITIVE HYPOTHESES
+// =============================================================================
+
+example "SD-4a: Res(R̄G) = F_A(1+ρ/6) is local and Q₂-null" {
+    let rho = 4.0 in
+    let res_rg = F_A * (1.0 + rho / 6.0) in
+    let q2_res = res_rg - F_A * 1.0 - rho * F_A / 6.0 in
+
+    let ok = if abs(q2_res) < 0.0001 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  SD-4: PREPARED GRAPH SATISFIES PRIMITIVE HYPOTHESES")
+    out("")
+    out("  Res(R̄G) = F_A · (1+ρ/6) = ") out(res_rg)
+    out("  Q₂(Res R̄G) = ") out(q2_res) out("  ✓")
+    out("")
+    out("  The residue is a number × local polynomial → Q₂-null.")
+    out("  Theorem 0 can now be applied to R̄G.")
+}
+
+example "SD-4b: Z3 — product of constant and linear is Q₂-null" {
+    verify ∀(c rho : ℝ).
+        c * (1.0 + rho / 6.0) - c * 1.0 - rho * (c / 6.0) = 0.0
+
+    out("  Z3: ∀ c, ρ. Q₂(c · (1+ρ/6)) = 0  ✓")
+    out("  Any constant multiple of a linear polynomial is Q₂-null.")
+}
+
+example "SD-4c: Bridge Identity for prepared R̄G — convergence" {
+    let rho = 4.0 in
+
+    let f6_rho = f6(rho) in
+    let target = negate(F_A) * (f6_rho - rho / 6.0) in
+
+    let eps1 = 0.01 in
+    let eps2 = 0.001 in
+
+    let j1 = j6(eps1, rho) in
+    let j2 = j6(eps2, rho) in
+
+    let q2_rg_1 = F_A * (j1 - 1.0 - rho * (1.0 - eps1) / 6.0) / eps1 in
+    let q2_rg_2 = F_A * (j2 - 1.0 - rho * (1.0 - eps2) / 6.0) / eps2 in
+
+    let err1 = abs(q2_rg_1 - target) in
+    let err2 = abs(q2_rg_2 - target) in
+
+    let ok = if err2 < err1 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  Bridge Identity for R̄G:")
+    out("  Q₂(FP R̄G) = −F_A · Q₂(F₆) = ") out(target)
+    out("")
+    out("  ε = 0.01:  Q₂(R̄G_ε) = ") out(q2_rg_1) out("  err = ") out(err1)
+    out("  ε = 0.001: Q₂(R̄G_ε) = ") out(q2_rg_2) out("  err = ") out(err2)
+    out("  CONVERGES to the projected finite part. ✓")
+}
+
+
+// =============================================================================
+// ADVERSARIAL CONTROL
+// =============================================================================
+//
+// The decisive test: compare Q₂(G_ε) with Q₂(R̄G_ε).
+//
+// Q₂(G) = (1/ε + F_A) · q₂(J6)/ε    ← has 1/ε prefactor → DIVERGES
+// Q₂(R̄G) = F_A · q₂(J6)/ε            ← finite prefactor → CONVERGES
+//
+// Where q₂(J6) = J6(ε,ρ) − 1 − ρ(1−ε)/6 ≈ −ε Q₂(F₆) + O(ε²).
+
+example "ADV-1: Without subtraction — Q₂(G_ε) DIVERGES" {
+    let rho = 4.0 in
+
+    let eps1 = 0.01 in
+    let eps2 = 0.001 in
+    let eps3 = 0.0001 in
+
+    let j1 = j6(eps1, rho) in
+    let j2 = j6(eps2, rho) in
+    let j3 = j6(eps3, rho) in
+
+    let q2j_1 = (j1 - 1.0 - rho * (1.0 - eps1) / 6.0) / eps1 in
+    let q2j_2 = (j2 - 1.0 - rho * (1.0 - eps2) / 6.0) / eps2 in
+    let q2j_3 = (j3 - 1.0 - rho * (1.0 - eps3) / 6.0) / eps3 in
+
+    let q2_g_1 = (1.0 / eps1 + F_A) * q2j_1 in
+    let q2_g_2 = (1.0 / eps2 + F_A) * q2j_2 in
+    let q2_g_3 = (1.0 / eps3 + F_A) * q2j_3 in
+
+    let growing = if abs(q2_g_2) > abs(q2_g_1) then 1.0 else 0.0 in
+    assert(growing == 1.0)
+
+    out("  ╔════════════════════════════════════════════════════════╗")
+    out("  ║  ADVERSARIAL: Q₂(G_ε) WITHOUT SUBTRACTION            ║")
+    out("  ╚════════════════════════════════════════════════════════╝")
+    out("")
+    out("  ε = 0.01:   Q₂(G) = ") out(q2_g_1)
+    out("  ε = 0.001:  Q₂(G) = ") out(q2_g_2)
+    out("  ε = 0.0001: Q₂(G) = ") out(q2_g_3)
+    out("")
+    out("  Q₂(G_ε) grows as 1/ε. The projected observable DIVERGES.")
+    out("  The subdivergence has injected a nonlocal pole into G_{-1}.")
+    out("  Without preparation, the Bridge Lemma hypothesis fails.")
+}
+
+example "ADV-2: With subtraction — Q₂(R̄G_ε) CONVERGES" {
+    let rho = 4.0 in
+
+    let f6_rho = f6(rho) in
+    let target = negate(F_A) * (f6_rho - rho / 6.0) in
+
+    let eps1 = 0.01 in
+    let eps2 = 0.001 in
+    let eps3 = 0.0001 in
+
+    let j1 = j6(eps1, rho) in
+    let j2 = j6(eps2, rho) in
+    let j3 = j6(eps3, rho) in
+
+    let q2_rg_1 = F_A * (j1 - 1.0 - rho * (1.0 - eps1) / 6.0) / eps1 in
+    let q2_rg_2 = F_A * (j2 - 1.0 - rho * (1.0 - eps2) / 6.0) / eps2 in
+    let q2_rg_3 = F_A * (j3 - 1.0 - rho * (1.0 - eps3) / 6.0) / eps3 in
+
+    let ok = if abs(q2_rg_2 - target) < abs(q2_rg_1 - target) then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  With subtraction: Q₂(R̄G_ε)")
+    out("  Target: −F_A Q₂(F₆) = ") out(target)
+    out("")
+    out("  ε = 0.01:   Q₂(R̄G) = ") out(q2_rg_1)
+    out("  ε = 0.001:  Q₂(R̄G) = ") out(q2_rg_2)
+    out("  ε = 0.0001: Q₂(R̄G) = ") out(q2_rg_3)
+    out("")
+    out("  Q₂(R̄G_ε) CONVERGES to a finite limit.")
+    out("  The subtraction restored the removable-singularity property.")
+}
+
+
+// =============================================================================
+// WHAT THE FOREST OPERATION DOES IN POT
+// =============================================================================
+
+example "INTERPRETATION: Forest preparation restores primitive hypotheses" {
+    out("═══════════════════════════════════════════════════════════════")
+    out("  WHAT THE FOREST OPERATION DOES IN THE K–Q ARCHITECTURE")
+    out("═══════════════════════════════════════════════════════════════")
+    out("")
+    out("  WITHOUT preparation:")
+    out("    G_{-1} = −L_A F₆(ρ) + F_A(1+ρ/6)")
+    out("    The subgraph pole L_A multiplies the nonlocal F₆(ρ),")
+    out("    injecting nonlocal content into the singular part.")
+    out("    Q₂(G_{-1}) ≠ 0 → Bridge hypothesis FAILS.")
+    out("")
+    out("  WITH preparation (local subtraction of γ):")
+    out("    R̄G_{-1} = F_A(1+ρ/6)")
+    out("    The subtraction removed L_A's coupling to F₆.")
+    out("    Only the subgraph FINITE part F_A survives,")
+    out("    multiplying the outer LOCAL pole (1+ρ/6).")
+    out("    Q₂(R̄G_{-1}) = 0 → Bridge hypothesis HOLDS.")
+    out("")
+    out("  The forest operation is NOT:")
+    out("    ❌ 'BPHZ equals Q'")
+    out("    ❌ 'the forest formula IS the projection'")
+    out("")
+    out("  The forest operation IS:")
+    out("    ✓ subgraph preparation → overall local singularity")
+    out("                           → Q-nullity → Bridge Lemma")
+    out("")
+    out("  That is: the forest restores the hypotheses of the")
+    out("  primitive Bridge theorem, not its conclusion.")
+    out("═══════════════════════════════════════════════════════════════")
+}
+
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+
+example "SUMMARY: Subdivergence Bridge experiment" {
+    out("═══════════════════════════════════════════════════════════════")
+    out("  SUBDIVERGENCE BRIDGE EXPERIMENT")
+    out("═══════════════════════════════════════════════════════════════")
+    out("")
+    out("  SD-1: Primitive treatment of G fails.                   ✓")
+    out("    G_{-2} is local (Q₂-null).                     ✓")
+    out("    G_{-1} has nonlocal F₆(ρ) term (NOT Q₂-null).  ✓")
+    out("    The subdivergence corrupts the single pole.")
+    out("")
+    out("  SD-2: Subgraph γ satisfies primitive locality.          ✓")
+    out("    Res γ = constant ∈ ker Q₀.")
+    out("    But ker Q₀ ⊄ ker Q₂ on composition.")
+    out("")
+    out("  SD-3: Local subtraction removes the double pole.        ✓")
+    out("    R̄G = F_A · B: simple-pole family.")
+    out("")
+    out("  SD-4: R̄G satisfies primitive Bridge hypotheses.        ✓")
+    out("    Res(R̄G) = F_A(1+ρ/6) ∈ ker Q₂.              ✓")
+    out("    Bridge: Q₂(FP R̄G) = lim Q₂(R̄G_ε).          ✓")
+    out("")
+    out("  ADVERSARIAL CONTROL:")
+    out("    Q₂(G_ε) ∝ 1/ε → DIVERGES (no subtraction)    ✓")
+    out("    Q₂(R̄G_ε) → finite (with subtraction)          ✓")
+    out("    The subtraction is NECESSARY and SUFFICIENT")
+    out("    for one subdivergence.")
+    out("")
+    out("  ═════════════════════════════════════════════════════════")
+    out("  FROM INSIDE THE K–Q ARCHITECTURE:")
+    out("  ═════════════════════════════════════════════════════════")
+    out("  The forest machinery MUST appear because:")
+    out("  1. Subgraph poles corrupt the outer singular structure")
+    out("  2. Q-nullity of γ does not imply Q-nullity of G")
+    out("  3. Local subtraction of γ restores the primitive input")
+    out("  4. Only then does the Bridge Lemma apply to G")
+    out("  This was discovered, not assumed.")
+    out("═══════════════════════════════════════════════════════════════")
+}

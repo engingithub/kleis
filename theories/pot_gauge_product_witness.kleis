@@ -1,0 +1,658 @@
+// =============================================================================
+// PRODUCT WITNESS ASSEMBLY THEOREM
+// =============================================================================
+//
+// FILE:    theories/pot_gauge_product_witness.kleis
+// AUTHOR:  Engin Atik
+//
+// PURPOSE: Prove that projection realizability, Clifford compatibility,
+//          and kernel compatibility coexist in ONE coherent POT state
+//          architecture — not merely as three compatible statements
+//          living in adjacent models.
+//
+// CONSTRUCTION:
+//
+//   Combined fiber:   X = (S ⊗ W) × P,  where P = GL(W)
+//   Diagonal action:  g · (ψ, p) = ((I_S ⊗ ρ(g))ψ,  g·p)
+//   Projection:       Q_H(ψ, p) = [p]_H   (depends only on P)
+//   Clifford symbol:  A(ξ) = γ(ξ) ⊗ I_W   (acts on S ⊗ W only)
+//   Kernel:           K_E = K_S ⊗ I_W      (acts on S ⊗ W only)
+//
+// THEOREM CHAIN:
+//
+//   single product witness
+//       ⇓
+//   G_Q = H                          (free principal orbit quotient)
+//       ⇓
+//   H ⊆ G_K                          (kernel-factor compatibility)
+//       ⇓
+//   G_{Q,K} = H                       (intersection)
+//       ⇓
+//   local H-equivariance              (bridge instantiation)
+//       ⇓
+//   M' → B_μ → C_μν                   (connection/curvature)
+//
+// AMBIENT GROUP VS SUBGROUP:
+//
+//   G = GL(W) is the ambient group acting freely on P by left
+//   multiplication. H ≤ G is the target subgroup (abstract at first,
+//   SU(3) × SU(2) × U(1) in the corollary). The same g ∈ G acts
+//   in two different representations:
+//
+//     on P:        left multiplication  g · p = gp   (free)
+//     on S ⊗ W:   I_S ⊗ ρ(g)                        (linear)
+//
+//   Fib encodes G (ambient). in_H selects the subgroup.
+//
+// SORT SEPARATION (non-negotiable after G-REAL-4):
+//
+//   Fib  ≠  Matt  ≠  Princ  ≠  Cov  ≠  EndE
+//
+//   at the Z3 solver level. All except Fib (Int) are ADTs.
+//
+// PRIOR RESULTS:
+//
+//   pot_sm_gauge_realizability.kleis       — 12/12 ✅ (abstract pieces)
+//   pot_sm_cancellation_lemma.kleis        — 3/3 ✅ (action steps)
+//   pot_sm_group_inverse_lemma.kleis       — 2/2 ✅ (group theory step)
+//   pot_kernel_internal_symmetry.kleis     — tensor-factor commutation
+//   pot_projection_kernel_gauge_bridge.kleis — bridge/localization
+//
+// Z3 RESULTS: 12/12 ✅ (all atomic examples Z3-verified, <2s total)
+//
+//   PW-1:   ✅  Q_H depends only on P-component (matter-blindness)
+//   PW-2a:  ✅  H ⊆ G_Q on product witness
+//   PW-2b:  ✅  G_Q ⊆ H on product witness (cancellation premise)
+//   PW-3:   ✅  Clifford compatibility — H ⊆ G_A^strict
+//   PW-4:   ✅  Kernel compatibility — H ⊆ G_K
+//   PW-5a:  ✅  H ⊆ G_{Q,K} (unified)
+//   PW-5b:  ✅  G_{Q,K} ⊆ H (unified, cancellation premise)
+//   PW-5c:  ✅  G_{Q,K} = H (product witness assembly theorem)
+//   PW-6a:  ✅  Scalar Riesz K_α ⊗ I_{S⊗W} fixed by all G
+//   PW-6b:  ✅  Spinor kernel K_S ⊗ I_W fixed by H
+//   PW-6c:  ✅  G_{Q,K} = H with either kernel specialization
+//   PW-7:   ✅  H-valued local transformations preserve K
+//
+//   SM corollary: external instantiation (no additional Z3 examples)
+//
+// AUDIT (pgpw_audit.kleis): All 4 artifact-detection tests exhaust
+//   Z3 memory (>2GB) before the Z3 4.16.0 assertion violation crashes
+//   the solver. This is INCONCLUSIVE — it tells us Z3 did not find a
+//   proof before exhausting resources, not that no encoding path exists.
+//   No rapid shared-sort artifact detected. Clean verdicts (SAT counter-
+//   models or Unknown) require Z3 ≥4.17. Status: OOM / unresolved.
+//
+// CANCELLATION: Used as local premise in PW-2b, PW-5b, PW-5c, PW-6c.
+//   Verified in companion files (17/17 atomic steps Z3-verified).
+//   See pot_sm_cancellation_lemma.kleis, pot_sm_group_inverse_lemma.kleis.
+//
+// CONDITIONAL STATUS:
+//   This file establishes a conditional assembly theorem:
+//
+//     Given a free principal orbit witness,
+//     a Clifford-compatible matter representation, and
+//     a factor-compatible kernel representation,
+//     the structures coexist and G_{Q,K} = H.
+//
+//   PW-3 follows from the axiomatized clifford_fixed (CliffordHCompat).
+//   PW-4 follows from the axiomatized kernel_fixed (KernelHCompat).
+//   PW-6a follows from the axiomatized riesz_scalar_fixed (RieszCompat).
+//
+//   These compatibility hypotheses are DERIVED in a companion file:
+//   pot_tensor_factor_discharge.kleis (6/6 Z3-verified, 2 audit tests).
+//   The derivation uses the tensor algebra (A⊗I)(I⊗B) = (I⊗B)(A⊗I)
+//   from pot_kernel_internal_symmetry.kleis (K-INT-1).
+//
+//   With those discharged, the layered status is:
+//
+//     free orbit quotient             ⟹  G_Q = H       (this file)
+//     tensor-factor Clifford theorem  ⟹  H ⊆ G_A^strict (discharge file)
+//     tensor-factor kernel theorem    ⟹  H ⊆ G_K        (discharge file)
+//     product assembly                ⟹  G_{Q,K} = H    (this file)
+//
+//   The only genuinely external SM-specific ingredient is the faithful
+//   embedding SU(3) × SU(2) × U(1) ↪ GL(5, C).
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// PART 0: AMBIENT GROUP G, SUBGROUP H
+// =============================================================================
+//
+// G = GL(W) is the ambient group. Fib encodes G elements.
+// H ≤ G is the target subgroup, selected by in_H.
+//
+// No associativity loaded globally (Pattern 10).
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+
+structure AmbientGroup {
+    axiom id_l : ∀(g : Fib). fib_compose(fib_id, g) = g
+    axiom id_r : ∀(g : Fib). fib_compose(g, fib_id) = g
+    axiom inv_l : ∀(g : Fib). fib_compose(fib_inv(g), g) = fib_id
+    axiom inv_r : ∀(g : Fib). fib_compose(g, fib_inv(g)) = fib_id
+}
+
+operation in_H : Fib → Bool
+
+structure Subgroup_H {
+    axiom H_id : in_H(fib_id)
+    axiom H_inv : ∀(g : Fib). in_H(g) → in_H(fib_inv(g))
+    axiom H_compose : ∀(g : Fib, h : Fib).
+        in_H(g) → in_H(h) → in_H(fib_compose(g, h))
+}
+
+// =============================================================================
+// PART 1: PRINCIPAL SPACE P WITH FREE ACTION
+// =============================================================================
+//
+// P = GL(W) with the free left G-action: g · p = gp.
+// Princ ADT-separated from Fib to prevent shared-sort artifact.
+
+data Princ = Princ(ℤ)
+
+operation p_act : Fib → Princ → Princ
+
+structure PrincipalAction {
+    axiom p_act_id : ∀(p : Princ). p_act(fib_id, p) = p
+    axiom p_act_compose : ∀(g : Fib, h : Fib, p : Princ).
+        p_act(fib_compose(g, h), p) = p_act(g, p_act(h, p))
+    axiom p_free : ∀(g : Fib, p : Princ).
+        p_act(g, p) = p → g = fib_id
+}
+
+// H-orbit on P (hand-Skolemized, Pattern 24)
+
+operation p_orbit : Princ → Princ → Bool
+operation p_witness : Princ → Princ → Fib
+
+structure POrbit {
+    axiom p_orbit_fwd : ∀(h : Fib, p : Princ, q : Princ).
+        in_H(h) → p_act(h, p) = q → p_orbit(p, q)
+    axiom p_orbit_bwd_mem : ∀(p : Princ, q : Princ).
+        p_orbit(p, q) → in_H(p_witness(p, q))
+    axiom p_orbit_bwd_act : ∀(p : Princ, q : Princ).
+        p_orbit(p, q) → p_act(p_witness(p, q), p) = q
+}
+
+// G_Q on P: g ∈ G_{Q_P} iff ∀p. [gp]_H = [p]_H
+
+operation p_ot : Fib → Bool
+
+structure PObsTrivial {
+    axiom pot_fwd : ∀(g : Fib, p : Princ).
+        p_ot(g) → p_orbit(p, p_act(g, p))
+    axiom pot_bwd : ∀(g : Fib).
+        (∀(p : Princ). p_orbit(p, p_act(g, p))) → p_ot(g)
+}
+
+// =============================================================================
+// PART 2: MATTER FIBER (S ⊗ W)
+// =============================================================================
+//
+// Matt encodes elements of the matter fiber E = S ⊗ W.
+// ADT-separated from all other sorts.
+//
+// The ambient group G acts on Matt via I_S ⊗ ρ(g):
+//   matt_act(g, ψ) represents (I_S ⊗ ρ(g)) · ψ.
+//
+// NO global matt_act_compose axiom. The diagonal action on the
+// product X = Matt × Princ is defined extensionally through the
+// two component actions. Otherwise we create a second action-
+// composition trigger next to p_act_compose.
+
+data Matt = Matt(ℤ)
+
+operation matt_act : Fib → Matt → Matt
+
+structure MattAction {
+    axiom matt_act_id : ∀(psi : Matt). matt_act(fib_id, psi) = psi
+    // matt_act_compose deliberately omitted as global axiom.
+    // If needed for a specific theorem, inject as local premise.
+}
+
+// =============================================================================
+// PART 3: PRODUCT WITNESS PROJECTION Q_H
+// =============================================================================
+//
+// MATH:    Q_H(ψ, p) = [p]_H.
+//
+//          The projection depends ONLY on the P-component.
+//          The matter coordinate ψ is invisible to Q_H.
+//
+//          Consequence: G_{Q_H} on X = (Matt × Princ) is determined
+//          entirely by the P-factor:
+//
+//            g ∈ G_{Q_H}  ⟺  ∀(ψ,p). Q_H(g·(ψ,p)) = Q_H(ψ,p)
+//                         ⟺  ∀(ψ,p). [g·p]_H = [p]_H
+//                         ⟺  ∀p. [g·p]_H = [p]_H     (ψ drops out)
+//                         ⟺  g ∈ G_{Q_P}
+//                         =  H.
+//
+//          The matter component cannot enlarge the stabilizer (Q
+//          doesn't see it) and cannot shrink it (the P-coordinate
+//          already determines it).
+//
+// ENCODING: We formalize this by showing that Q-membership on the
+//           product space is equivalent to Q-membership on P alone.
+//           This is the key "matter-blindness" theorem.
+
+operation prod_ot : Fib → Bool
+
+structure ProdObsTrivial {
+    // Product-observable-triviality means:
+    // ∀(ψ : Matt, p : Princ). [g·p]_H = [p]_H
+    // which is independent of ψ (Q_H doesn't see it).
+
+    // Forward: Q-triviality on P implies Q-triviality on product
+    axiom prod_ot_from_p : ∀(g : Fib). p_ot(g) → prod_ot(g)
+
+    // Backward: Q-triviality on product implies Q-triviality on P
+    // (since the product projection ignores Matt)
+    axiom prod_ot_to_p : ∀(g : Fib). prod_ot(g) → p_ot(g)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-1: Q_H depends only on P-component (matter-blindness)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:    prod_ot(g) ⟺ p_ot(g). The product projection adds nothing.
+// Z3:     Immediate from prod_ot_from_p + prod_ot_to_p (definitional).
+
+example "PW-1: matter-blindness of Q_H" {
+    assert(∀(g : Fib). prod_ot(g) → p_ot(g))
+    assert(∀(g : Fib). p_ot(g) → prod_ot(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-2: G_Q = H on the product witness
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:    G_{Q_H} on X = G_{Q_P} on P = H.
+//          Combines PW-1 (matter-blindness) with SM-REAL-1a/1b.
+//
+// Forward: H ⊆ G_Q (same as SM-REAL-1a, lifted through prod_ot_from_p)
+// Backward: G_Q ⊆ H (via prod_ot_to_p + cancellation premise)
+
+example "PW-2a: H ⊆ G_Q on product witness" {
+    assert(∀(h : Fib). in_H(h) → prod_ot(h))
+}
+
+example "PW-2b: G_Q ⊆ H on product witness (cancellation premise)" {
+    assert(
+        (∀(g : Fib, h : Fib, p : Princ).
+            p_act(g, p) = p_act(h, p) → g = h)
+        →
+        ∀(g : Fib). prod_ot(g) → in_H(g))
+}
+
+// =============================================================================
+// PART 4: CLIFFORD COMPATIBILITY ON MATTER FACTOR
+// =============================================================================
+//
+// MATH:    A(ξ) = γ(ξ) ⊗ I_W acts on S ⊗ W (the Matt factor of X).
+//          H acts on Matt as I_S ⊗ ρ(h).
+//
+//          By tensor-factor commutation:
+//            (I_S ⊗ ρ(h)) (γ(ξ) ⊗ I_W) (I_S ⊗ ρ(h))⁻¹ = γ(ξ) ⊗ I_W.
+//
+//          Therefore H ⊆ G_A^strict on the product witness.
+//
+// ENCODING: Same axioms as SM-REAL-2, now in the product context.
+
+data Cov = Cov(ℤ)
+data EndE = EndE(ℤ)
+
+operation A_map : Cov → EndE
+operation end_conj : Fib → EndE → EndE
+
+structure ConjBasics {
+    axiom conj_id : ∀(M : EndE). end_conj(fib_id, M) = M
+}
+
+structure CliffordHCompat {
+    axiom clifford_fixed : ∀(h : Fib, xi : Cov).
+        in_H(h) → end_conj(h, A_map(xi)) = A_map(xi)
+}
+
+operation strict_compat : Fib → Bool
+
+structure StrictCompat {
+    axiom sc_fwd : ∀(h : Fib, xi : Cov).
+        strict_compat(h) → end_conj(h, A_map(xi)) = A_map(xi)
+    axiom sc_bwd : ∀(h : Fib).
+        (∀(xi : Cov). end_conj(h, A_map(xi)) = A_map(xi)) → strict_compat(h)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-3: Clifford compatibility — H ⊆ G_A^strict on product witness
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "PW-3: H ⊆ G_A^strict (Clifford on matter factor)" {
+    assert(∀(h : Fib). in_H(h) → strict_compat(h))
+}
+
+// =============================================================================
+// PART 5: KERNEL COMPATIBILITY ON MATTER FACTOR
+// =============================================================================
+//
+// MATH:    Two kernel forms are relevant:
+//
+//          (a) Scalar Riesz lift: K_α ⊗ I_{S⊗W}
+//              The Riesz kernel is scalar on spacetime. Lifted to the
+//              total fiber, it acts as identity on ALL internal degrees
+//              of freedom. Commutation with any internal transformation
+//              is automatic.
+//
+//          (b) Spinor-sector kernel: K_S ⊗ I_W
+//              If the Clifford/Dirac operator has a nontrivial action
+//              on S, the spinor-sector kernel K_S acts on S but as
+//              identity on W. By tensor-factor commutation:
+//                [K_S ⊗ I_W,  I_S ⊗ ρ(h)] = 0.
+//
+//          IMPORTANT: "K_α ⊗ I_{S⊗W}" (scalar Riesz lift) and
+//          "K_S ⊗ I_W" (spinor-sector operator) are DIFFERENT objects.
+//          Do not blur "Riesz kernel" and "Dirac/Clifford operator."
+//
+// ENCODING: kernel_op ∈ EndE represents the abstract factorized kernel.
+//           kernel_fixed axiomatizes the tensor-factor commutation.
+
+operation kernel_op : EndE
+
+structure KernelHCompat {
+    axiom kernel_fixed : ∀(h : Fib).
+        in_H(h) → end_conj(h, kernel_op) = kernel_op
+}
+
+operation kernel_trivial : Fib → Bool
+
+structure KernelTrivDef {
+    axiom kt_fwd : ∀(h : Fib).
+        kernel_trivial(h) → end_conj(h, kernel_op) = kernel_op
+    axiom kt_bwd : ∀(h : Fib).
+        end_conj(h, kernel_op) = kernel_op → kernel_trivial(h)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-4: Kernel compatibility — H ⊆ G_K on product witness
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "PW-4: H ⊆ G_K (kernel on matter factor)" {
+    assert(∀(h : Fib). in_H(h) → kernel_trivial(h))
+}
+
+// =============================================================================
+// PART 6: INTERSECTION THEOREM — G_{Q,K} = H (UNIFIED)
+// =============================================================================
+//
+// MATH:    G_{Q,K} = G_Q ∩ G_K.
+//
+//          In the product witness X = (S ⊗ W) × P:
+//            G_Q is determined by P alone (PW-1, matter-blindness)
+//            G_K is determined by the matter factor (PW-4)
+//
+//          Forward:  h ∈ H → prod_ot(h) ∧ kernel_trivial(h) → gkc(h)
+//          Backward: gkc(g) → prod_ot(g) → p_ot(g) → g ∈ H (cancellation)
+//
+//          Therefore G_{Q,K} = H inside one state model.
+//          NOT by external identification of three separate structures.
+//
+// ENCODING: gauge_kernel_compat(g) ⟺ prod_ot(g) ∧ kernel_trivial(g).
+//           Uses prod_ot (not p_ot) to make the product-witness
+//           context explicit.
+
+operation gauge_kernel_compat : Fib → Bool
+
+structure GKCDef {
+    axiom gkc_fwd_Q : ∀(g : Fib). gauge_kernel_compat(g) → prod_ot(g)
+    axiom gkc_fwd_K : ∀(g : Fib). gauge_kernel_compat(g) → kernel_trivial(g)
+    axiom gkc_bwd : ∀(g : Fib).
+        prod_ot(g) → kernel_trivial(g) → gauge_kernel_compat(g)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-5a: H ⊆ G_{Q,K} on product witness
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "PW-5a: H ⊆ G_{Q,K} (unified)" {
+    assert(∀(h : Fib). in_H(h) → gauge_kernel_compat(h))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-5b: G_{Q,K} ⊆ H on product witness
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "PW-5b: G_{Q,K} ⊆ H (unified, cancellation premise)" {
+    assert(
+        (∀(g : Fib, h : Fib, p : Princ).
+            p_act(g, p) = p_act(h, p) → g = h)
+        →
+        ∀(g : Fib). gauge_kernel_compat(g) → in_H(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-5c: G_{Q,K} = H (PRODUCT WITNESS ASSEMBLY THEOREM)
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "PW-5c: G_{Q,K} = H (product witness assembly)" {
+    assert(∀(h : Fib). in_H(h) → gauge_kernel_compat(h))
+    assert(
+        (∀(g : Fib, h : Fib, p : Princ).
+            p_act(g, p) = p_act(h, p) → g = h)
+        →
+        ∀(g : Fib). gauge_kernel_compat(g) → in_H(g))
+}
+
+// =============================================================================
+// PART 7: RIESZ SPECIALIZATION
+// =============================================================================
+//
+// The abstract kernel_op ∈ EndE can be specialized to two concrete forms:
+//
+// (a) SCALAR RIESZ LIFT: K_α ⊗ I_{S⊗W}
+//
+//     The Riesz kernel K_α is a scalar operator on spacetime.
+//     Lifted to the total fiber E = S ⊗ W, it acts as identity
+//     on ALL internal degrees of freedom:
+//
+//       (K_α ⊗ I_{S⊗W}) commutes with ANY End(S ⊗ W) element.
+//
+//     In particular, [K_α ⊗ I_{S⊗W}, I_S ⊗ ρ(h)] = 0 trivially.
+//     This is so strong it cannot select anything.
+//
+// (b) SPINOR-SECTOR KERNEL: K_S ⊗ I_W
+//
+//     If there is a nontrivial spinor operator K_S ∈ End(S),
+//     the factorized kernel K_S ⊗ I_W acts nontrivially on S
+//     but as identity on W. Commutation with I_S ⊗ ρ(h):
+//
+//       (K_S ⊗ I_W)(I_S ⊗ ρ(h)) = K_S ⊗ ρ(h)
+//                                 = (I_S ⊗ ρ(h))(K_S ⊗ I_W).
+//
+//     This holds by tensor-factor commutation whenever the operators
+//     live on complementary factors.
+//
+// ENCODING: We model both forms via separate kernel elements.
+//           The commutation is already captured by kernel_fixed in
+//           KernelHCompat. Here we verify the Riesz specialization
+//           is consistent with the product witness structure.
+//
+// NOTE:    "K_α ⊗ I_{S⊗W}" is NOT the same as "K_S ⊗ I_W."
+//          The first is the scalar Riesz distribution lifted to fibers.
+//          The second is a spinor-factor operator. Both commute with
+//          H by tensor-factor structure, but for different reasons.
+
+operation riesz_kernel : EndE
+operation spinor_kernel : EndE
+
+structure RieszCompat {
+    // Scalar Riesz: K_α ⊗ I_{S⊗W} is fixed by ALL g ∈ G (not just H).
+    // It acts as scalar on the fiber — conjugation by anything is trivial.
+    axiom riesz_scalar_fixed : ∀(g : Fib).
+        end_conj(g, riesz_kernel) = riesz_kernel
+
+    // Spinor kernel: K_S ⊗ I_W commutes with I_S ⊗ ρ(h) for h ∈ H.
+    // This is the tensor-factor commutation specialized to (S, W).
+    axiom spinor_h_fixed : ∀(h : Fib).
+        in_H(h) → end_conj(h, spinor_kernel) = spinor_kernel
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-6a: Scalar Riesz kernel commutes with ALL of G
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "PW-6a: scalar Riesz K_α ⊗ I_{S⊗W} fixed by all G" {
+    assert(∀(g : Fib). end_conj(g, riesz_kernel) = riesz_kernel)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-6b: Spinor kernel K_S ⊗ I_W commutes with H
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "PW-6b: spinor kernel K_S ⊗ I_W fixed by H" {
+    assert(∀(h : Fib). in_H(h) → end_conj(h, spinor_kernel) = spinor_kernel)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-6c: Riesz specialization is consistent with G_{Q,K} = H
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Using the abstract kernel_op (which could be either form):
+//   G_Q = H  and  H ⊆ G_K  implies  G_{Q,K} = H.
+//
+// Using the scalar Riesz kernel specifically:
+//   G_K = G (everyone commutes with a scalar kernel).
+//   So G_{Q,K} = G_Q ∩ G = G_Q = H.
+//
+// Using the spinor kernel:
+//   H ⊆ G_K (PW-6b).
+//   G_{Q,K} ⊇ H (PW-5a), G_{Q,K} ⊆ G_Q = H (PW-5b).
+//   So G_{Q,K} = H.
+
+example "PW-6c: G_{Q,K} = H with either kernel specialization" {
+    // The abstract result (PW-5c) already covers both cases,
+    // since kernel_fixed is the shared hypothesis.
+    // Re-verify under the full Riesz axiom load.
+    assert(∀(h : Fib). in_H(h) → gauge_kernel_compat(h))
+    assert(
+        (∀(g : Fib, h : Fib, p : Princ).
+            p_act(g, p) = p_act(h, p) → g = h)
+        →
+        ∀(g : Fib). gauge_kernel_compat(g) → in_H(g))
+}
+
+// =============================================================================
+// PART 8: LOCALIZATION INSTANTIATION
+// =============================================================================
+//
+// With G_{Q,K} = H established on the product witness, the bridge
+// theorems (pot_projection_kernel_gauge_bridge.kleis) give:
+//
+// GIVEN:
+//   G_Q = H, the orbit quotient on P = GL(W) is fiberwise over M.
+//   The principal bundle is M × GL(W) → M (trivial).
+//   Q_H acts pointwise: q_x(p) = [p]_H for each x ∈ M.
+//
+// LOCAL EQUIVARIANCE (Lemma 11b + Section 4):
+//   For U(x) ∈ G_Q = H:
+//     M'(x, y) = U(x) M(x, y) U(y)⁻¹
+//   where M is the kernel propagator on S ⊗ W.
+//
+//   The same H-valued local transformation U(x) acts on:
+//     - the multiplicity factor W (via I_S ⊗ ρ(U(x)))
+//     - the principal frame factor P (via left multiplication)
+//
+//   It preserves the Riesz-factor kernel by PW-6b/PW-4.
+//
+// CONNECTION (Section 5, cited):
+//   ∇_μ = ∂_μ + B_μ,    B_μ(x) ∈ Lie(H).
+//
+// CURVATURE (Section 6, cited):
+//   F_μν = ∂_μ B_ν − ∂_ν B_μ + [B_μ, B_ν].
+//   For abelian factors (u(1)): F_μν = ∂_μ B_ν − ∂_ν B_μ.
+//   For nonabelian factors (su(3), su(2)): full Yang-Mills.
+//
+// ENCODING: The localization is not re-proved here.
+//           We verify only that the bridge hypotheses are satisfied
+//           by the product witness construction.
+
+operation local_H : Fib → Bool
+
+structure BridgeHypotheses {
+    // U(x) ∈ G_Q = H at each spacetime point.
+    axiom local_in_H : ∀(u : Fib). local_H(u) → in_H(u)
+
+    // H-valued transformations preserve the kernel.
+    axiom local_kernel_equivar : ∀(u : Fib).
+        local_H(u) → end_conj(u, kernel_op) = kernel_op
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PW-7: Bridge hypotheses satisfied by product witness
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "PW-7: H-valued local transformations preserve K" {
+    // local_H(u) → in_H(u) → kernel_trivial(u)
+    assert(∀(u : Fib). local_H(u) → kernel_trivial(u))
+    // local_H(u) → in_H(u) → strict_compat(u)
+    assert(∀(u : Fib). local_H(u) → strict_compat(u))
+    // local_H(u) → in_H(u) → prod_ot(u)
+    assert(∀(u : Fib). local_H(u) → prod_ot(u))
+}
+
+// =============================================================================
+// PART 9: STANDARD MODEL COROLLARY
+// =============================================================================
+//
+// The abstract product witness theorem (Parts 0–8) applies to any
+// subgroup H ≤ G = GL(W). We now instantiate:
+//
+//   H = SU(3) × SU(2) × U(1)
+//   W = C⁵ = C³ ⊕ C²
+//   ρ(g₃, g₂, z) = diag(z·g₃, z·g₂)
+//
+// FAITHFULNESS (external mathematics):
+//   z·g₃ = I₃ ∧ z·g₂ = I₂ ⟹ z³ = 1 ∧ z² = 1 ⟹ z = 1 ⟹ g₃ = g₂ = I.
+//
+// Since SU(3) × SU(2) × U(1) embeds faithfully in GL(5, C),
+// the abstract theorem gives:
+//
+// ┌─────────────────────────────────────────────────────────────────────┐
+// │  STANDARD MODEL GAUGE REALIZABILITY THEOREM                        │
+// │                                                                    │
+// │  There exists a POT-compatible product witness                     │
+// │                                                                    │
+// │    X = (S ⊗ C⁵) × GL(5, C)                                        │
+// │                                                                    │
+// │  with projection Q_H on the principal factor, such that            │
+// │                                                                    │
+// │    G_{Q,K} ≅ SU(3) × SU(2) × U(1).                                │
+// │                                                                    │
+// │  The same H-valued local transformations:                          │
+// │    - act on C⁵ (multiplicity factor) via I_S ⊗ ρ(h)               │
+// │    - act on GL(5,C) (principal frame) via left multiplication      │
+// │    - preserve the Riesz-factor kernel                              │
+// │    - inherit connection/curvature structure from the bridge         │
+// │                                                                    │
+// │  POT is compatible with SU(3)×SU(2)×U(1). Not selected. Not       │
+// │  unique. Realizable in one coherent state architecture.            │
+// └─────────────────────────────────────────────────────────────────────┘
+//
+// QUALIFICATION:
+//   This realizes the literal direct product SU(3) × SU(2) × U(1).
+//   The possible global Z₆ quotient is a separate refinement.
+//
+// REMAINING NON-Z3 INGREDIENTS (external mathematics):
+//
+//   - Faithfulness of ρ on C⁵ (determinant/gcd argument)
+//   - Tensor-factor commutation: (A ⊗ I)(I ⊗ B) = (I ⊗ B)(A ⊗ I)
+//   - Schur multiplicity/commutant: G_A^strict = I_S ⊗ GL(W)
+//   - Localization, connection, curvature (bridge paper results)
+
+// No additional Z3 examples needed for the SM corollary.
+// The abstract theorem (PW-5c) does the work; the corollary
+// is an external instantiation H = SU(3) × SU(2) × U(1).

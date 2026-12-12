@@ -364,3 +364,239 @@ fn test_parse_ordered_set_structure() {
         parse_error(input)
     );
 }
+
+// ============================================
+// Z3 BACKEND TESTS - BV Sort Support & Operations
+// ============================================
+
+#[cfg(feature = "axiom-verification")]
+mod z3_bv_tests {
+    use kleis::ast::{Expression, QuantifiedVar, QuantifierKind};
+    use kleis::solvers::SolverBackend;
+    use kleis::solvers::backend::SatisfiabilityResult;
+    use kleis::solvers::z3::backend::Z3Backend;
+    use kleis::structure_registry::StructureRegistry;
+
+    fn exists_bv(name: &str, width: &str, body: Expression) -> Expression {
+        Expression::Quantifier {
+            quantifier: QuantifierKind::Exists,
+            variables: vec![QuantifiedVar {
+                name: name.to_string(),
+                type_annotation: Some(width.to_string()),
+            }],
+            body: Box::new(body),
+            where_clause: None,
+        }
+    }
+
+    fn forall_bv(name: &str, width: &str, body: Expression) -> Expression {
+        Expression::Quantifier {
+            quantifier: QuantifierKind::ForAll,
+            variables: vec![QuantifiedVar {
+                name: name.to_string(),
+                type_annotation: Some(width.to_string()),
+            }],
+            body: Box::new(body),
+            where_clause: None,
+        }
+    }
+
+    fn op(name: &str, args: Vec<Expression>) -> Expression {
+        Expression::Operation {
+            name: name.to_string(),
+            args,
+            span: None,
+        }
+    }
+
+    fn int_const(val: &str) -> Expression {
+        Expression::Const(val.to_string())
+    }
+
+    fn obj(name: &str) -> Expression {
+        Expression::Object(name.to_string())
+    }
+
+    /// Test: BV4 sort is recognized (quantified variable with BitVec4 type)
+    #[test]
+    fn test_bv4_sort_exists_sat() {
+        let registry = StructureRegistry::new();
+        let mut backend = Z3Backend::new(&registry).unwrap();
+        // ∃(x : BitVec4). x = x  — trivially satisfiable
+        let expr = exists_bv("x", "BitVec4", op("equals", vec![obj("x"), obj("x")]));
+        let result = backend.check_satisfiability(&expr);
+        assert!(
+            result.is_ok(),
+            "BV4 check_satisfiability failed: {:?}",
+            result
+        );
+        let sat = result.unwrap();
+        assert!(
+            matches!(sat, SatisfiabilityResult::Satisfiable { .. }),
+            "Expected Sat for ∃(x:BV4). x=x, got {:?}",
+            sat
+        );
+    }
+
+    /// Test: bvconst creates a BV literal that can be compared
+    #[test]
+    fn test_bvconst_creates_literal() {
+        let registry = StructureRegistry::new();
+        let mut backend = Z3Backend::new(&registry).unwrap();
+        // ∃(x : BitVec8). x = bvconst(42, 8)
+        let expr = exists_bv(
+            "x",
+            "BitVec8",
+            op(
+                "equals",
+                vec![
+                    obj("x"),
+                    op("bvconst", vec![int_const("42"), int_const("8")]),
+                ],
+            ),
+        );
+        let result = backend.check_satisfiability(&expr);
+        assert!(
+            result.is_ok(),
+            "bvconst satisfiability failed: {:?}",
+            result
+        );
+        let sat = result.unwrap();
+        assert!(
+            matches!(sat, SatisfiabilityResult::Satisfiable { .. }),
+            "Expected Sat, got {:?}",
+            sat
+        );
+    }
+
+    /// Test: Int-to-BV coercion in bvult (comparing BV var to integer literal)
+    #[test]
+    fn test_int_to_bv_coercion_bvult() {
+        let registry = StructureRegistry::new();
+        let mut backend = Z3Backend::new(&registry).unwrap();
+        // ∃(x : BitVec4). bvult(x, 8)  — 8 is an Int literal, should be coerced to BV4
+        let expr = exists_bv("x", "BitVec4", op("bvult", vec![obj("x"), int_const("8")]));
+        let result = backend.check_satisfiability(&expr);
+        assert!(result.is_ok(), "coercion bvult failed: {:?}", result);
+        let sat = result.unwrap();
+        assert!(
+            matches!(sat, SatisfiabilityResult::Satisfiable { .. }),
+            "Expected Sat for ∃(x:BV4). bvult(x,8), got {:?}",
+            sat
+        );
+    }
+
+    /// Test: Int-to-BV coercion in bvadd
+    #[test]
+    fn test_int_to_bv_coercion_bvadd() {
+        let registry = StructureRegistry::new();
+        let mut backend = Z3Backend::new(&registry).unwrap();
+        // ∃(x : BitVec8). bvadd(x, 1) = bvconst(5, 8) → x should be 4
+        let expr = exists_bv(
+            "x",
+            "BitVec8",
+            op(
+                "equals",
+                vec![
+                    op("bvadd", vec![obj("x"), int_const("1")]),
+                    op("bvconst", vec![int_const("5"), int_const("8")]),
+                ],
+            ),
+        );
+        let result = backend.check_satisfiability(&expr);
+        assert!(result.is_ok(), "coercion bvadd failed: {:?}", result);
+        let sat = result.unwrap();
+        assert!(
+            matches!(sat, SatisfiabilityResult::Satisfiable { .. }),
+            "Expected Sat, got {:?}",
+            sat
+        );
+    }
+
+    /// Test: Simple ∃∀ over BV4 is DECIDABLE (unlike integers)
+    #[test]
+    fn test_bv4_forall_exists_decidable() {
+        let registry = StructureRegistry::new();
+        let mut backend = Z3Backend::new(&registry).unwrap();
+        // ∃(x : BitVec4). ∀(y : BitVec4). bvule(x, y)
+        // This asks: "is there a smallest BV4?" — yes, 0.
+        let expr = exists_bv(
+            "x",
+            "BitVec4",
+            forall_bv("y", "BitVec4", op("bvule", vec![obj("x"), obj("y")])),
+        );
+        let result = backend.check_satisfiability(&expr);
+        assert!(result.is_ok(), "∃∀ BV4 decidability failed: {:?}", result);
+        let sat = result.unwrap();
+        assert!(
+            matches!(sat, SatisfiabilityResult::Satisfiable { .. }),
+            "Expected Sat for ∃(x:BV4).∀(y:BV4).bvule(x,y), got {:?}",
+            sat
+        );
+    }
+
+    /// Test: ∃∀∃ over small BV is DECIDABLE — the key POC result
+    #[test]
+    fn test_bv4_eae_decidable() {
+        let registry = StructureRegistry::new();
+        let mut backend = Z3Backend::new(&registry).unwrap();
+        // ∃(target : BV4). ∀(resp : BV4). ∃(counter : BV4).
+        //   bvult(target, 8) ∧
+        //   (bvult(resp, 8) ⟹ (counter != target ∧ counter != resp ∧ bvult(counter, 8)))
+        let body = op(
+            "and",
+            vec![
+                op("bvult", vec![obj("target"), int_const("8")]),
+                op(
+                    "implies",
+                    vec![
+                        op("bvult", vec![obj("resp"), int_const("8")]),
+                        op(
+                            "and",
+                            vec![
+                                op(
+                                    "and",
+                                    vec![
+                                        op("not_equals", vec![obj("counter"), obj("target")]),
+                                        op("not_equals", vec![obj("counter"), obj("resp")]),
+                                    ],
+                                ),
+                                op("bvult", vec![obj("counter"), int_const("8")]),
+                            ],
+                        ),
+                    ],
+                ),
+            ],
+        );
+        let expr = exists_bv(
+            "target",
+            "BitVec4",
+            forall_bv("resp", "BitVec4", exists_bv("counter", "BitVec4", body)),
+        );
+        let result = backend.check_satisfiability(&expr);
+        assert!(result.is_ok(), "∃∀∃ BV4 decidability failed: {:?}", result);
+        let sat = result.unwrap();
+        assert!(
+            matches!(sat, SatisfiabilityResult::Satisfiable { .. }),
+            "Expected Sat for ∃∀∃ BV4 formula, got {:?}",
+            sat
+        );
+    }
+
+    /// Test: BV5 sort works for wider quantifiers
+    #[test]
+    fn test_bv5_sort_quantifier() {
+        let registry = StructureRegistry::new();
+        let mut backend = Z3Backend::new(&registry).unwrap();
+        // ∃(x : BitVec5). bvult(x, 16)  — 16 cells fit in BV5 (0..31)
+        let expr = exists_bv("x", "BitVec5", op("bvult", vec![obj("x"), int_const("16")]));
+        let result = backend.check_satisfiability(&expr);
+        assert!(result.is_ok(), "BV5 sort check failed: {:?}", result);
+        let sat = result.unwrap();
+        assert!(
+            matches!(sat, SatisfiabilityResult::Satisfiable { .. }),
+            "Expected Sat for ∃(x:BV5).bvult(x,16), got {:?}",
+            sat
+        );
+    }
+}

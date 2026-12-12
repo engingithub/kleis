@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -211,7 +211,7 @@ let D = [[0]] in                      // p×m feedthrough matrix
 <pre><code class="language-kleis">example "stability check" {
     let A = [[-1, 2], [0, -3]] in
     let eigs = eigenvalues(A) in
-    out("Eigenvalues:", eigs)
+    out(eigs)
     // If all real parts &lt; 0, system is stable
 }
 </code></pre>
@@ -247,12 +247,12 @@ let D = [[0]] in                      // p×m feedthrough matrix
     let K = nth(result, 0) in
     let P = nth(result, 1) in
     
-    out("Feedback gain K:", K)
-    out("Riccati solution P:", P)
+    out(K)
+    out(P)
     
     // Closed-loop: ẋ = (A - BK)x
     let A_cl = matrix_sub(A, matmul(B, K)) in
-    out("Closed-loop eigenvalues:", eigenvalues(A_cl))
+    out(eigenvalues(A_cl))
 }
 </code></pre>
 <h3 id="the-care-solver"><a class="header" href="#the-care-solver">The CARE Solver</a></h3>
@@ -295,7 +295,7 @@ let B_disc = scalar_matrix_mul(ts, B_cont) in
     let result = dlqr(A_disc, B_disc, Q, R) in
     let K = nth(result, 0) in
     
-    out("Discrete feedback gain:", K)
+    out(K)
 }
 </code></pre>
 <h3 id="the-dare-solver"><a class="header" href="#the-dare-solver">The DARE Solver</a></h3>
@@ -388,12 +388,12 @@ example "pendulum control design" {
     
     // Step 2: Check controllability
     // The system is controllable if rank([B, AB]) = n
-    out("A matrix:", A)
-    out("B matrix:", B)
+    out(A)
+    out(B)
     
     // Step 3: Check open-loop stability
     let open_loop_eigs = eigenvalues(A) in
-    out("Open-loop eigenvalues:", open_loop_eigs)
+    out(open_loop_eigs)
     // One eigenvalue is positive → unstable!
     
     // Step 4: LQR design
@@ -405,12 +405,12 @@ example "pendulum control design" {
     let k1 = nth(nth(K, 0), 0) in
     let k2 = nth(nth(K, 0), 1) in
     
-    out("LQR gain K:", K)
+    out(K)
     
     // Step 5: Check closed-loop stability
     let A_cl = matrix_sub(A, matmul(B, K)) in
     let closed_loop_eigs = eigenvalues(A_cl) in
-    out("Closed-loop eigenvalues:", closed_loop_eigs)
+    out(closed_loop_eigs)
     // All eigenvalues have negative real parts → stable!
     
     // Step 6: Simulate
@@ -464,12 +464,12 @@ example "pendulum control design" {
     let result = dlqr(A_disc, B_disc, Q, R) in
     let K = nth(result, 0) in
     
-    out("Discrete gain K:", K)
+    out(K)
     
     // Verify discrete stability
     let A_cl = matrix_sub(A_disc, matmul(B_disc, K)) in
     let eigs = eigenvalues(A_cl) in
-    out("Closed-loop eigenvalues:", eigs)
+    out(eigs)
     // All eigenvalues should be inside unit circle
 }
 </code></pre>
@@ -477,12 +477,12 @@ example "pendulum control design" {
 <p>Verify control system properties formally:</p>
 <pre><code class="language-kleis">structure StabilityProperties {
     // Continuous-time: eigenvalues have negative real parts
-    axiom hurwitz_stability : ∀ λ : ℂ . 
-        is_eigenvalue(A, λ) → re(λ) &lt; 0
+    axiom hurwitz_stability : ∀(lam : ℂ). 
+        is_eigenvalue(A, lam) → re(lam) &lt; 0
     
     // Discrete-time: eigenvalues inside unit circle
-    axiom schur_stability : ∀ λ : ℂ .
-        is_eigenvalue(A_d, λ) → abs_squared(λ) &lt; 1
+    axiom schur_stability : ∀(lam : ℂ).
+        is_eigenvalue(A_d, lam) → abs_squared(lam) &lt; 1
     
     // Lyapunov stability: ∃ P &gt; 0 such that A'P + PA &lt; 0
     axiom lyapunov_continuous : ∃ P : Matrix(n, n, ℝ) .

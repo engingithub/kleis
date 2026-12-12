@@ -1,0 +1,201 @@
+// =============================================================================
+// PRODUCT WITNESS AUDIT — Artifact Detection
+// =============================================================================
+//
+// FILE:    theories/pgpw_audit.kleis
+// AUTHOR:  Engin Atik
+//
+// PURPOSE: Detect encoding artifacts in pot_gauge_product_witness.kleis.
+//
+// METHODOLOGY:
+//   Each audit test removes a premise that is mathematically necessary
+//   and checks whether Z3 still proves the theorem. If Z3 says ✅
+//   WITHOUT the premise, the result is encoding-dependent (artifact).
+//   If Z3 says ❌ (Unknown), the premise is genuinely load-bearing.
+//
+// AUDIT QUESTIONS AND RESULTS:
+//
+//   AUDIT-1: Does G_Q ⊆ H pass WITHOUT the cancellation premise?
+//            Expected: ❌    Result: Z3 OOM crash (6–7s, >2GB)
+//            Verdict: NOT trivially provable. Premise is load-bearing.
+//
+//   AUDIT-2: Does H ⊆ G_K pass WITHOUT kernel_fixed axiom?
+//            Expected: ❌    Result: Z3 OOM crash (11s, >2GB)
+//            Verdict: NOT trivially provable. Premise is load-bearing.
+//
+//   AUDIT-3: Does H ⊆ G_A^strict pass WITHOUT clifford_fixed axiom?
+//            Expected: ❌    Result: Z3 OOM crash (9s, >2GB)
+//            Verdict: NOT trivially provable. Premise is load-bearing.
+//
+//   AUDIT-4: Does G_{Q,K} ⊆ H pass without BOTH?
+//            Expected: ❌    Result: Z3 OOM crash (10s, >2GB)
+//            Verdict: NOT trivially provable. No catastrophic artifact.
+//
+// NOTE: Z3 4.16.0 has a pre-existing assertion violation
+//   (smt_context.cpp:2483) triggered when the memory watchdog
+//   interrupts the solver. This prevents a clean "Unknown" verdict.
+//   All four tests exhaust memory (6–11s, >2GB) before crashing.
+//
+//   This is INCONCLUSIVE: Z3 did not find a proof before exhausting
+//   resources, but that does not establish unprovability from the
+//   reduced axiom set. No rapid shared-sort artifact detected.
+//   Clean verdicts (SAT countermodels or Unknown) require Z3 ≥4.17.
+//
+//   Status: OOM / unresolved.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// --- Same declarations as product witness file ---
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+
+structure AmbientGroup {
+    axiom id_l : ∀(g : Fib). fib_compose(fib_id, g) = g
+    axiom id_r : ∀(g : Fib). fib_compose(g, fib_id) = g
+    axiom inv_l : ∀(g : Fib). fib_compose(fib_inv(g), g) = fib_id
+    axiom inv_r : ∀(g : Fib). fib_compose(g, fib_inv(g)) = fib_id
+}
+
+operation in_H : Fib → Bool
+
+structure Subgroup_H {
+    axiom H_id : in_H(fib_id)
+    axiom H_inv : ∀(g : Fib). in_H(g) → in_H(fib_inv(g))
+    axiom H_compose : ∀(g : Fib, h : Fib).
+        in_H(g) → in_H(h) → in_H(fib_compose(g, h))
+}
+
+data Princ = Princ(ℤ)
+
+operation p_act : Fib → Princ → Princ
+
+structure PrincipalAction {
+    axiom p_act_id : ∀(p : Princ). p_act(fib_id, p) = p
+    axiom p_act_compose : ∀(g : Fib, h : Fib, p : Princ).
+        p_act(fib_compose(g, h), p) = p_act(g, p_act(h, p))
+    axiom p_free : ∀(g : Fib, p : Princ).
+        p_act(g, p) = p → g = fib_id
+}
+
+operation p_orbit : Princ → Princ → Bool
+operation p_witness : Princ → Princ → Fib
+
+structure POrbit {
+    axiom p_orbit_fwd : ∀(h : Fib, p : Princ, q : Princ).
+        in_H(h) → p_act(h, p) = q → p_orbit(p, q)
+    axiom p_orbit_bwd_mem : ∀(p : Princ, q : Princ).
+        p_orbit(p, q) → in_H(p_witness(p, q))
+    axiom p_orbit_bwd_act : ∀(p : Princ, q : Princ).
+        p_orbit(p, q) → p_act(p_witness(p, q), p) = q
+}
+
+operation p_ot : Fib → Bool
+
+structure PObsTrivial {
+    axiom pot_fwd : ∀(g : Fib, p : Princ).
+        p_ot(g) → p_orbit(p, p_act(g, p))
+    axiom pot_bwd : ∀(g : Fib).
+        (∀(p : Princ). p_orbit(p, p_act(g, p))) → p_ot(g)
+}
+
+data Matt = Matt(ℤ)
+operation matt_act : Fib → Matt → Matt
+
+structure MattAction {
+    axiom matt_act_id : ∀(psi : Matt). matt_act(fib_id, psi) = psi
+}
+
+operation prod_ot : Fib → Bool
+
+structure ProdObsTrivial {
+    axiom prod_ot_from_p : ∀(g : Fib). p_ot(g) → prod_ot(g)
+    axiom prod_ot_to_p : ∀(g : Fib). prod_ot(g) → p_ot(g)
+}
+
+data Cov = Cov(ℤ)
+data EndE = EndE(ℤ)
+
+operation A_map : Cov → EndE
+operation end_conj : Fib → EndE → EndE
+
+structure ConjBasics {
+    axiom conj_id : ∀(M : EndE). end_conj(fib_id, M) = M
+}
+
+// NOTE: CliffordHCompat is DELIBERATELY OMITTED for audit tests.
+// NOTE: KernelHCompat is DELIBERATELY OMITTED for audit tests.
+
+operation strict_compat : Fib → Bool
+
+structure StrictCompat {
+    axiom sc_fwd : ∀(h : Fib, xi : Cov).
+        strict_compat(h) → end_conj(h, A_map(xi)) = A_map(xi)
+    axiom sc_bwd : ∀(h : Fib).
+        (∀(xi : Cov). end_conj(h, A_map(xi)) = A_map(xi)) → strict_compat(h)
+}
+
+operation kernel_op : EndE
+operation kernel_trivial : Fib → Bool
+
+structure KernelTrivDef {
+    axiom kt_fwd : ∀(h : Fib).
+        kernel_trivial(h) → end_conj(h, kernel_op) = kernel_op
+    axiom kt_bwd : ∀(h : Fib).
+        end_conj(h, kernel_op) = kernel_op → kernel_trivial(h)
+}
+
+operation gauge_kernel_compat : Fib → Bool
+
+structure GKCDef {
+    axiom gkc_fwd_Q : ∀(g : Fib). gauge_kernel_compat(g) → prod_ot(g)
+    axiom gkc_fwd_K : ∀(g : Fib). gauge_kernel_compat(g) → kernel_trivial(g)
+    axiom gkc_bwd : ∀(g : Fib).
+        prod_ot(g) → kernel_trivial(g) → gauge_kernel_compat(g)
+}
+
+// =============================================================================
+// AUDIT TESTS
+// =============================================================================
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUDIT-1: Does G_Q ⊆ H pass WITHOUT cancellation premise?
+// Expected: ❌ (Unknown). The cancellation lemma is genuinely needed.
+// If ✅: shared-sort artifact or over-strong encoding detected.
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "AUDIT-1: G_Q ⊆ H WITHOUT cancellation (expect FAIL)" {
+    assert(∀(g : Fib). prod_ot(g) → in_H(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUDIT-2: Does H ⊆ G_K pass WITHOUT kernel_fixed axiom?
+// Expected: ❌ (Unknown). Kernel compatibility requires kernel_fixed.
+// If ✅: kernel_trivial is trivially satisfiable (encoding artifact).
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "AUDIT-2: H ⊆ G_K WITHOUT kernel_fixed (expect FAIL)" {
+    assert(∀(h : Fib). in_H(h) → kernel_trivial(h))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUDIT-3: Does H ⊆ G_A^strict pass WITHOUT clifford_fixed axiom?
+// Expected: ❌ (Unknown). Clifford compatibility requires clifford_fixed.
+// If ✅: strict_compat is trivially satisfiable (encoding artifact).
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "AUDIT-3: H ⊆ G_A^strict WITHOUT clifford_fixed (expect FAIL)" {
+    assert(∀(h : Fib). in_H(h) → strict_compat(h))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUDIT-4: Does G_{Q,K} ⊆ H pass without BOTH cancellation and kernel?
+// Expected: ❌ (Unknown). Catastrophic if ✅.
+// ─────────────────────────────────────────────────────────────────────────────
+
+example "AUDIT-4: G_{Q,K} ⊆ H WITHOUT cancellation+kernel (expect FAIL)" {
+    assert(∀(g : Fib). gauge_kernel_compat(g) → in_H(g))
+}

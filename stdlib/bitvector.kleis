@@ -246,6 +246,41 @@ structure BitVectorExtract {
     // Sign extension
     axiom sext_preserves_sign : ∀(n m : ℕ)(x : BitVec(n)).
         m ≥ n → bvslt(x, bvzero(n)) = bvslt(sext(m, x), bvzero(m))
+    
+    // Round-trip: extract undoes extension
+    axiom extract_zext_roundtrip : ∀(n m : ℕ)(x : BitVec(n)).
+        m ≥ n → extract(n - 1, 0, zext(m, x)) = x
+    
+    axiom extract_sext_roundtrip : ∀(n m : ℕ)(x : BitVec(n)).
+        m ≥ n → extract(n - 1, 0, sext(m, x)) = x
+}
+
+// ============================================
+// BITWISE MULTIPLEXER (branch-free selection)
+// ============================================
+
+structure BitVectorMux {
+    // bvmux(mask, x, y): bitwise select — where mask=1 take x, where mask=0 take y
+    // This is the branch-free equivalent of if-then-else for bitvectors.
+    
+    axiom mux_definition : ∀(n : ℕ)(mask x y : BitVec(n)).
+        bvmux(mask, x, y) = bvor(bvand(mask, x), bvand(bvnot(mask), y))
+    
+    // Identity: all-ones mask selects x
+    axiom mux_ones : ∀(n : ℕ)(x y : BitVec(n)).
+        bvmux(bvones(n), x, y) = x
+    
+    // Identity: all-zeros mask selects y
+    axiom mux_zeros : ∀(n : ℕ)(x y : BitVec(n)).
+        bvmux(bvzero(n), x, y) = y
+    
+    // Idempotent: same value on both sides
+    axiom mux_same : ∀(n : ℕ)(mask x : BitVec(n)).
+        bvmux(mask, x, x) = x
+    
+    // Complement: swapping mask swaps operands
+    axiom mux_complement : ∀(n : ℕ)(mask x y : BitVec(n)).
+        bvmux(bvnot(mask), x, y) = bvmux(mask, y, x)
 }
 
 // ============================================

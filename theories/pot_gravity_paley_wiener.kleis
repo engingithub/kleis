@@ -1,0 +1,384 @@
+// =============================================================================
+// Paley–Wiener Obstruction for the Spatial-Only Lorentzian Lift
+// =============================================================================
+//
+// For the spatial-only Lorentzian extension of P_tot = □/(C₁A) + Q,
+// the retarded propagator in Fourier space involves:
+//
+//   C_t(k) = cos(t·√D(k)),     S_t(k) = sin(t·√D(k)) / √D(k)
+//
+// where D(k) = ω²(k) = C₁Ak³/(C₁Ak + C₂B) is the dispersion function.
+//
+// PALEY–WIENER THEOREM (classical):
+//   If u(x) has compact support in {|x| ≤ R}, then its Fourier transform
+//   û(k) extends to an ENTIRE function of complex k with exponential-type
+//   growth |û(k)| ≤ C exp(R|Im k|).
+//
+//   Contrapositive: if û(k) is NOT entire, then u(x) does NOT have
+//   compact support.
+//
+// THE ARGUMENT:
+//
+//   1. D(k) = C₁Ak³/(C₁Ak + C₂B) has a simple pole at
+//      k* = -C₂B/(C₁A), which is real and negative.
+//
+//   2. The propagator functions are power series in D (not √D):
+//
+//        C_t(k) = Σ_{n=0}^∞  (-1)^n t^{2n} D(k)^n / (2n)!
+//        S_t(k) = Σ_{n=0}^∞  (-1)^n t^{2n+1} D(k)^n / (2n+1)!
+//
+//      The square root disappears from these combinations.
+//      The branch structure of √D is irrelevant.
+//
+//   3. But D(k) has a simple pole at k*. Therefore D^n has a pole
+//      of order n at k*. Each term of the series contributes a
+//      deeper pole:
+//
+//        D(k)   ~ (k*)³ / (k - k*)     at k*    (order 1)
+//        D(k)²  ~ (k*)⁶ / (k - k*)²   at k*    (order 2)
+//        D(k)^n ~ (k*)^{3n} / (k-k*)^n at k*    (order n)
+//
+//   4. cos(t√z) is an entire function of z that is NOT polynomial
+//      (it has infinitely many nonzero Taylor coefficients for t > 0).
+//
+//   5. By the great Picard theorem: a non-polynomial entire function
+//      composed with a meromorphic function having a pole produces an
+//      ESSENTIAL SINGULARITY. Therefore C_t(k) has an essential
+//      singularity at k = k*.
+//
+//   6. A function with an essential singularity is not entire.
+//
+//   7. By Paley–Wiener (contrapositive): the inverse Fourier transform
+//      of C_t(k) does not have compact support.
+//
+//   CONCLUSION:
+//
+//     Strict finite propagation fails for the spatial-only lift.
+//     supp u(t, ·) ⊄ {|x| ≤ t} in general.
+//
+// WHAT THIS DOES NOT DISTURB:
+//
+//   • v_ph < 1, v_g < 1         (subluminal dispersion — intact)
+//   • Char(P_tot) = Char(□)     (same null cone — intact)
+//   • Microlocal causality       (WF propagation — intact)
+//
+//   Subluminal dispersion + unchanged characteristic cone ⇏ strict
+//   finite propagation. This is now established for the actual POT
+//   gravitational candidate, not as an abstract possibility.
+//
+// DEPENDENCIES:
+//   - pot_gravity_causal_support.kleis: CS-D series, CS-PH, CS-GV
+//   - pot_gravity_lorentzian_lift.kleis: LIFT obligations
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. DISPERSION FUNCTION AND ITS POLE
+// -------------------------------------------------------
+
+operation D : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ         // (A, B, C1, C2, k) → D(k)
+operation k_pole : ℝ → ℝ → ℝ → ℝ → ℝ         // (A, B, C1, C2) → k*
+
+structure DispersionPole {
+    axiom D_def :
+        ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        D(A, B, C1, C2, k) = C1*A*k*k*k / (C1*A*k + C2*B)
+
+    axiom pole_def :
+        ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        k_pole(A, B, C1, C2) = -(C2*B) / (C1*A)
+}
+
+// The denominator of D vanishes at k_pole
+example "PW-P-1: denominator vanishes at k_pole" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        C1*A*k_pole(A, B, C1, C2) + C2*B = 0
+}
+
+// k_pole is on the negative real axis
+example "PW-P-2: k_pole < 0" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        k_pole(A, B, C1, C2) < 0
+}
+
+// k_pole is nonzero (the pole is not at the origin)
+example "PW-P-3: k_pole ≠ 0" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        k_pole(A, B, C1, C2) ≠ 0
+}
+
+// -------------------------------------------------------
+// 2. POLE STRUCTURE: D(k)·(k - k*) = k³
+// -------------------------------------------------------
+//
+// Since C₁Ak + C₂B = C₁A·(k - k*), we have:
+//
+//   D(k) = C₁Ak³ / [C₁A·(k - k*)] = k³ / (k - k*)
+//
+// Equivalently: D(k)·(k - k*) = k³.
+// This is the fundamental factorization that reveals the pole.
+
+// D(k)·(k - k_pole) = k³ (exact algebraic identity)
+example "PW-P-4: pole removal gives polynomial (simple pole)" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        D(A, B, C1, C2, k) * (k - k_pole(A, B, C1, C2)) = k*k*k
+}
+
+// Consequence: D²·(k-k*)² = k⁶ (pole of order 2 in D²)
+example "PW-P-5: D² has double pole at k*" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        D(A, B, C1, C2, k) * D(A, B, C1, C2, k) *
+        (k - k_pole(A, B, C1, C2)) * (k - k_pole(A, B, C1, C2))
+        = k*k*k*k*k*k
+}
+
+// -------------------------------------------------------
+// 3. LEADING LAURENT COEFFICIENTS
+// -------------------------------------------------------
+//
+// Near k = k*:
+//
+//   D^n(k) = k^{3n} / (k - k*)^n
+//          = [(k*) + (k - k*)]^{3n} / (k - k*)^n
+//
+// The leading Laurent coefficient (at (k - k*)^{-n}) is (k*)^{3n}.
+// Since k* ≠ 0, this coefficient is nonzero for all n ≥ 1.
+//
+// This means every term of the propagator series contributes
+// a nonvanishing singular coefficient at its leading pole order.
+
+// (k*)³ ≠ 0: the simple-pole residue is nonzero
+example "PW-R-1: leading Laurent coefficient at n=1 is nonzero" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) ≠ 0
+}
+
+// (k*)⁶ ≠ 0: the double-pole coefficient is nonzero
+example "PW-R-2: leading Laurent coefficient at n=2 is nonzero" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) *
+        k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) ≠ 0
+}
+
+// -------------------------------------------------------
+// 4. PROPAGATOR SERIES: cos(t√z) IS NOT POLYNOMIAL
+// -------------------------------------------------------
+//
+// The propagator functions, expressed as power series in z = D(k):
+//
+//   C_t(z) = cos(t√z) = 1 - t²z/2! + t⁴z²/4! - t⁶z³/6! + ...
+//   S_t(z) = sin(t√z)/√z = t - t³z/3! + t⁵z²/5! - ...
+//
+// are ENTIRE functions of z. The square root cancels in these
+// combinations (the series involve only integer powers of z).
+//
+// Crucially, they are NOT POLYNOMIALS: the n-th Taylor coefficient
+//
+//   c_n = (-1)^n t^{2n} / (2n)!
+//
+// is nonzero for all n ≥ 0 when t > 0.
+//
+// CONSEQUENCE (great Picard theorem):
+//
+//   If f(z) is a non-polynomial entire function and g(k) is
+//   meromorphic with a pole at k₀, then f(g(k)) has an ESSENTIAL
+//   SINGULARITY at k₀. (Because g(k) → ∞ as k → k₀, and f has
+//   essential singularity at ∞ by Picard.)
+//
+//   Applied here: f = cos(t√·), g = D.
+//   D has pole at k*. Therefore cos(t√D(k)) has essential
+//   singularity at k*.
+
+// For t > 0, the 1st-order coefficient c₁ = -t²/2 is nonzero
+// (cos(t√z) has nonzero linear term in z)
+example "PW-S-1: c₁ = -t²/2 ≠ 0 (linear term present)" {
+    verify ∀(t : ℝ). t > 0 → t*t/2 > 0
+}
+
+// For t > 0, the 2nd-order coefficient c₂ = t⁴/24 is nonzero
+// (cos(t√z) has nonzero quadratic term in z)
+example "PW-S-2: c₂ = t⁴/24 ≠ 0 (quadratic term present)" {
+    verify ∀(t : ℝ). t > 0 → t*t*t*t/24 > 0
+}
+
+// Similarly for the sine propagator: the n=1 coefficient t³/6 ≠ 0
+example "PW-S-3: sine propagator has nonzero linear term" {
+    verify ∀(t : ℝ). t > 0 → t*t*t/6 > 0
+}
+
+// -------------------------------------------------------
+// 5. THE COMBINED OBSTRUCTION
+// -------------------------------------------------------
+//
+// The n-th term of the cosine propagator series is:
+//
+//   c_n · D(k)^n = [(-1)^n t^{2n} / (2n)!] · k^{3n} / (k - k*)^n
+//
+// Its leading Laurent coefficient at k* is:
+//
+//   (-1)^n · t^{2n} · (k*)^{3n} / (2n)!
+//
+// This is a PRODUCT of three nonzero factors:
+//   • t^{2n} > 0       (time is positive)
+//   • (k*)^{3n} ≠ 0    (pole is nonzero)
+//   • 1/(2n)! > 0      (factorial is finite)
+//
+// Therefore the n-th term contributes a nonvanishing pole of
+// order n at k*. As n ranges over all positive integers, the
+// series has poles of arbitrarily high order — an essential
+// singularity, not a removable one.
+
+// The product t² · (k*)³ is nonzero: the leading singular term
+// of the 1st propagator term never accidentally vanishes
+example "PW-O-1: 1st singular coefficient is nonzero" {
+    verify ∀(A B C1 C2 t : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧ t > 0 →
+        t*t * k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) ≠ 0
+}
+
+// The product t⁴ · (k*)⁶ is nonzero: the 2nd singular term
+// also never vanishes (pole deepens, coefficient persists)
+example "PW-O-2: 2nd singular coefficient is nonzero" {
+    verify ∀(A B C1 C2 t : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧ t > 0 →
+        t*t*t*t *
+        k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) *
+        k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) ≠ 0
+}
+
+// =============================================================================
+// 6. THE OBSTRUCTION THEOREM
+// =============================================================================
+//
+// THEOREM (Paley–Wiener Obstruction for the Spatial-Only Lift):
+//
+//   For any t > 0 and any positive A, B, C₁, C₂, the function
+//
+//     C_t(k) = cos(t · √D(k))
+//
+//   where D(k) = C₁Ak³/(C₁Ak + C₂B), is NOT an entire function
+//   of complex k. Therefore the position-space propagator kernel
+//   does not have compact spatial support:
+//
+//     supp u(t, ·) ⊄ {|x| ≤ R}  for any R < ∞.
+//
+// PROOF (verified premises, analytic conclusion):
+//
+//   (i)   D(k) has a simple pole at k* = -C₂B/(C₁A) ∈ ℝ₋.
+//         [PW-P-1 through PW-P-4]
+//
+//   (ii)  The leading Laurent coefficient (k*)^{3n} at the order-n
+//         pole of D^n is nonzero for all n ≥ 1.
+//         [PW-R-1, PW-R-2]
+//
+//   (iii) cos(t√z) = Σ c_n z^n is an entire function of z that
+//         is NOT polynomial (all c_n ≠ 0 for t > 0).
+//         [PW-S-1 through PW-S-3]
+//
+//   (iv)  The product c_n · (k*)^{3n} is nonzero for all n ≥ 1.
+//         [PW-O-1, PW-O-2]
+//
+//   (v)   By the great Picard theorem: a non-polynomial entire
+//         function composed with a meromorphic function having
+//         a pole produces an essential singularity. Applied to
+//         f(z) = cos(t√z) and g(k) = D(k): the composition
+//         f(g(k)) = cos(t√D(k)) has an essential singularity
+//         at k = k*. [Analytic theorem, not verified by Z3.]
+//
+//   (vi)  A function with an essential singularity is not entire.
+//         [Definition.]
+//
+//   (vii) By the Paley–Wiener theorem (contrapositive): if the
+//         Fourier transform is not entire, then the function does
+//         not have compact support. [Analytic theorem.]
+//
+//   QED.
+//
+// SCOPE: this theorem applies to the SPATIAL-ONLY Lorentzian lift
+// (q_L(ω,k) = q_stat(k)). It does not rule out a different
+// Lorentzian completion q_L(ω,k) with better complex-analytic
+// properties and genuine strict support. That existence question
+// is the next frontier.
+//
+// =============================================================================
+// 7. COMPATIBILITY WITH ESTABLISHED RESULTS
+// =============================================================================
+//
+// The Paley–Wiener obstruction does NOT disturb:
+//
+//   v_ph < 1    [CS-PH-1]  — subluminal phase velocity
+//   v_g  < 1    [CS-GV-3]  — subluminal group velocity
+//   Char = Char(□)  [LIFT-3]  — same null cone
+//   Microlocal causality      — WF propagation along null cone
+//
+// All four properties remain true while supp G_ret f ⊄ J⁺(supp f).
+//
+// This is a concrete instance of the causality fork:
+//
+//   MICROLOCAL CAUSALITY  (singularities travel at light speed)
+//   ≠
+//   STRICT FINITE SUPPORT (no signal beyond the light cone)
+//
+// The POT gravitational operator demonstrates that these are
+// genuinely independent notions for pseudodifferential operators.
+//
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 14 results:
+//
+//   POLE STRUCTURE:
+//
+//   PW-P-1:  Denominator vanishes at k_pole (pole exists).
+//   PW-P-2:  k_pole < 0 (pole on negative real axis).
+//   PW-P-3:  k_pole ≠ 0 (pole not at origin).
+//   PW-P-4:  D·(k-k*) = k³ (simple pole, exact factorization).
+//   PW-P-5:  D²·(k-k*)² = k⁶ (pole deepens in D²).
+//
+//   LEADING LAURENT COEFFICIENTS:
+//
+//   PW-R-1:  (k*)³ ≠ 0 (n=1 coefficient nonzero).
+//   PW-R-2:  (k*)⁶ ≠ 0 (n=2 coefficient nonzero).
+//
+//   SERIES NON-POLYNOMIALITY:
+//
+//   PW-S-1:  cos series c₁ = t²/2 ≠ 0 (linear term present).
+//   PW-S-2:  cos series c₂ = t⁴/24 ≠ 0 (quadratic term present).
+//   PW-S-3:  sin series s₁ = t³/6 ≠ 0 (linear term present).
+//
+//   COMBINED OBSTRUCTION:
+//
+//   PW-O-1:  t²·(k*)³ ≠ 0 (1st singular coefficient nonzero).
+//   PW-O-2:  t⁴·(k*)⁶ ≠ 0 (2nd singular coefficient nonzero).
+//
+//   CAUSALITY FORK (assertions from pot_gravity_causal_support):
+//
+//   [CS-FK-1 through CS-FK-2 remain valid.]
+//
+// CENTRAL RESULT:
+//
+//   The spatial-only Lorentzian lift of the POT gravitational operator
+//   does NOT have strict finite propagation speed. The retarded
+//   propagator develops nonzero tails beyond the light cone.
+//
+//   This settles the causality fork for this specific lift:
+//   microlocal causality HOLDS, strict support FAILS.
+//
+// WHAT CHANGES:
+//
+//   The question is no longer "is the spatial-only lift Green-hyperbolic?"
+//   (Answer: no, in the strict sense.)
+//
+//   The new question is: does there exist a DIFFERENT Lorentzian
+//   completion q_L(ω,k) with:
+//     (a) q_L(0,k) = q_stat(k)  (same static restriction)
+//     (b) no pole in D_L(ω,k) for (ω,k) ∈ ℝ × ℝ
+//         (or at least entire propagator functions)
+//     (c) strict causal support
+//
+//   That is a construction/existence problem. Fewster's generalized
+//   Green operators become relevant at this stage: they show that
+//   nonlocal modifications CAN admit causal Green operators, though
+//   his framework assumes compact spacetime support of the
+//   modification (unlike our translation-invariant Q).

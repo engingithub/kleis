@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -644,14 +644,14 @@ rational(1, 2) + 3
   operation lift : From → To
 }
 
-// Built-in promotions
-implements Promotes(ℕ, ℤ) { operation lift = builtin_nat_to_int }
-implements Promotes(ℤ, ℚ) { operation lift = builtin_int_to_rational }
-implements Promotes(ℚ, ℝ) { operation lift = builtin_rational_to_real }
-implements Promotes(ℝ, ℂ) { operation lift = builtin_real_to_complex }
+// Built-in promotions (from stdlib/prelude.kleis)
+implements Promotes(ℕ, ℤ) { operation lift = nat_to_int }
+implements Promotes(ℤ, ℚ) { operation lift = int_to_rational }
+implements Promotes(ℚ, ℝ) { operation lift = rational_to_real }
+implements Promotes(ℝ, ℂ) { operation lift = real_to_complex }
 </code></pre>
 <h3 id="defining-your-own-promotions"><a class="header" href="#defining-your-own-promotions">Defining Your Own Promotions</a></h3>
-<p>You can define promotions for your own types. Unlike built-in types (which use <code>builtin_*</code> functions), <strong>you must write the conversion function yourself</strong>:</p>
+<p>You can define promotions for your own types. Unlike built-in types (which use prelude-provided lift functions), <strong>you must write the conversion function yourself</strong>:</p>
 <pre><code class="language-kleis">data Percentage = Pct(value: ℝ)
 
 // Step 1: Define the conversion function
@@ -674,7 +674,7 @@ implements Promotes(Percentage, ℝ) {
 <tr><th>Type</th><th>Lift Implementation</th></tr>
 </thead>
 <tbody>
-<tr><td>Built-in (<code>ℤ → ℚ</code>)</td><td><code>operation lift = builtin_int_to_rational</code> (provided by Kleis)</td></tr>
+<tr><td>Built-in (<code>ℤ → ℚ</code>)</td><td><code>operation lift = int_to_rational</code> (provided by Kleis prelude)</td></tr>
 <tr><td>User-defined</td><td><code>operation lift = your_function</code> (you must define it)</td></tr>
 </tbody>
 </table>
@@ -722,10 +722,11 @@ define result(x : ℚ, y : ℚ) : ℚ = x + y
 <ul>
 <li><code>Int + Int</code> uses integer addition</li>
 <li><code>Int + Rational</code> lifts the Int first, then uses rational addition</li>
-<li>You never accidentally get integer truncation when you expected rational division</li>
+<li>Type-level distinctions prevent accidental precision loss</li>
 </ul>
-<pre><code class="language-kleis">5 / 3           // Integer division → 1 (if both are Int)
-rational(5, 1) / rational(3, 1)   // Rational division → 5/3 (exact)
+<pre><code class="language-kleis">// In :verify context, Z3 distinguishes integer from rational division
+:verify int_div(5, 3) = 1           // Integer division (Z3 Int theory)
+:verify rational(5, 1) / rational(3, 1) = rational(5, 3)   // Rational: exact
 </code></pre>
 <h2 id="whats-next"><a class="header" href="#whats-next">What’s Next?</a></h2>
 <p>Types are the foundation. Now let’s see how to define functions!</p>

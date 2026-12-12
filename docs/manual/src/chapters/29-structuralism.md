@@ -125,7 +125,7 @@ Kleis is 7.4 MB. Inside that binary:
 - LSP server and DAP debugger
 - Typst PDF renderer
 - Jupyter kernel and REPL
-- Three MCP servers (policy, theory, review)
+- Four MCP servers (policy, theory, review-rust, review-python)
 - A structural Rust parser written in itself
 - ODE solver, symbolic differentiation, LAPACK numerics
 - Tensor calculus, category theory structures, Bell inequality proofs
@@ -400,7 +400,7 @@ in mathematics, and Kleis decides what is admissible.
 
 ## The Constraint Layer
 
-The three Kleis MCP servers — policy, review, and theory — follow a single
+The four Kleis MCP servers — policy, theory, review-rust, and review-python — follow a single
 architectural pattern:
 
 | MCP server       | What the AI sends      | What Kleis checks        |

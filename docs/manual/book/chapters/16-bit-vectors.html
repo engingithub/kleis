@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -205,7 +205,10 @@ define qword : BitVec(64) = bvzero(64)
 <h2 id="mother-structures"><a class="header" href="#mother-structures">Mother Structures</a></h2>
 <p>Bit-vectors inherit three fundamental algebraic structures:</p>
 <h3 id="1-vector-space-over-𝔽₂"><a class="header" href="#1-vector-space-over-𝔽₂">1. Vector Space over 𝔽₂</a></h3>
-<p>The set BitVec(n) forms a vector space over the two-element field 𝔽₂ = {0, 1}:</p>
+<p>The set BitVec(n) forms a vector space over the two-element field 𝔽₂ = {0, 1}.</p>
+<blockquote>
+<p><strong>Note:</strong> All axioms below assume <code>n &gt; 0</code>. The degenerate case <code>BitVec(0)</code> (a zero-width bitvector) is not meaningful in practice. When verifying with Z3 using fixed widths like <code>BitVec(8)</code> or <code>BitVec(32)</code>, these axioms are always valid.</p>
+</blockquote>
 <pre><code class="language-kleis">structure VectorSpaceF2 {
     // XOR is the addition operation
     axiom add_commutative : ∀(n : ℕ)(x y : BitVec(n)).
@@ -369,13 +372,13 @@ define qword : BitVec(64) = bvzero(64)
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Unsigned</th><th>Signed</th><th>Description</th></tr>
+<tr><th>Unsigned</th><th>Signed</th><th>Description</th><th>Z3 Native</th></tr>
 </thead>
 <tbody>
-<tr><td><code>bvult(x, y)</code></td><td><code>bvslt(x, y)</code></td><td>Less than</td></tr>
-<tr><td><code>bvule(x, y)</code></td><td><code>bvsle(x, y)</code></td><td>Less or equal</td></tr>
-<tr><td><code>bvugt(x, y)</code></td><td><code>bvsgt(x, y)</code></td><td>Greater than</td></tr>
-<tr><td><code>bvuge(x, y)</code></td><td><code>bvsge(x, y)</code></td><td>Greater or equal</td></tr>
+<tr><td><code>bvult(x, y)</code></td><td><code>bvslt(x, y)</code></td><td>Less than</td><td>Yes</td></tr>
+<tr><td><code>bvule(x, y)</code></td><td><code>bvsle(x, y)</code></td><td>Less or equal</td><td>Yes</td></tr>
+<tr><td><code>bvugt(x, y)</code></td><td><code>bvsgt(x, y)</code></td><td>Greater than</td><td>Planned</td></tr>
+<tr><td><code>bvuge(x, y)</code></td><td><code>bvsge(x, y)</code></td><td>Greater or equal</td><td>Planned</td></tr>
 </tbody>
 </table>
 </div>
@@ -466,18 +469,21 @@ define qword : BitVec(64) = bvzero(64)
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Category</th><th>Operations</th></tr>
+<tr><th>Category</th><th>Operations</th><th>Z3 Status</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Bitwise</strong></td><td><code>bvand</code>, <code>bvor</code>, <code>bvxor</code>, <code>bvnot</code></td></tr>
-<tr><td><strong>Arithmetic</strong></td><td><code>bvadd</code>, <code>bvsub</code>, <code>bvmul</code>, <code>bvneg</code>, <code>bvudiv</code>, <code>bvsdiv</code>, <code>bvurem</code></td></tr>
-<tr><td><strong>Shift</strong></td><td><code>bvshl</code>, <code>bvlshr</code>, <code>bvashr</code></td></tr>
-<tr><td><strong>Unsigned compare</strong></td><td><code>bvult</code>, <code>bvule</code>, <code>bvugt</code>, <code>bvuge</code></td></tr>
-<tr><td><strong>Signed compare</strong></td><td><code>bvslt</code>, <code>bvsle</code>, <code>bvsgt</code>, <code>bvsge</code></td></tr>
-<tr><td><strong>Construction</strong></td><td><code>bvzero</code>, <code>bvones</code>, <code>bvone</code>, <code>extract</code>, <code>zext</code>, <code>sext</code></td></tr>
+<tr><td><strong>Bitwise</strong></td><td><code>bvand</code>, <code>bvor</code>, <code>bvxor</code>, <code>bvnot</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Arithmetic</strong></td><td><code>bvadd</code>, <code>bvsub</code>, <code>bvmul</code>, <code>bvneg</code>, <code>bvudiv</code>, <code>bvsdiv</code>, <code>bvurem</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Shift</strong></td><td><code>bvshl</code>, <code>bvlshr</code>, <code>bvashr</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Unsigned compare</strong></td><td><code>bvult</code>, <code>bvule</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Signed compare</strong></td><td><code>bvslt</code>, <code>bvsle</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Construction</strong></td><td><code>bvzero</code>, <code>bvones</code>, <code>bvone</code>, <code>extract</code>, <code>zext</code>, <code>sext</code></td><td>Declared in stdlib; type inference supported</td></tr>
 </tbody>
 </table>
 </div>
+<blockquote>
+<p><strong>Implementation note:</strong> <code>bvugt</code>, <code>bvuge</code>, <code>bvsgt</code>, <code>bvsge</code> are declared in the type system but not yet translated in the Z3 backend — use negated <code>bvule</code>/<code>bvsle</code> instead. Construction operations (<code>bvzero</code>, <code>bvones</code>, <code>bvone</code>) and extraction/extension (<code>extract</code>, <code>zext</code>, <code>sext</code>) are recognized by the type checker but not yet natively translated to Z3’s bitvector sort.</p>
+</blockquote>
 <p>See <code>stdlib/bitvector.kleis</code> for the complete axiom set.</p>
 <h2 id="whats-next"><a class="header" href="#whats-next">What’s Next?</a></h2>
 <p>Learn about string operations and Z3’s string theory:</p>

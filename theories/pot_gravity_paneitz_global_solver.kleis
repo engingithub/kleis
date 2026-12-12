@@ -1,0 +1,600 @@
+// =============================================================================
+// Direct Newton Solver with Analytic Jacobian for (F, μ) Eigenpair
+// =============================================================================
+//
+// Equation:  K[e^φ](x) + μ Δ²φ(x) = 0,   x ∈ [0, X]
+//
+// Unknowns:  u = [φ₁, ..., φ_{N-1}, μ],  dim N
+// Residual:  R = [K₀ + μ(Δ²φ)₀, ..., K_{N-2} + μ(Δ²φ)_{N-2}, (Δφ)(X)]
+//
+// Bordered Jacobian:
+//   J = [ J_K[:,1:] + μ B  |  Δ²φ ]
+//       [     ∂(Δφ)(X)     |   0  ]
+//
+// J_K built from the generic convolution derivative identity:
+//   ∂[c e^{-aφ_i} C_p(i)] / ∂φ_j = -ca δ_{ij} e^{-aφ_i} C_p(i)
+//                                    - cp e^{-aφ_i} W_{ij} e^{-pφ_j}
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "pot_gravity_paneitz_diagnostic.kleis"
+
+// =============================================================================
+// UTILITY
+// =============================================================================
+
+define max_norm(v, m) =
+    list_fold(lambda mx idx .
+        let vi = abs(nth(v, floor(idx))) in
+        if vi > mx then vi else mx,
+        0.0, linspace(0, m - 1, m))
+
+// =============================================================================
+// NEWTONIAN WEIGHT MATRIX  W^N_{ij}
+// =============================================================================
+//
+// N_p(i) = Σ_j W^N_{ij} e^{-pφ_j}
+//        = (1/x_i) ∫₀^{x_i} x'² w dx' + ∫_{x_i}^X x' w dx'
+//
+// Trapezoidal quadrature coefficients, absorbing geometric factors.
+
+define build_wn(grid, n, dx) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            let xj = nth(grid, j) in
+            if j == 0 then 0.0
+            else if i == 0 then
+                if j < n - 1 then dx * xj else dx * xj / 2.0
+            else if j < i then dx * xj * xj / xi
+            else if j == i then
+                if i < n - 1 then dx * xi else dx * xi / 2.0
+            else if j < n - 1 then dx * xj
+            else dx * xj / 2.0,
+            linspace(0, n - 1, n)),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// LOGARITHMIC WEIGHT MATRIX  W^L_{ij}
+// =============================================================================
+//
+// L_p(i) = Σ_j W^L_{ij} e^{-pφ_j}
+//        = ∫₀^X [k₃(x_i, x') - ln X] x'² w dx'
+
+define build_wl(grid, n, dx, x_max) =
+    let ln_xm = ln(x_max) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            let xj = nth(grid, j) in
+            if j == 0 then 0.0
+            else
+                let h = (k3(xi, xj) - ln_xm) * xj * xj in
+                if j < n - 1 then h * dx else h * dx / 2.0,
+            linspace(0, n - 1, n)),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// CONVOLUTION  C_p(i) = Σ_j W_{ij} e^{-p φ_j}
+// =============================================================================
+
+define conv_p(W, phi, p, n) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_fold(lambda acc jdx .
+            let j = floor(jdx) in
+            acc + nth(nth(W, i), j) * exp(0.0 - p * nth(phi, j)),
+            0.0,
+            linspace(0, n - 1, n)),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// KERNEL FROM CONVOLUTIONS
+// =============================================================================
+//
+// K_i = 2 e^{-φ_i} N₃(i) + 6 e^{-3φ_i} N₁(i)
+//     - e^{-φ_i/2} L_{7/2}(i) - 7 e^{-7φ_i/2} L_{1/2}(i)
+
+define kernel_from_conv(cn3, cn1, cl72, cl12, phi, n) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let pi = nth(phi, i) in
+        2.0 * exp(0.0 - pi) * nth(cn3, i)
+        + 6.0 * exp(0.0 - 3.0 * pi) * nth(cn1, i)
+        - exp(0.0 - 0.5 * pi) * nth(cl72, i)
+        - 7.0 * exp(0.0 - 3.5 * pi) * nth(cl12, i),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// GENERIC TERM JACOBIAN
+// =============================================================================
+//
+// For the term  c e^{-aφ_i} C_p(i)  where  C_p(i) = Σ_j W_{ij} e^{-pφ_j} :
+//
+//   ∂/∂φ_j = -ca δ_{ij} e^{-aφ_i} C_p(i)  -  cp e^{-aφ_i} W_{ij} e^{-pφ_j}
+//
+// Applied once for each of the four terms in the kernel.
+
+define term_jacobian(c, a, p, W, conv, phi, n) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let ea = exp(0.0 - a * nth(phi, i)) in
+        let ci = nth(conv, i) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            let ep = exp(0.0 - p * nth(phi, j)) in
+            let diag = if i == j then (0.0 - c * a) * ea * ci else 0.0 in
+            diag + (0.0 - c * p) * ea * nth(nth(W, i), j) * ep,
+            linspace(0, n - 1, n)),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// FULL KERNEL JACOBIAN  (sum of 4 term contributions)
+// =============================================================================
+//
+// Term 1: c=2,  a=1,   p=3,   W=W^N, C=N₃
+// Term 2: c=6,  a=3,   p=1,   W=W^N, C=N₁
+// Term 3: c=-1, a=1/2, p=7/2, W=W^L, C=L_{7/2}
+// Term 4: c=-7, a=7/2, p=1/2, W=W^L, C=L_{1/2}
+
+define kernel_jacobian(W_N, W_L, cn3, cn1, cl72, cl12, phi, n) =
+    let j1 = term_jacobian(2.0, 1.0, 3.0, W_N, cn3, phi, n) in
+    let j2 = term_jacobian(6.0, 3.0, 1.0, W_N, cn1, phi, n) in
+    let j3 = term_jacobian(0.0 - 1.0, 0.5, 3.5, W_L, cl72, phi, n) in
+    let j4 = term_jacobian(0.0 - 7.0, 3.5, 0.5, W_L, cl12, phi, n) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            nth(nth(j1, i), j) + nth(nth(j2, i), j)
+            + nth(nth(j3, i), j) + nth(nth(j4, i), j),
+            linspace(0, n - 1, n)),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// RADIAL LAPLACIAN  Δ_r u = u'' + (2/r) u'
+// =============================================================================
+
+define compute_laplacian(grid, u, n, dx) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        if i == 0
+        then 6.0 * (nth(u, 1) - nth(u, 0)) / (dx * dx)
+        else if i == n - 1
+        then
+            let ui = nth(u, i) in
+            let um1 = nth(u, i - 1) in
+            let um2 = nth(u, i - 2) in
+            (ui - 2.0 * um1 + um2) / (dx * dx) + (ui - um2) / (dx * xi)
+        else
+            let up1 = nth(u, i + 1) in
+            let ui = nth(u, i) in
+            let um1 = nth(u, i - 1) in
+            (up1 - 2.0 * ui + um1) / (dx * dx) + (up1 - um1) / (dx * xi),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// BILAPLACIAN  Δ²u = Δ(Δu)
+// =============================================================================
+
+define compute_bilap(grid, u, n, dx) =
+    compute_laplacian(grid, compute_laplacian(grid, u, n, dx), n, dx)
+
+// =============================================================================
+// BILAPLACIAN MATRIX  B[i][k] = ∂(Δ²φ)_i / ∂φ_{k+1}
+// =============================================================================
+//
+// Built by applying Δ² to each unit vector e_{k+1}.
+// Returns N × (N-1) matrix: rows = grid points, cols = unknowns.
+
+define build_bilap_matrix(grid, n, dx) =
+    let m = n - 1 in
+    let cols = list_map(lambda kdx .
+        let k = floor(kdx) in
+        let ek = list_map(lambda idx .
+            if floor(idx) == k + 1 then 1.0 else 0.0,
+            linspace(0, n - 1, n)) in
+        compute_bilap(grid, ek, n, dx),
+        linspace(0, m - 1, m)) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_map(lambda kdx .
+            nth(nth(cols, floor(kdx)), i),
+            linspace(0, m - 1, m)),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// LAPLACIAN ROW AT X:  L_row[k] = ∂(Δφ)(X) / ∂φ_{k+1}
+// =============================================================================
+
+define build_lap_row_x(grid, n, dx) =
+    let m = n - 1 in
+    list_map(lambda kdx .
+        let k = floor(kdx) in
+        let ek = list_map(lambda idx .
+            if floor(idx) == k + 1 then 1.0 else 0.0,
+            linspace(0, n - 1, n)) in
+        nth(compute_laplacian(grid, ek, n, dx), n - 1),
+        linspace(0, m - 1, m))
+
+// =============================================================================
+// UNPACK: u = [φ₁,...,φ_{N-1},μ] → phi_full = [0, φ₁,...,φ_{N-1}]
+// =============================================================================
+
+define unpack_phi(u, n) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        if i == 0 then 0.0 else nth(u, i - 1),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// DIRECT RESIDUAL  R(φ, μ)
+// =============================================================================
+//
+// R_i = K_i + μ(Δ²φ)_i   for i = 0, ..., N-2
+// R_{N-1} = (Δφ)(X)       boundary condition
+
+define build_residual(phi, mu, W_N, W_L, grid, n, dx, x_max) =
+    let m = n - 1 in
+    let cn3 = conv_p(W_N, phi, 3.0, n) in
+    let cn1 = conv_p(W_N, phi, 1.0, n) in
+    let cl72 = conv_p(W_L, phi, 3.5, n) in
+    let cl12 = conv_p(W_L, phi, 0.5, n) in
+    let kv = kernel_from_conv(cn3, cn1, cl72, cl12, phi, n) in
+    let bilap = compute_bilap(grid, phi, n, dx) in
+    let lap_x = nth(compute_laplacian(grid, phi, n, dx), n - 1) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        if i < m then nth(kv, i) + mu * nth(bilap, i) else lap_x,
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// BORDERED JACOBIAN
+// =============================================================================
+//
+// J[i][k] for i<N-1, k<N-1:  J_K[i][k+1] + μ B[i][k]
+// J[i][N-1] for i<N-1:       (Δ²φ)_i
+// J[N-1][k] for k<N-1:       L_row[k]
+// J[N-1][N-1]:                0
+
+define build_jacobian(phi, mu, W_N, W_L, B_mat, L_row, grid, n, dx, x_max) =
+    let m = n - 1 in
+    let cn3 = conv_p(W_N, phi, 3.0, n) in
+    let cn1 = conv_p(W_N, phi, 1.0, n) in
+    let cl72 = conv_p(W_L, phi, 3.5, n) in
+    let cl12 = conv_p(W_L, phi, 0.5, n) in
+    let jk = kernel_jacobian(W_N, W_L, cn3, cn1, cl72, cl12, phi, n) in
+    let bilap = compute_bilap(grid, phi, n, dx) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        if i < m then
+            list_map(lambda kdx .
+                let k = floor(kdx) in
+                if k < m then
+                    nth(nth(jk, i), k + 1) + mu * nth(nth(B_mat, i), k)
+                else nth(bilap, i),
+                linspace(0, n - 1, n))
+        else
+            list_map(lambda kdx .
+                let k = floor(kdx) in
+                if k < m then nth(L_row, k) else 0.0,
+                linspace(0, n - 1, n)),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// GAUSSIAN ELIMINATION WITH PARTIAL PIVOTING
+// =============================================================================
+
+define gauss_solve(jac, rhs, m) =
+    let nc = m + 1 in
+    let aug = list_map(lambda idx .
+        let i = floor(idx) in
+        list_map(lambda jdx .
+            let j = floor(jdx) in
+            if j < m then nth(nth(jac, i), j)
+            else 0.0 - nth(rhs, i),
+            linspace(0, m, nc)),
+        linspace(0, m - 1, m)) in
+    let aug_e = list_fold(lambda mat kk .
+        let k = floor(kk) in
+        let pr = floor(list_fold(lambda best idx .
+            let i = floor(idx) in
+            if i >= k && abs(nth(nth(mat, i), k)) > abs(nth(nth(mat, floor(best)), k))
+            then i else best,
+            k, linspace(0, m - 1, m))) in
+        let ms = if pr == k then mat else
+            list_map(lambda idx .
+                let i = floor(idx) in
+                if i == k then nth(mat, pr)
+                else if i == pr then nth(mat, k)
+                else nth(mat, i),
+                linspace(0, m - 1, m)) in
+        let piv = nth(nth(ms, k), k) in
+        let mn = list_map(lambda idx .
+            let i = floor(idx) in
+            if i == k then
+                list_map(lambda jdx .
+                    nth(nth(ms, k), floor(jdx)) / piv,
+                    linspace(0, m, nc))
+            else nth(ms, i),
+            linspace(0, m - 1, m)) in
+        list_map(lambda idx .
+            let i = floor(idx) in
+            if i != k then
+                let fac = nth(nth(mn, i), k) in
+                list_map(lambda jdx .
+                    let j = floor(jdx) in
+                    nth(nth(mn, i), j) - fac * nth(nth(mn, k), j),
+                    linspace(0, m, nc))
+            else nth(mn, i),
+            linspace(0, m - 1, m)),
+        aug,
+        linspace(0, m - 1, m)) in
+    list_map(lambda idx .
+        nth(nth(aug_e, floor(idx)), m),
+        linspace(0, m - 1, m))
+
+// =============================================================================
+// LINE SEARCH HELPERS
+// =============================================================================
+
+define trial_norm(u, delta, lam, W_N, W_L, grid, n, dx, x_max) =
+    let m = n - 1 in
+    let ut = list_map(lambda k .
+        nth(u, floor(k)) + lam * nth(delta, floor(k)),
+        linspace(0, n - 1, n)) in
+    max_norm(build_residual(unpack_phi(ut, n), nth(ut, m),
+        W_N, W_L, grid, n, dx, x_max), n)
+
+define apply_step(u, delta, lam, n) =
+    list_map(lambda k .
+        nth(u, floor(k)) + lam * nth(delta, floor(k)),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// DAMPED NEWTON STEP
+// =============================================================================
+//
+// λ ∈ {1, 1/2, 1/4, 1/8, 1/16}.  Take the first λ that reduces ||R||.
+// If none works, reject the step (return current state).
+
+define newton_step(u, W_N, W_L, B_mat, L_row, grid, n, dx, x_max) =
+    let m = n - 1 in
+    let phi = unpack_phi(u, n) in
+    let mu = nth(u, m) in
+    let rv = build_residual(phi, mu, W_N, W_L, grid, n, dx, x_max) in
+    let nR = max_norm(rv, n) in
+    let jv = build_jacobian(phi, mu, W_N, W_L, B_mat, L_row, grid, n, dx, x_max) in
+    let delta = gauss_solve(jv, rv, n) in
+    if trial_norm(u, delta, 1.0, W_N, W_L, grid, n, dx, x_max) < nR
+    then apply_step(u, delta, 1.0, n)
+    else if trial_norm(u, delta, 0.5, W_N, W_L, grid, n, dx, x_max) < nR
+    then apply_step(u, delta, 0.5, n)
+    else if trial_norm(u, delta, 0.25, W_N, W_L, grid, n, dx, x_max) < nR
+    then apply_step(u, delta, 0.25, n)
+    else if trial_norm(u, delta, 0.125, W_N, W_L, grid, n, dx, x_max) < nR
+    then apply_step(u, delta, 0.125, n)
+    else if trial_norm(u, delta, 0.0625, W_N, W_L, grid, n, dx, x_max) < nR
+    then apply_step(u, delta, 0.0625, n)
+    else u
+
+// =============================================================================
+// JV-1: JACOBIAN VERIFICATION
+// =============================================================================
+//
+// 1. Verify matrix-based kernel matches functional kernel_residual
+// 2. Verify bilaplacian matrix reproduces compute_bilap
+// 3. Compare analytic Jacobian vs central-difference FD Jacobian
+//    Demand:  max |J_a - J_fd| / (1 + |J_fd|) < 1e-4
+
+example "JV-1: Jacobian verification" {
+    let n = 12 in
+    let x_max = 5.0 in
+    let dx = x_max / (n - 1) in
+    let grid = linspace(0.0, x_max, n) in
+    let m = n - 1 in
+
+    let W_N = build_wn(grid, n, dx) in
+    let W_L = build_wl(grid, n, dx, x_max) in
+    let B_mat = build_bilap_matrix(grid, n, dx) in
+    let L_row = build_lap_row_x(grid, n, dx) in
+
+    let phi_int = list_map(lambda k .
+        let xi = nth(grid, floor(k) + 1) in
+        0.0 - 0.1 * xi * xi,
+        linspace(0, m - 1, m)) in
+    let mu = 0.0 - 3000.0 in
+    let u = list_map(lambda k .
+        let i = floor(k) in
+        if i < m then nth(phi_int, i) else mu,
+        linspace(0, n - 1, n)) in
+    let phi = unpack_phi(u, n) in
+
+    out("=== JV-1: Jacobian Verification ===")
+    out("")
+
+    // --- Check 1: kernel consistency ---
+    out("Check 1: Matrix kernel vs functional kernel")
+    let f_vals = list_map(lambda k . exp(nth(phi, floor(k))),
+        linspace(0, n - 1, n)) in
+    let K_func = kernel_residual(grid, f_vals, n, dx, x_max) in
+    let cn3 = conv_p(W_N, phi, 3.0, n) in
+    let cn1 = conv_p(W_N, phi, 1.0, n) in
+    let cl72 = conv_p(W_L, phi, 3.5, n) in
+    let cl12 = conv_p(W_L, phi, 0.5, n) in
+    let K_mat = kernel_from_conv(cn3, cn1, cl72, cl12, phi, n) in
+    let k_err = max_norm(list_map(lambda k .
+        nth(K_func, floor(k)) - nth(K_mat, floor(k)),
+        linspace(0, n - 1, n)), n) in
+    let _ = out("  max |K_func - K_mat| =") in
+    out(k_err)
+
+    // --- Check 2: bilaplacian matrix consistency ---
+    out("")
+    out("Check 2: B_mat * phi vs compute_bilap")
+    let bilap_direct = compute_bilap(grid, phi, n, dx) in
+    let bilap_mat = list_map(lambda idx .
+        let i = floor(idx) in
+        list_fold(lambda acc kdx .
+            let k = floor(kdx) in
+            acc + nth(nth(B_mat, i), k) * nth(phi_int, k),
+            0.0, linspace(0, m - 1, m)),
+        linspace(0, n - 1, n)) in
+    let b_err = max_norm(list_map(lambda k .
+        nth(bilap_direct, floor(k)) - nth(bilap_mat, floor(k)),
+        linspace(0, n - 1, n)), n) in
+    let _ = out("  max |bilap_direct - bilap_mat| =") in
+    out(b_err)
+
+    // --- Check 3: analytic J vs FD J ---
+    out("")
+    out("Check 3: Analytic Jacobian vs FD Jacobian (eps=1e-7)")
+    let J_a = build_jacobian(phi, mu, W_N, W_L, B_mat, L_row,
+        grid, n, dx, x_max) in
+    let eps = 0.0000001 in
+    let J_fd_cols = list_map(lambda kdx .
+        let k = floor(kdx) in
+        let up = list_map(lambda i .
+            let ii = floor(i) in
+            if ii == k then nth(u, ii) + eps else nth(u, ii),
+            linspace(0, n - 1, n)) in
+        let um = list_map(lambda i .
+            let ii = floor(i) in
+            if ii == k then nth(u, ii) - eps else nth(u, ii),
+            linspace(0, n - 1, n)) in
+        let rp = build_residual(unpack_phi(up, n), nth(up, m),
+            W_N, W_L, grid, n, dx, x_max) in
+        let rm = build_residual(unpack_phi(um, n), nth(um, m),
+            W_N, W_L, grid, n, dx, x_max) in
+        list_map(lambda i .
+            (nth(rp, floor(i)) - nth(rm, floor(i))) / (2.0 * eps),
+            linspace(0, n - 1, n)),
+        linspace(0, n - 1, n)) in
+
+    let max_rel = list_fold(lambda mx kdx .
+        let k = floor(kdx) in
+        list_fold(lambda mx2 idx .
+            let i = floor(idx) in
+            let ja = nth(nth(J_a, i), k) in
+            let jf = nth(nth(J_fd_cols, k), i) in
+            let rel = abs(ja - jf) / (1.0 + abs(jf)) in
+            if rel > mx2 then rel else mx2,
+            mx,
+            linspace(0, n - 1, n)),
+        0.0,
+        linspace(0, n - 1, n)) in
+
+    let _ = out("  max |J_a - J_fd| / (1 + |J_fd|) =") in
+    out(max_rel)
+    out("")
+    if max_rel < 0.0001
+    then out("  PASS  (< 1e-4)")
+    else out("  FAIL  (>= 1e-4)")
+
+    0
+}
+
+// =============================================================================
+// NW-1: DIRECT NEWTON SOLVE
+// =============================================================================
+
+example "NW-1: Direct Newton solve" {
+    let n = 16 in
+    let x_max = 5.0 in
+    let dx = x_max / (n - 1) in
+    let grid = linspace(0.0, x_max, n) in
+    let m = n - 1 in
+
+    let W_N = build_wn(grid, n, dx) in
+    let W_L = build_wl(grid, n, dx, x_max) in
+    let B_mat = build_bilap_matrix(grid, n, dx) in
+    let L_row = build_lap_row_x(grid, n, dx) in
+
+    let phi0 = list_map(lambda k .
+        let xi = nth(grid, floor(k) + 1) in
+        0.0 - ln(1.0 + 0.05 * xi * xi),
+        linspace(0, m - 1, m)) in
+    let mu0 = 0.0 - 5000.0 in
+    let u0 = list_map(lambda k .
+        let i = floor(k) in
+        if i < m then nth(phi0, i) else mu0,
+        linspace(0, n - 1, n)) in
+
+    out("=== NW-1: Direct Newton Solve ===")
+    out("N=16, X=5, seed: phi=-ln(1+0.05x^2), mu=-5000")
+    out("")
+
+    let n_steps = 10 in
+    let u_final = list_fold(lambda u_curr step_idx .
+        let s = floor(step_idx) in
+        let phi_c = unpack_phi(u_curr, n) in
+        let mu_c = nth(u_curr, m) in
+        let rc = build_residual(phi_c, mu_c, W_N, W_L, grid, n, dx, x_max) in
+        let _ = out("Step") in
+        let _ = out(s) in
+        let _ = out("  ||R|| =") in
+        let _ = out(max_norm(rc, n)) in
+        let _ = out("  mu =") in
+        let _ = out(mu_c) in
+        newton_step(u_curr, W_N, W_L, B_mat, L_row, grid, n, dx, x_max),
+        u0,
+        linspace(0, n_steps - 1, n_steps)) in
+
+    let phi_f = unpack_phi(u_final, n) in
+    let mu_f = nth(u_final, m) in
+    let rf = build_residual(phi_f, mu_f, W_N, W_L, grid, n, dx, x_max) in
+    out("")
+    let _ = out("Final: ||R|| =") in
+    out(max_norm(rf, n))
+    let _ = out("  mu* =") in
+    out(mu_f)
+
+    let f_f = list_map(lambda k . exp(nth(phi_f, floor(k))),
+        linspace(0, n - 1, n)) in
+    let _ = out("  F(0) =") in
+    let _ = out(nth(f_f, 0)) in
+    let _ = out("  F(1) =") in
+    let i1 = floor(1.0 / dx + 0.5) in
+    let _ = out(nth(f_f, if i1 < n then i1 else m)) in
+    let _ = out("  F(X) =") in
+    out(nth(f_f, n - 1))
+
+    let f_seed = list_map(lambda x .
+        1.0 / (1.0 + 0.05 * x * x), grid) in
+    diagram(
+        plot(grid, f_f, color = "blue", label = "Newton F(x)"),
+        plot(grid, f_seed, color = "gray", label = "seed"),
+        title = "Direct Newton eigenpair",
+        xlabel = "x",
+        ylabel = "F(x)",
+        width = 14,
+        height = 8
+    )
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// This solver uses the DIRECT residual R = K + μΔ²φ with an ANALYTIC
+// Jacobian built from the generic convolution derivative identity.
+//
+// The bordered Jacobian has the structure expected for a nonlinear
+// eigenpair/BVP:
+//
+//   J = [ J_K + μB  |  Bφ  ]
+//       [   b_X^T   |   0  ]
+//
+// JV-1 validates that the analytic Jacobian matches FD to within 1e-4.
+// NW-1 runs damped Newton with line search on the full (φ, μ) system.
+//
+// Cross-validation: Chebyshev collocation solver (separate file) should
+// converge to the same (F, μ*) with spectral accuracy.
+//
+// =============================================================================

@@ -1,5 +1,8 @@
 # Unification Implementation in Kleis
 
+> **Working-tree status — 2026-12-11:** The theory MCP now includes an egg simplifier. This does not mean type unification has become e-unification; bit-vector width enforcement remains incomplete.
+> See [current implementation and validation status](../development/CURRENT_STATUS.md).
+
 **Date:** December 9, 2025  
 **Context:** Self-hosting implementation (Wire 2 fix)  
 **Reference:** `docs/type-system/UnifChapter.pdf`

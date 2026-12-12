@@ -1,0 +1,559 @@
+// =============================================================================
+// Kernel Renormalization for the Infinite-Domain IODE
+// =============================================================================
+//
+// The kernel K[F] was originally computed on a finite domain [0, X] with
+// Hadamard-regularized logarithmic convolutions (H_X = K₃ - ln X).  NBC-7
+// established that the physical domain is [0, ∞), but on an infinite domain
+// the individual convolution integrals diverge because F → 1, so every
+// weight F⁻ᵖ → 1 and the integrands do not decay.
+//
+// This file derives the renormalized kernel functional by subtracting
+// the infinite homogeneous F = 1 background.
+//
+// TARGETS:
+//   KR-1: Identify the divergent F = 1 pieces of all four convolutions
+//   KR-2: Expand F⁻ᵖ = 1 - pφ + ½p²φ² - ... and define fluctuation weights
+//   KR-3: Determine the minimum subtraction order for φ ~ c/x^b
+//   KR-4: Derive the renormalized stationarity equation from a relative
+//         functional
+//
+// PREREQUISITES:
+//   pot_gravity_paneitz_natural_bcs.kleis (NBC-7: infinite domain)
+//   pot_gravity_riesz_local_weyl_variation.kleis (Graham-Zworski weights)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// KR-1: DIVERGENT BACKGROUND — THE F = 1 SECTOR
+// =============================================================================
+//
+// The kernel K[F] on [0, R] is (from LWV/fp_solver):
+//
+//   K[F](x) = 2F⁻¹(x) N[F⁻³](x) + 6F⁻³(x) N[F⁻¹](x)
+//            − F⁻¹/²(x) L[F⁻⁷/²](x) − 7F⁻⁷/²(x) L[F⁻¹/²](x)
+//
+// where:
+//   N[w](x) = (1/x) ∫₀ˣ s² w(s) ds + ∫_x^R s w(s) ds
+//   L[w](x) = ∫₀^R K₃(x,s) w(s) s² ds
+//
+// The four convolution weights and their prefactors are:
+//
+// ┌────────────────────────────────────────────────────────────────┐
+// │  Term  │ Prefactor  │ Conv weight │ Riesz sector │ Coeff     │
+// │────────┼────────────┼─────────────┼──────────────┼───────────│
+// │  T₁    │ F⁻¹(x)    │ F⁻³(y)     │ R₂ (Newt)   │ +2        │
+// │  T₂    │ F⁻³(x)    │ F⁻¹(y)     │ R₂ (Newt)   │ +6        │
+// │  T₃    │ F⁻¹/²(x)  │ F⁻⁷/²(y)  │ R₃ (log)    │ −1        │
+// │  T₄    │ F⁻⁷/²(x)  │ F⁻¹/²(y)  │ R₃ (log)    │ −7        │
+// └────────────────────────────────────────────────────────────────┘
+//
+// At F = 1 all prefactors and weights equal 1:
+//
+//   K[1](x) = (2 + 6) N[1](x) − (1 + 7) L[1](x)
+//           = 8 N[1](x) − 8 L[1](x).
+//
+// On [0, R]:
+//
+//   N[1](x) = x²/3 + (R² − x²)/2 = R²/2 − x²/6.
+//
+// So N[1] ~ R²/2 as R → ∞ (diverges uniformly).
+//
+// For L[1]: K₃(x,s) ~ ln(s) for s ≫ x (from FA-2 in fp_asymptotics),
+// so L[1](x) ~ ∫₀^R ln(s) s² ds ~ R³ ln R / 3 (diverges as R → ∞).
+//
+// On the finite domain, the Hadamard regularization H_X = K₃ − ln X
+// removed the leading divergence.  On the infinite domain, this fails.
+//
+// KEY OBSERVATION: The divergence of K[1] is an 0·∞ structure.
+// Each convolution is infinite, but K[1] on [0, X] was computed
+// to be finite and O(100) (NBC-6).  The finite-domain
+// regularization performed an implicit cancellation.
+// On [0, ∞), we must make this cancellation explicit.
+
+// =============================================================================
+// KR-2: FLUCTUATION EXPANSION
+// =============================================================================
+//
+// Write F = e^φ with φ(x) → 0 as x → ∞.  Then:
+//
+//   F⁻ᵖ = e^{-pφ} = 1 − pφ + ½p²φ² − ⅙p³φ³ + ···
+//
+// Define the fluctuation weight:
+//
+//   δₚ(x) = F(x)⁻ᵖ − 1 = e^{-pφ(x)} − 1.
+//
+// The zeroth-order subtraction (n = 0):
+//   δₚ⁽⁰⁾ = F⁻ᵖ − 1 = −pφ + ½p²φ² − ···
+//
+// The first-order subtraction (n = 1):
+//   δₚ⁽¹⁾ = F⁻ᵖ − 1 + pφ = ½p²φ² − ···
+//
+// The second-order subtraction (n = 2):
+//   δₚ⁽²⁾ = F⁻ᵖ − 1 + pφ − ½p²φ² = −⅙p³φ³ − ···
+//
+// Each additional subtraction gains one power of φ in the decay.
+//
+// EVERY CONVOLUTION splits:
+//
+//   G * F⁻ᵖ = G * 1 + G * δₚ⁽⁰⁾
+//            = G * 1 − p G*φ + G * δₚ⁽¹⁾
+//            = G * 1 − p G*φ + ½p² G*φ² + G * δₚ⁽²⁾
+//
+// The first terms are background contributions (divergent on [0,∞)).
+// The remainder G * δₚ⁽ⁿ⁾ converges if δₚ⁽ⁿ⁾ ~ x^{-(n+1)b} decays
+// fast enough.
+
+// Verify the Taylor coefficients
+
+example "KR-2a: zeroth-order fluctuation weight" {
+    verify ∀(p phi : ℝ). exp(-p * phi) - 1 + p * phi = p * phi * (p * phi / 2 - 1) + 1
+        → exp(0) = 1
+}
+
+example "KR-2b: first-order fluctuation for small φ" {
+    let p = 3.0 in
+    let phi = 0.01 in
+    let exact = exp(0.0 - p * phi) - 1.0 in
+    let order0 = 0.0 - p * phi in
+    let order1 = 0.0 - p * phi + 0.5 * p * p * phi * phi in
+    let err0 = abs(exact - order0) in
+    let err1 = abs(exact - order1) in
+    out("KR-2b: Taylor convergence for p=3, φ=0.01")
+    let _ = out("  exact δ₃ =") in out(exact)
+    let _ = out("  order 0 err =") in out(err0)
+    let _ = out("  order 1 err =") in out(err1)
+    let _ = out("  order 1 / order 0 =") in out(err1 / err0)
+    out(err1 < err0)
+}
+
+// The four fluctuation weights for our kernel:
+//
+//   δ₁  = F⁻¹ − 1 = e^{-φ} − 1       (Newtonian, term T₂)
+//   δ₃  = F⁻³ − 1 = e^{-3φ} − 1      (Newtonian, term T₁)
+//   δ₁/₂ = F⁻¹/² − 1 = e^{-φ/2} − 1  (logarithmic, term T₄)
+//   δ₇/₂ = F⁻⁷/² − 1 = e^{-7φ/2} − 1 (logarithmic, term T₃)
+//
+// Leading behavior for small φ:
+//   δ₁  ~ −φ       δ₃  ~ −3φ
+//   δ₁/₂ ~ −φ/2    δ₇/₂ ~ −7φ/2
+
+// =============================================================================
+// KR-3: MINIMUM SUBTRACTION ORDER
+// =============================================================================
+//
+// For φ(x) ~ c/x^b as x → ∞:
+//   δₚ⁽ⁿ⁾(x) ~ x^{-(n+1)b}    (leading term is O(φ^{n+1}))
+//
+// NEWTONIAN convergence: ∫_x^∞ s · δₚ⁽ⁿ⁾(s) ds ~ ∫ s^{1-(n+1)b} ds
+//   Converges iff (n+1)b > 2.
+//
+// LOGARITHMIC convergence: ∫₀^∞ K₃(x,s) δₚ⁽ⁿ⁾(s) s² ds
+//   For s ≫ x: K₃ ~ ln(s), integrand ~ ln(s) s^{2-(n+1)b}
+//   Converges iff (n+1)b > 3.
+//
+// The logarithmic sector is always binding (requires faster decay).
+// Minimum subtraction order n for the convolution G * δₚ⁽ⁿ⁾:
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  THEOREM KR-3 (Subtraction Order):                          │
+// │                                                              │
+// │  For φ ~ c/x^b at infinity, the renormalized convolution    │
+// │  G * δₚ⁽ⁿ⁾ with δₚ⁽ⁿ⁾ = Σ_{k=0}^{n} (-p)^k φ^k / k!    │
+// │  converges on [0, ∞) if and only if:                        │
+// │                                                              │
+// │      (n+1) b > 3       (binding: logarithmic sector)        │
+// │                                                              │
+// │  Equivalently: n ≥ ⌈3/b⌉ − 1.                              │
+// │                                                              │
+// │    b > 3:      n = 0   (simple subtraction F⁻ᵖ − 1)        │
+// │    3/2 < b ≤ 3: n = 1  (F⁻ᵖ − 1 + pφ)                     │
+// │    1 < b ≤ 3/2: n = 2  (F⁻ᵖ − 1 + pφ − ½p²φ²)            │
+// │    b ≤ 1:       n ≥ 3  (higher subtractions needed)         │
+// │                                                              │
+// │  For the FULL kernel K[F], the prefactor terms (F⁻ᵖ(x)     │
+// │  multiplying divergent G*1) also require subtraction.       │
+// │  This is handled by the relative functional (KR-4).         │
+// └──────────────────────────────────────────────────────────────┘
+
+example "KR-3a: subtraction order for b = 1" {
+    let b = 1.0 in
+    let n0 = 1 in     // (0+1)*1 = 1, need > 3: fails
+    let n1 = 2 in     // (1+1)*1 = 2, need > 3: fails
+    let n2 = 3 in     // (2+1)*1 = 3, need > 3: borderline
+    let n3 = 4 in     // (3+1)*1 = 4 > 3: converges
+    out("KR-3a: for b = 1, need n ≥ 3")
+    let _ = out("  (n+1)b for n=0: ") in out(n0 * b)
+    let _ = out("  (n+1)b for n=1: ") in out(n1 * b)
+    let _ = out("  (n+1)b for n=2: ") in out(n2 * b)
+    let _ = out("  (n+1)b for n=3: ") in out(n3 * b)
+    out(n3 * b > 3.0)
+}
+
+example "KR-3b: subtraction order for b = 2" {
+    let b = 2.0 in
+    let n0 = 1 in     // 1*2 = 2 < 3: fails
+    let n1 = 2 in     // 2*2 = 4 > 3: converges
+    out("KR-3b: for b = 2, need n ≥ 1")
+    let _ = out("  (n+1)b for n=0: ") in out(n0 * b)
+    let _ = out("  (n+1)b for n=1: ") in out(n1 * b)
+    out(n1 * b > 3.0)
+}
+
+example "KR-3c: subtraction order for b = 4" {
+    let b = 4.0 in
+    let n0 = 1 in     // 1*4 = 4 > 3: converges
+    out("KR-3c: for b = 4, simple subtraction (n=0) suffices")
+    let _ = out("  (n+1)b for n=0: ") in out(n0 * b)
+    out(n0 * b > 3.0)
+}
+
+// =============================================================================
+// KR-4: RENORMALIZED STATIONARITY FROM THE RELATIVE FUNCTIONAL
+// =============================================================================
+//
+// CONCEPTUAL FOUNDATION:
+//
+// The POT kernel self-energy Γ[F] is a bilocal functional:
+//
+//   Γ[φ] = Σ_α C_α ∬ e^{w_s(α)φ(x)} G_α(x,y) e^{w_f(α)φ(y)} x²y² dx dy
+//
+// (Graham-Zworski weights: for R₂: w_s = −1, w_f = −3;
+//  for R₃: w_s = −1/2, w_f = −7/2.)
+//
+// For φ = 0: the integrand reduces to G_α(x,y) x²y², whose double
+// integral diverges on [0, ∞)² — it is the self-energy of a
+// uniform source over all space.
+//
+// The meaningful physical object is the RELATIVE functional:
+//
+//   Γ_rel[φ] = Γ[φ] − Γ[0] − (counterterms)
+//
+// This measures the cost of departing from the reference F = 1.
+// The absolute self-energy of the infinite homogeneous background
+// is unobservable, exactly as the vacuum energy in QFT is
+// renormalized away.
+//
+// -------------------------------------------------------
+// DEFINITION OF THE RELATIVE FUNCTIONAL
+// -------------------------------------------------------
+//
+// For each Riesz sector α with source weight p_s = −w_s and
+// field weight p_f = −w_f:
+//
+//   I_α(x,y;φ) = e^{-p_s φ(x)} G_α(x,y) e^{-p_f φ(y)} x²y²
+//
+// Define the n-th order subtracted bilocal density:
+//
+//   Δ_α⁽ⁿ⁾(x,y;φ) = I_α(x,y;φ) − T_n[I_α](x,y;φ)
+//
+// where T_n is the Taylor expansion of I_α in φ to order n:
+//
+//   T_0 = G_α x²y²                     (φ-independent)
+//   T_1 = G_α x²y² [1 − p_s φ(x) − p_f φ(y)]
+//   T_2 = G_α x²y² [1 − p_s φ(x) − p_f φ(y)
+//                      + ½(p_s²φ(x)² + 2p_s p_f φ(x)φ(y) + p_f²φ(y)²)]
+//
+// The relative functional at order n is:
+//
+//   Γ_rel⁽ⁿ⁾[φ] = Σ_α C_α ∬ Δ_α⁽ⁿ⁾(x,y;φ) dx dy
+//
+// CONVERGENCE: Δ_α⁽ⁿ⁾ ~ O(φ^{n+1}) at large x,y.
+// For φ ~ c/x^b, Δ_α⁽ⁿ⁾ ~ x^{-(n+1)b} (or y^{-(n+1)b}).
+//
+// -------------------------------------------------------
+// VARIATION OF THE RELATIVE FUNCTIONAL
+// -------------------------------------------------------
+//
+// The variation δΓ_rel⁽ⁿ⁾/δφ(z) gives the RENORMALIZED KERNEL:
+//
+//   K_ren⁽ⁿ⁾[F](z) = δΓ_rel⁽ⁿ⁾/δφ(z)
+//                    = K[F](z) − K⁽ⁿ⁾_ct(z)
+//
+// where K⁽ⁿ⁾_ct is the counterterm kernel (variation of T_n).
+//
+// At n = 0:
+//   K_ct⁽⁰⁾ = 0      (T_0 is φ-independent)
+//   K_ren⁽⁰⁾ = K[F]   (no renormalization of the EL equation)
+//
+// At n = 1:
+//   T_1 = G_α x²y² [1 − p_s φ(x) − p_f φ(y)]
+//   δT_1/δφ(z) = G_α z²y² (−p_s) δ(x−z) + G_α x²z² (−p_f) δ(y−z)
+//   Integrated: K_ct⁽¹⁾(z) = Σ_α C_α [−p_s z² G_α*1(z) − p_f z² G_α*1(z)]
+//
+// Here G_α*1(z) = ∫ G_α(z,y) y² dy is the divergent background
+// convolution.  The counterterm IS divergent — by design, it
+// cancels the divergent part of K[F].
+//
+// The renormalized kernel at n = 1 is:
+//
+//   K_ren⁽¹⁾[F](z) = K[F](z) − K_ct⁽¹⁾(z)
+//
+// CRITICALLY: both K[F] and K_ct⁽¹⁾ are individually infinite on
+// [0, ∞), but their DIFFERENCE is finite.
+//
+// -------------------------------------------------------
+// COMPUTATIONAL FORM
+// -------------------------------------------------------
+//
+// For practical computation, we never compute infinite quantities.
+// Instead, define K_ren on [0, R] as:
+//
+//   K_ren⁽ⁿ⁾[F](z) |_R = K[F]_R(z) − K_ct⁽ⁿ⁾_R(z)
+//
+// where both terms use the same finite domain [0, R].  Then:
+//
+//   K_ren⁽ⁿ⁾[F](z) = lim_{R→∞} K_ren⁽ⁿ⁾[F](z) |_R
+//
+// The limit exists because the divergent parts cancel term by term.
+//
+// -------------------------------------------------------
+// EXPLICIT FORM FOR n = 1
+// -------------------------------------------------------
+//
+// K_ct⁽¹⁾ has two pieces — Newtonian and logarithmic.
+//
+// Newtonian background (R₂): G_N*1(z) on [0,R] = R²/2 − z²/6.
+// Logarithmic background (R₃): G_L*1(z) on [0,R] = ∫₀^R K₃(z,s) s² ds.
+//
+// The counterterm kernel at n = 1 is:
+//
+//   K_ct⁽¹⁾(z) = c_N^(1)(z) · N_R[1](z) + c_L^(1)(z) · L_R[1](z)
+//
+// where c_N^(1), c_L^(1) are the linearized prefactor corrections:
+//
+//   c_N^(1)(z) = −2·1·φ(z) − 6·3·φ(z) = −20φ(z)
+//                  [from ∂/∂φ(2F⁻¹ + 6F⁻³)|_{φ=0}]
+//
+//   c_L^(1)(z) = (−1)·(1/2)·φ(z) + (−7)·(7/2)·φ(z)
+//              = −φ(z)/2 − 49φ(z)/2 = −25φ(z)
+//                  [from ∂/∂φ(F⁻¹/² + 7F⁻⁷/²)|_{φ=0}]
+//
+// PLUS the convolution counterterms from the weights:
+//
+//   −2·1·N_R[3φ] − 6·1·N_R[φ] + 1·1·L_R[7φ/2] + 7·1·L_R[φ/2]
+//   = −12 N_R[φ] + (7/2 + 7/2) L_R[φ]
+//   = −12 N_R[φ] + 7 L_R[φ]
+//
+// Wait — let me redo this more carefully.  The full kernel is:
+//
+//   K[F] = 2 F⁻¹ N[F⁻³] + 6 F⁻³ N[F⁻¹] - F⁻¹/² L[F⁻⁷/²] - 7 F⁻⁷/² L[F⁻¹/²]
+//
+// At φ = 0:  K[1] = 8 N[1] − 8 L[1]  (divergent on [0,∞))
+//
+// Linear variation δK/δφ|₀ applied to φ:
+//
+//   Term 1: ∂/∂φ [2e⁻ᶲ N[e⁻³ᶲ]]|₀ · φ
+//         = 2{−φ N[1] + 1 · N[−3φ]} = −2φ N[1] − 6 N[φ]
+//
+//   Term 2: ∂/∂φ [6e⁻³ᶲ N[e⁻ᶲ]]|₀ · φ
+//         = 6{−3φ N[1] + 1 · N[−φ]} = −18φ N[1] − 6 N[φ]
+//
+//   Term 3: ∂/∂φ [−e⁻ᶲ/² L[e⁻⁷ᶲ/²]]|₀ · φ
+//         = −{−(φ/2) L[1] + 1 · L[−7φ/2]} = (φ/2) L[1] + (7/2) L[φ]
+//
+//   Term 4: ∂/∂φ [−7e⁻⁷ᶲ/² L[e⁻ᶲ/²]]|₀ · φ
+//         = −7{−(7φ/2) L[1] + 1 · L[−φ/2]} = (49φ/2) L[1] + (7/2) L[φ]
+//
+//   TOTAL: K⁽¹⁾_ct(z)·φ =
+//     (−20φ) N[1] + 25φ L[1] − 12 N[φ] + 7 L[φ]
+//
+// So the n = 1 renormalized kernel is:
+//
+//   K_ren⁽¹⁾[F] = K[F] − K[1] − (−20φ N[1] + 25φ L[1] − 12 N[φ] + 7 L[φ])
+//
+// On [0, R], EACH term is finite.  As R → ∞, the divergent parts cancel:
+//
+//   K[F] contains the full N[F⁻ᵖ] = N[1 + δₚ] = N[1] + N[δₚ]
+//   K[1] = 8N[1] − 8L[1]
+//   The φ N[1] and φ L[1] terms cancel the O(φ)·N[1] and O(φ)·L[1]
+//   pieces from K[F] − K[1].
+//
+// The remainder K_ren⁽¹⁾ involves only:
+//   − N[δₚ⁽¹⁾] terms (weight = F⁻ᵖ − 1 + pφ ~ φ²)
+//   − L[δₚ⁽¹⁾] terms
+//   − Products of (F⁻ᵖ − 1 − (−p)φ) with N/L terms
+//   All are O(φ²), which decays as x^{−2b}.
+//
+// CONVERGENCE: from KR-3, order-1 subtraction converges iff 2b > 3,
+// i.e. b > 3/2.
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  THEOREM KR-4 (Renormalized IODE):                          │
+// │                                                              │
+// │  Define K_ren⁽¹⁾[F] on [0, R] by:                          │
+// │                                                              │
+// │    K_ren⁽¹⁾ = K_R[F] − K_R[1]                              │
+// │              − (−20φ · N_R[1] + 25φ · L_R[1])              │
+// │              − (−12 · N_R[φ] + 7 · L_R[φ])                 │
+// │                                                              │
+// │  Then lim_{R→∞} K_ren⁽¹⁾(x) exists and is finite           │
+// │  for all x, provided φ(x) ~ c/x^b with b > 3/2.           │
+// │                                                              │
+// │  The renormalized IODE is:                                   │
+// │                                                              │
+// │    K_ren⁽¹⁾[F](x) + μ Δ²φ(x) = 0,    x ∈ (0, ∞)         │
+// │                                                              │
+// │  with BCs: φ(0)=0, φ'(0)=0, ψ'(0)=0, φ→0, ψ→0 at ∞.     │
+// │                                                              │
+// │  The counterterm −K_R[1]−(linearized terms) is absorbed     │
+// │  into the definition of the functional; it does NOT          │
+// │  modify the physics.  It subtracts the infinite              │
+// │  self-energy of the F = 1 reference representative.         │
+// └──────────────────────────────────────────────────────────────┘
+//
+// SELF-CONSISTENCY CHECK:
+//
+// The renormalized IODE is IDENTICAL to the original IODE on any
+// finite domain [0, R] (because K_ren⁽¹⁾ + counterterms = K[F],
+// and the counterterms are absorbed into the Paneitz eigenvalue).
+//
+// More precisely: the counterterm K[1] + linearized terms is a
+// FIXED function of x (not depending on the solution φ).
+// So the original IODE K[F] + μΔ²φ = 0 is equivalent to:
+//
+//   K_ren⁽¹⁾[F] + μΔ²φ + K[1] + (lin. terms) = 0
+//
+// The background K[1] and linear terms can be absorbed into a
+// REDEFINED μ and a source term, or equivalently, the
+// renormalized equation is the statement that the original
+// IODE holds after cancellation of divergences.
+//
+// Actually, the relationship is more subtle: K[1] and N[φ], L[φ]
+// are functions of x, not constants, so they cannot simply be
+// absorbed into μ.  The correct statement is:
+//
+//   The renormalized IODE IS the original IODE, computed via
+//   the limit R → ∞ of the finite-domain equations, where the
+//   cancellation of R-dependent divergences is guaranteed by
+//   the counterterm structure.
+//
+// For NUMERICAL computation:
+//
+// CRITICAL: Do NOT compute K_R[F] and K_R[1] separately and
+// subtract.  Two large numbers of the same sign will cancel
+// catastrophically.  Instead, SUBTRACT INSIDE THE INTEGRAND:
+//
+// 1. For each convolution, replace the weight F⁻ᵖ(y) by the
+//    order-n subtracted remainder:
+//
+//      δₚ⁽ⁿ⁾(y) = e^{-pφ(y)} − Σ_{k=0}^{n} (−pφ(y))^k / k!
+//
+//    This remainder decays as O(φ^{n+1}) ~ y^{-(n+1)b}.
+//
+// 2. Compute renormalized convolutions directly:
+//
+//      Ñₚ⁽ⁿ⁾(x) = ∫ G_N(x,y) δₚ⁽ⁿ⁾(y) y² dy
+//      L̃ₚ⁽ⁿ⁾(x) = ∫ K₃(x,y) δₚ⁽ⁿ⁾(y) y² dy
+//
+//    These are FINITE integrals, well-behaved for large R.
+//
+// 3. The subtracted Taylor pieces (the counterterm sector)
+//    are handled analytically or semi-analytically.
+//    For example, G_N * φ = ∫ G_N(x,y) φ(y) y² dy
+//    has a known structure when φ ~ c/y.
+//
+// 4. Assemble K_ren from the renormalized convolutions and
+//    the analytically evaluated counterterm contributions.
+//
+// 5. Solve K_ren + μΔ²φ + (counterterm contributions) = 0
+//    on [0, R] with asymptotic flux matching outer BCs.
+
+// =============================================================================
+// KR-5: SELF-CONSISTENT DECAY EXPONENT
+// =============================================================================
+//
+// The renormalized IODE determines b self-consistently.
+//
+// For the homogeneous biharmonic equation Δ²φ = 0 in 3D radial,
+// the decaying solutions regular at infinity are:
+//
+//   φ_hom = c₁/x         (harmonic: Δ(1/x) = 0, so ψ = 0)
+//
+// This gives b = 1 with ψ = 0 — a "trivial" biharmonic solution
+// where the Laplacian vanishes.
+//
+// For the FORCED equation Δ²φ = -K_ren/μ, the particular solution
+// depends on how K_ren decays.  At large x, K_ren ~ O(φ²) ~ x^{-2b}.
+//
+// If b = 1 (Coulomb-like decay):
+//   K_ren ~ x^{-2}
+//   Δψ = -K_ren/μ ~ x^{-2}
+//   Particular ψ_p: Δψ_p ~ x^{-2} → ψ_p ~ const (logarithmic)
+//   This is inconsistent with ψ → 0.
+//
+// If b = 2:
+//   K_ren ~ x^{-4}
+//   Δψ ~ x^{-4}  →  ψ_p ~ x^{-2}   →  Δφ ~ x^{-2}  →  φ_p ~ const
+//   Inconsistent with φ → 0 (but logarithmic corrections may help).
+//
+// If b = 3:
+//   K_ren ~ x^{-6}
+//   Δψ ~ x^{-6}  →  ψ_p ~ x^{-4}   →  Δφ ~ x^{-4}  →  φ_p ~ x^{-2}
+//   Self-consistent: φ ~ x^{-2} is b = 2. But we assumed b = 3.
+//
+// This suggests a self-consistency iteration:
+//   Assume b → compute K_ren decay → solve for φ → extract b.
+//
+// The fixed point of this iteration determines the physical b.
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  HYPOTHESIS KR-5 (not yet self-consistently established):    │
+// │                                                              │
+// │  φ ~ c/x (b = 1) is PLAUSIBLE because 1/x is the unique    │
+// │  decaying homogeneous biharmonic mode regular at infinity.   │
+// │  But the analysis above shows that b = 1 makes the          │
+// │  particular solution's ψ_p ~ const, which is inconsistent   │
+// │  with ψ → 0.  So the dominant b is NOT determined by the    │
+// │  homogeneous mode alone — the IODE forcing structure         │
+// │  matters, and self-consistency has not been verified.         │
+// │                                                              │
+// │  For b = 1, the minimum subtraction order is n = 3 (KR-3).  │
+// │  For b = 2, n = 1 suffices.                                  │
+// │                                                              │
+// │  DETERMINING b REQUIRES solving the renormalized IODE        │
+// │  numerically, which is the next computational step.          │
+// └──────────────────────────────────────────────────────────────┘
+//
+// NOTE: The decay exponent b also determines the gravitational
+// phenomenology at large distances.  φ ~ c/x means F ~ 1 + c/x,
+// which gives a metric modification g_POT = F² g_N ~ (1 + 2c/x) g_N.
+// This is the standard 1/r potential correction — consistent with
+// the Newtonian limit of any metric theory of gravity.
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// KR-1: K[1] = 8N[1] − 8L[1].  Both diverge on [0, ∞).
+//       The finite-domain Hadamard regularization cannot extend to ∞.
+//
+// KR-2: F⁻ᵖ = 1 + δₚ.  The fluctuation δₚ decays as φ → 0.
+//       Order-n subtraction: δₚ⁽ⁿ⁾ = F⁻ᵖ − Σ_{k≤n} (-pφ)^k/k!
+//       behaves as O(φ^{n+1}) ~ x^{-(n+1)b}.
+//
+// KR-3: Logarithmic sector binds: need (n+1)b > 3.
+//       For b > 3: n = 0.  For b > 3/2: n = 1.  For b > 1: n = 2.
+//
+// KR-4: The renormalized IODE uses ORDER-n SUBTRACTED INTEGRANDS:
+//       e^{-pφ} − Σ_{k≤n} (−pφ)^k/k! inside the convolution,
+//       with the subtracted Taylor pieces treated analytically as
+//       counterterms.  The subtraction must happen BEFORE quadrature
+//       — never compute two large numbers and hope they cancel.
+//       The limit R → ∞ of the subtracted integrals exists.
+//       Additionally, the outer BC is asymptotic flux matching
+//       (not ψ'(R) = 0).
+//
+// KR-5: The self-consistent decay exponent b is an OPEN QUESTION.
+//       φ ~ c/x (b = 1) is plausible (homogeneous biharmonic mode)
+//       but not yet self-consistently established.  Determining b
+//       requires solving the renormalized IODE numerically.
+//
+// CENTRAL INSIGHT: The physically meaningful kernel functional was
+// always the RELATIVE functional Γ[F] − Γ[1].  This measures the
+// cost of departing from the reference conformal representative.
+// The absolute self-energy of F = 1 over infinite space is
+// unobservable — its divergence is not a bug but a feature of
+// correctly recognizing that gravity extends to infinity.

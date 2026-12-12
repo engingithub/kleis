@@ -1,0 +1,353 @@
+// =============================================================================
+// Metric Representative Selection and the B-Dependent Scale Fork
+// =============================================================================
+//
+// The gravity program has established:
+//
+//   G_POT⁺ = C₁A [even Riesz tower] + C₂B [odd Riesz tower] + S
+//
+//   [g]_POT = [g]_N        (B ∉ conformal class)
+//   a_POT ≠ a_N            (B ∈ massive dynamics)
+//   null paths: same       (conformal invariance)
+//
+// But to determine FULL optical observables (magnification, shear,
+// convergence, time delay), we need a METRIC REPRESENTATIVE:
+//
+//   [g]  →  g = Ω² g_ref
+//
+// This file formalizes the fork:
+//
+//   Does B enter the conformal scale Ω?
+//
+// BRANCH A (Ω independent of B):
+//   g_POT = g_N. Full optical lensing identical. The null-path
+//   discriminant becomes a COMPLETE lensing discriminant. B mimics
+//   dark matter dynamically but NOT optically. Strong prediction.
+//
+// BRANCH B (Ω depends on B):
+//   g_POT = Ω_B² g_N ≠ g_N. Null paths still identical (conformal
+//   invariance), but area distances, magnification, convergence
+//   acquire B-dependence. The R₃⁺ sector could potentially mimic
+//   dark matter BOTH dynamically and optically.
+//
+// THE DECISIVE PROPOSITIONS:
+//
+//   MR-1: B ∉ [g]                         (established)
+//   MR-2: B →? Ω_B                        (the fork)
+//   MR-3: optical consequences of each branch
+//
+// CONNECTION TO PAPER 3:
+//
+//   pot_metric_coherence.kleis (Paper 3) established the projective
+//   scale quotient: conformal scale modulo ℝ₊. The dimensional
+//   quotient paper extended this to the full physical parameter
+//   space P_F. The metric representative selection map
+//
+//     (K, [g]) → g
+//
+//   is exactly the missing scale-selection arrow that those papers
+//   identified but did not resolve. B now provides a concrete
+//   gravitational datum that may participate in that map.
+//
+// DEPENDENCIES:
+//   - pot_gravity_cartan_separation.kleis: B ∉ [g]
+//   - pot_gravity_lensing_test.kleis: null-path discriminant
+//   - pot_metric_coherence.kleis: scale quotient framework
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. TYPES AND OPERATIONS
+// -------------------------------------------------------
+
+data ConformalClass = CC(ℤ)
+data GreenKernel = GK(ℤ)
+
+operation conformal_class : GreenKernel → ConformalClass
+
+operation k_newton : GreenKernel
+operation k_pot : GreenKernel
+
+// Conformal scale factor: selects representative from [g].
+// g_B = Ω_B² g_N, where g_N is the Newtonian representative.
+// Ω_B(r) is a function of position; we model it at a given r.
+operation omega : ℝ → ℝ → ℝ → ℝ   // (A, B, r) → Ω_B(r)
+
+// Area distance ratio: how area distances transform under
+// conformal rescaling g → Ω²g.
+//
+// EXTERNAL THEOREM (Penrose 1972; Perlick 2004, §2.3):
+//   Under g → Ω²g, angular diameter distance transforms as
+//   d_A → Ω · d_A (in 3+1 dimensions).
+operation area_ratio : ℝ → ℝ       // Ω → d_A^B / d_A^N = Ω
+
+// Convergence ratio: how lensing convergence transforms.
+// κ involves area distances and density integrals; under
+// g → Ω²g in 3+1 dimensions:
+//   κ → κ / Ω  (schematically; precise form involves Ω
+//   derivatives along the ray, but the Ω-scaling captures
+//   the essential B-dependence).
+operation convergence_ratio : ℝ → ℝ   // Ω → κ_B / κ_N ~ 1/Ω
+
+// Massive-particle accelerations (imported)
+operation a_newton : ℝ → ℝ → ℝ       // (A, r) → -A/r²
+operation a_pot : ℝ → ℝ → ℝ → ℝ     // (A, B, r) → -A/r² - B/r
+
+// -------------------------------------------------------
+// 2. MR-1: B ∉ [g]
+// -------------------------------------------------------
+//
+// Imported from pot_gravity_cartan_separation.kleis (GC-1).
+// The conformal class is independent of B.
+
+structure MR1_Import {
+    axiom B_not_in_conformal_class :
+        conformal_class(k_pot) = conformal_class(k_newton)
+}
+
+example "MR-1: B is not in the conformal class" {
+    assert(conformal_class(k_pot) = conformal_class(k_newton))
+}
+
+// -------------------------------------------------------
+// 3. CONFORMAL RESCALING IDENTITIES
+// -------------------------------------------------------
+//
+// EXTERNAL THEOREMS:
+//
+//   Under g → Ω²g in 3+1 Lorentzian spacetime:
+//
+//   (a) Null geodesic curves: INVARIANT (Wald, Appendix D).
+//   (b) Angular diameter distance: d_A → Ω · d_A (Perlick 2004).
+//   (c) Lensing convergence: κ → κ/Ω (schematic; Ω-dependent).
+//
+//   Consequence: Ω = 1 ⟹ all optical observables unchanged.
+//                Ω ≠ 1 ⟹ null paths same, optical scalars differ.
+
+structure ConformalRescaling {
+    axiom area_identity :
+        ∀(omega_val : ℝ). omega_val > 0 →
+        area_ratio(omega_val) = omega_val
+
+    axiom convergence_identity :
+        ∀(omega_val : ℝ). omega_val > 0 →
+        convergence_ratio(omega_val) = 1/omega_val
+}
+
+example "MR-CR-1: area distance ratio equals Ω" {
+    verify ∀(omega_val : ℝ). omega_val > 0 →
+        area_ratio(omega_val) = omega_val
+}
+
+example "MR-CR-2: convergence ratio equals 1/Ω" {
+    verify ∀(omega_val : ℝ). omega_val > 0 →
+        convergence_ratio(omega_val) = 1/omega_val
+}
+
+// -------------------------------------------------------
+// 4. BRANCH A: Ω INDEPENDENT OF B
+// -------------------------------------------------------
+//
+// If the scale-selection map does not use B:
+//   Ω_B = 1 (or more precisely, Ω is the same for k_pot and k_newton).
+//
+// Then g_POT = g_N, and ALL optical observables are identical.
+// The null-path discriminant becomes a COMPLETE discriminant:
+//
+//   rotation curves:     SEE B
+//   all optical lensing: DO NOT see B
+//
+// This is the strong prediction. It would mean:
+//   "dark matter" = GR's representation of kernel information,
+//   but it would fail the lensing test.
+
+structure BranchA {
+    axiom scale_B_independent :
+        ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        omega(A, B, r) = 1
+}
+
+example "MR-A1: Ω = 1 implies area distance unchanged" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        area_ratio(omega(A, B, r)) = 1
+}
+
+example "MR-A2: Ω = 1 implies convergence unchanged" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        convergence_ratio(omega(A, B, r)) = 1
+}
+
+// Under Branch A, massive dynamics still differ
+example "MR-A3: massive dynamics still see B (Branch A)" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_pot(A, B, r) ≠ a_newton(A, r)
+}
+
+// -------------------------------------------------------
+// 5. BRANCH B: Ω DEPENDS ON B
+// -------------------------------------------------------
+//
+// If the scale-selection map uses the full kernel data:
+//   Ω_B(r) ≠ 1, and g_POT ≠ g_N.
+//
+// Null paths remain identical (conformal invariance).
+// But optical scalars change:
+//   area distances scale by Ω_B,
+//   convergence scales by 1/Ω_B.
+//
+// This opens the possibility that the R₃⁺ sector mimics
+// dark matter BOTH dynamically (rotation curves) and
+// optically (modified area distances → modified convergence
+// → modified lensing mass inference).
+//
+// The dark matter identification then depends on whether
+// Ω_B produces the RIGHT optical modification to match
+// the rotation-curve-inferred mass profile.
+
+structure MassiveDynamics {
+    axiom newton_accel :
+        ∀(A r : ℝ). A > 0 ∧ r > 0 →
+        a_newton(A, r) = -A/(r*r)
+
+    axiom pot_accel :
+        ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_pot(A, B, r) = -A/(r*r) - B/r
+}
+
+// If Ω ≠ 1, area distance changes
+example "MR-B1: Ω ≠ 1 implies area distance changes" {
+    verify ∀(omega_val : ℝ). omega_val > 0 ∧ omega_val ≠ 1 →
+        area_ratio(omega_val) ≠ 1
+}
+
+// If Ω ≠ 1, convergence changes
+example "MR-B2: Ω ≠ 1 implies convergence changes" {
+    verify ∀(omega_val : ℝ). omega_val > 0 ∧ omega_val ≠ 1 →
+        convergence_ratio(omega_val) ≠ 1
+}
+
+// -------------------------------------------------------
+// 6. THE FORK DIAGRAM
+// -------------------------------------------------------
+//
+//                    (K, [g])
+//                       |
+//                   MR-1: B ∉ [g]
+//                       |
+//               MR-2: does B → Ω_B?
+//                      / \
+//                     /   \
+//              NO (Ω=1)   YES (Ω≠1)
+//               |            |
+//          Branch A       Branch B
+//               |            |
+//        g_POT = g_N    g_POT = Ω_B² g_N
+//               |            |
+//        optical:        optical:
+//        unchanged       B-dependent
+//               |            |
+//        STRONG          WEAK
+//        PREDICTION      PREDICTION
+//        (rotation ≠     (rotation AND
+//         lensing)        optical see B;
+//                         dark matter
+//                         mimicry possible)
+//
+// WHICH BRANCH?
+//
+//   This is the open ontological question. It connects to:
+//
+//   (a) POT's scale-selection mechanism. Paper 3 established
+//       that the conformal class [g] is determined by the kernel
+//       family. But the representative g requires additional
+//       data — a scale. What data? If only [g]-level data,
+//       then Branch A. If full kernel data (including B),
+//       then Branch B.
+//
+//   (b) The dimensional quotient. The ℝ₊ quotient structure
+//       identifies dimensional scale as unphysical. But it acts
+//       on BOTH g and matter simultaneously. Whether B participates
+//       in the same ℝ₊ orbit or is independently scaled is
+//       precisely the Branch A/B question rephrased.
+//
+//   (c) Empirical data. Strong lensing observations (Bullet
+//       Cluster, Einstein rings, time-delay cosmography) can
+//       potentially distinguish the two branches. If lensing mass
+//       and rotation-curve mass consistently agree, Branch B
+//       (with the right Ω_B) is preferred. If they disagree,
+//       Branch A is preferred — and the dark matter identification
+//       fails.
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 8 verified results:
+//
+//   MR-1:    B ∉ [g] (conformal class independent of B).
+//
+//   CONFORMAL RESCALING:
+//
+//   MR-CR-1: Area distance ratio = Ω under g → Ω²g.
+//   MR-CR-2: Convergence ratio = 1/Ω under g → Ω²g.
+//
+//   BRANCH A (Ω = 1, B-independent scale):
+//
+//   MR-A1:   Area distance unchanged.
+//   MR-A2:   Convergence unchanged.
+//   MR-A3:   Massive dynamics still see B.
+//            → STRONG PREDICTION: rotation curves ≠ lensing.
+//
+//   BRANCH B (Ω ≠ 1, B-dependent scale):
+//
+//   MR-B1:   Area distance changes when Ω ≠ 1.
+//   MR-B2:   Convergence changes when Ω ≠ 1.
+//            → WEAK PREDICTION: dark matter mimicry possible
+//              if Ω_B produces the right optical match.
+//
+// CENTRAL RESULT:
+//
+//   The question "does B mimic dark matter?" reduces to a
+//   single map:
+//
+//     (K, [g]) → g
+//
+//   the metric representative selection. This map is the
+//   precise location of the ontological fork in the gravity
+//   program.
+//
+//   If the map uses only [g]-level data:
+//     B is dynamically dark but optically transparent.
+//     "Dark matter" interpretation fails at lensing.
+//
+//   If the map uses full kernel data:
+//     B is dynamically dark AND optically active.
+//     "Dark matter" interpretation could survive lensing,
+//     but requires a specific Ω_B(r) to match observations.
+//
+// EPISTEMIC STATUS:
+//
+//   GROUNDED:
+//     • Conformal rescaling of area distance and convergence
+//       (standard conformal/optical geometry).
+//     • B ∉ [g] (Cartan separation theorem, 9 prior results).
+//     • Branch A and B consequences (arithmetic, conditional).
+//
+//   OPEN (the real question):
+//     • Which branch does POT select?
+//     • What data enters the scale-selection map?
+//     • Can this be settled from within the POT framework,
+//       or does it require empirical input?
+//
+//   CONNECTION TO EARLIER WORK:
+//     • Paper 3 (pot_metric_coherence.kleis) identified the
+//       scale quotient [g] → g as open.
+//     • Dimensional quotient paper established the ℝ₊ orbit
+//       structure on P_F.
+//     • B is now a concrete gravitational datum that either
+//       participates in this orbit (Branch B) or is orthogonal
+//       to it (Branch A).
+//
+// =============================================================================

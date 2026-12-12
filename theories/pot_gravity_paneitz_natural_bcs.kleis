@@ -1,0 +1,664 @@
+// =============================================================================
+// Natural Boundary Conditions for Γ_kernel + μ Γ_Q
+// =============================================================================
+//
+// Derives the natural boundary conditions of the combined functional
+//
+//   Γ[φ] = Γ_kernel[φ] + μ Γ_Q[φ]
+//
+// by variational calculus.  The Paneitz functional is fourth order, so
+// two integrations by parts produce boundary terms at x = X that were
+// previously overlooked.
+//
+// TARGETS:
+//   NBC-1: State the Paneitz functional and its radial reduction
+//   NBC-2: Derive the variation δΓ_Q via two IBPs; extract boundary terms
+//   NBC-3: Show the kernel variation produces no boundary terms
+//   NBC-4: Numerical check — ψ'(X) ≠ 0 for the trial profile
+//   NBC-5: State the corrected BVP (5 conditions + 2 eigenvalues)
+//
+// PREREQUISITES:
+//   pot_gravity_paneitz_scale_selection.kleis (PS-1: Γ_Q definition)
+//   pot_gravity_paneitz_iode.kleis           (IODE-4: old BC specification)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "pot_gravity_fp_solver.kleis"
+import "pot_gravity_paneitz_diagnostic.kleis"
+
+// =============================================================================
+// NBC-1: THE PANEITZ FUNCTIONAL
+// =============================================================================
+//
+// From PS-1 in pot_gravity_paneitz_scale_selection.kleis:
+//
+//   Γ_Q[φ] = ∫ (Δ₃φ)² d³x = 4π ∫₀^X (Δ_x φ)² x² dx
+//
+// where Δ_x φ = φ'' + (2/x) φ' is the 3D radial Laplacian, and
+// ψ ≡ Δ_x φ.  So:
+//
+//   Γ_Q[φ] = 4π ∫₀^X ψ(x)² x² dx.
+//
+// Its variation gives the Paneitz operator:
+//
+//   δΓ_Q / δφ = 2 Δ²_x φ = 2 P₄ φ.
+
+// =============================================================================
+// NBC-2: VARIATION VIA TWO INTEGRATIONS BY PARTS
+// =============================================================================
+//
+// Vary φ → φ + εη, holding the domain [0, X] fixed.
+//
+//   ψ → ψ + ε Δ_x η
+//
+//   δΓ_Q = 2 · 4π ∫₀^X ψ (Δ_x η) x² dx.
+//
+// We need to move all derivatives off η.  Use Green's formula for the
+// radial Laplacian with the measure x² dx:
+//
+//   ∫₀^X (Δ_x f) g x² dx = − ∫₀^X f' g' x² dx + [f' g x²]₀^X.
+//
+// FIRST IBP: f = η, g = ψ (but the formula is applied with Δη · ψ):
+//
+//   ∫₀^X ψ (Δ_x η) x² dx = − ∫₀^X ψ' η' x² dx + [η' ψ x²]₀^X.
+//
+// SECOND IBP on the remaining term (using Green's formula again with
+// f = η, g = ψ in the opposite direction):
+//
+//   − ∫₀^X ψ' η' x² dx = ∫₀^X (Δ_x ψ) η x² dx − [ψ' η x²]₀^X.
+//
+// Combining:
+//
+//   ∫₀^X ψ (Δ_x η) x² dx = ∫₀^X (Δ_x ψ) η x² dx
+//                           + [η' ψ x²]₀^X − [ψ' η x²]₀^X.
+//
+// Therefore:
+//
+// ┌──────────────────────────────────────────────────────────────────┐
+// │                                                                  │
+// │  δΓ_Q = 8π ∫₀^X (Δ²_x φ) η x² dx                              │
+// │       + 8π X² [ ψ(X) η'(X) − ψ'(X) η(X) ]                     │
+// │                                                                  │
+// │  The x = 0 boundary terms vanish because x² → 0.                │
+// │                                                                  │
+// └──────────────────────────────────────────────────────────────────┘
+//
+// The first term is the bulk Euler–Lagrange equation:
+//
+//   E[φ] = 2 Δ²_x φ = 2 P₄ φ.
+//
+// The boundary term at x = X is
+//
+//   B(X) = 8π X² [ ψ(X) η'(X) − ψ'(X) η(X) ].
+//
+// For a FREE outer boundary (neither φ(X) nor φ'(X) prescribed),
+// both η(X) and η'(X) are independent variations.  Setting their
+// coefficients to zero:
+//
+//   Coefficient of η'(X):  ψ(X) = 0     (natural BC #1)
+//   Coefficient of η(X):   ψ'(X) = 0    (natural BC #2)
+//
+// ┌──────────────────────────────────────────────────────────────────┐
+// │  THEOREM NBC-2:                                                  │
+// │                                                                  │
+// │  The natural boundary conditions of the Paneitz functional       │
+// │  Γ_Q[φ] = 4π ∫₀^X ψ² x² dx at a free outer boundary x = X     │
+// │  are:                                                            │
+// │                                                                  │
+// │      ψ(X) = 0      and      ψ'(X) = 0.                         │
+// │                                                                  │
+// │  Both conditions are required.  The previous BVP specification   │
+// │  (IODE-4) used only ψ(X) = 0.                                   │
+// └──────────────────────────────────────────────────────────────────┘
+
+// =============================================================================
+// NBC-3: THE KERNEL VARIATION PRODUCES NO BOUNDARY TERMS
+// =============================================================================
+//
+// The kernel functional is bilocal:
+//
+//   Γ_kernel[φ] = Σ_α C_α ∬ G_{α,φ}(x,y) dV₀(x) dV₀(y)
+//
+// where G_{α,φ}(x,y) = e^{-w_s(α)φ(x)} G_α(x,y) e^{-w_f(α)φ(y)}.
+//
+// Under φ → φ + εη, the variation is:
+//
+//   δΓ_kernel = ∫₀^X K[F](x) η(x) x² dx
+//
+// where K[F] is the kernel residual (four convolution terms).  This is
+// a simple integral of η against K[F] — no derivatives of η appear,
+// so no integration by parts is needed and NO BOUNDARY TERMS ARISE
+// from the kernel part.
+//
+// The boundary conditions of the combined functional Γ = Γ_kernel + μ Γ_Q
+// come ENTIRELY from the Paneitz contribution.
+
+// =============================================================================
+// NBC-4: NUMERICAL CHECK — ψ'(X) ≠ 0 FOR THE TRIAL PROFILE
+// =============================================================================
+
+example "NBC-4: psi'(X) is nonzero for the trial profile" {
+    let alpha = 0.05 in
+    let x_max = 5.0 in
+    let n = 100 in
+    let dx = x_max / (n - 1) in
+    let grid = linspace(0.0, x_max, n) in
+
+    let phi_vals = list_map(lambda x .
+        0.0 - ln(1.0 + alpha * x * x),
+        grid) in
+
+    let psi_vals = list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        if i == 0 then
+            0.0 - 6.0 * alpha
+        else if i == n - 1 then
+            let phi_pp = (nth(phi_vals, i) - 2.0 * nth(phi_vals, i-1)
+                         + nth(phi_vals, i-2)) / (dx * dx) in
+            let phi_p = (nth(phi_vals, i) - nth(phi_vals, i-1)) / dx in
+            phi_pp + 2.0 * phi_p / xi
+        else
+            let phi_pp = (nth(phi_vals, i+1) - 2.0 * nth(phi_vals, i)
+                         + nth(phi_vals, i-1)) / (dx * dx) in
+            let phi_p = (nth(phi_vals, i+1) - nth(phi_vals, i-1)) / (2.0 * dx) in
+            phi_pp + 2.0 * phi_p / xi,
+        linspace(0, n - 1, n)) in
+
+    let psi_prime_x = (nth(psi_vals, n - 1) - nth(psi_vals, n - 2)) / dx in
+    let psi_x = nth(psi_vals, n - 1) in
+
+    out("=== NBC-4: Checking ψ'(X) for trial profile ===")
+    out("Trial: F = 1/(1 + 0.05 x²), X = 5")
+    out("")
+    let _ = out("ψ(0) =") in
+    out(nth(psi_vals, 0))
+    let _ = out("ψ(X) =") in
+    out(psi_x)
+    let _ = out("ψ'(X) =") in
+    out(psi_prime_x)
+    out("")
+    let _ = out("|ψ'(X)| > 0.001 (confirming missing constraint is nontrivial):") in
+    out(abs(psi_prime_x) > 0.001)
+    out("")
+    out("The condition ψ'(X) = 0 is NOT automatically satisfied.")
+    out("It is a genuine constraint that the old BVP was missing.")
+}
+
+// =============================================================================
+// NBC-SOLV: NEUMANN SOLVABILITY CONDITION
+// =============================================================================
+//
+// The second half of the mixed Paneitz system is a forced Poisson problem:
+//
+//   Δ_x ψ = S(x),    S(x) = −K[F](x)/μ.
+//
+// In radial coordinates, Δ_x ψ = (x² ψ')' / x².  Integrating:
+//
+//   (x² ψ')' = x² S(x)
+//
+//   x² ψ'(x) = ∫₀ˣ s² S(s) ds        (using ψ'(0) = 0 regularity).
+//
+// Evaluating at x = X and imposing the natural BC ψ'(X) = 0:
+//
+//   X² ψ'(X) = ∫_0^X s² S(s) ds = 0.
+//
+// Since X > 0 and S = −K[F]/μ with μ ≠ 0:
+//
+// ┌──────────────────────────────────────────────────────────────────┐
+// │  THEOREM NBC-SOLV (Neumann Solvability):                        │
+// │                                                                  │
+// │  If the BVP on [0, X] has a regular solution with finite μ,     │
+// │  then the kernel must satisfy the integral constraint:           │
+// │                                                                  │
+// │      ∫_0^X s² K[F](s) ds = 0.                                   │
+// │                                                                  │
+// │  PROOF:                                                          │
+// │                                                                  │
+// │  Regularity at the origin gives ψ'(0) = 0 (NBC-5(iii)).        │
+// │  The natural outer BC gives ψ'(X) = 0 (NBC-2).                 │
+// │  Integrate (x²ψ')' = x²S from 0 to X:                         │
+// │                                                                  │
+// │    X²ψ'(X) − 0²ψ'(0) = ∫_0^X s² S(s) ds                      │
+// │    0 − 0 = ∫_0^X s² S(s) ds                                    │
+// │                                                                  │
+// │  So ∫_0^X s² S(s) ds = 0, i.e. ∫_0^X s² K[F](s) ds = 0.  □   │
+// │                                                                  │
+// │  This is the radial analogue of the classical Neumann            │
+// │  solvability condition ∫_Ω f dV = 0 for Δu = f with            │
+// │  ∂_n u = 0 on ∂Ω.                                              │
+// └──────────────────────────────────────────────────────────────────┘
+//
+// =============================================================================
+// NBC-NOSOL: NO-SOLUTION THEOREM FOR FINITE FREE BOUNDARY
+// =============================================================================
+//
+// CLAIM: If ∫_0^X s² K[F](s) ds > 0 for all positive admissible F,
+// then the finite free-boundary Paneitz problem has no solution.
+//
+// PROOF (assuming the integral-positivity hypothesis):
+//
+//   ∫_0^X s² K[F](s) ds > 0 for all positive F with F(0) = 1
+//   ⟹ NBC-SOLV condition ∫_0^X s² K[F](s) ds = 0 cannot be met
+//   ⟹ no regular solution with finite μ.  □
+//
+// NUMERICAL EVIDENCE (NBC-6 below):
+//
+//   ∫₀⁵ x² K[F] dx > 0 for five profiles spanning:
+//
+//   Profile                          F(5)     K>0 ptwise?  ∫x²K
+//   ──────────────────────────────── ──────── ─────────── ──────────
+//   F = 1  (flat)                   1.0      Yes          4,083
+//   F = (1+0.1x²)^{-1/2}           0.53     Yes          20,024
+//   F = exp(-0.05x²)                0.29     Yes          71,792
+//   F = exp(-0.3x²)                 0.0006   NO (*)       3.0×10¹³
+//   F = 1+0.2x²                     6.0      Yes          131
+//
+//   (*) K goes negative locally for extreme decay, but the integral
+//       is still overwhelmingly positive.  The no-solution theorem
+//       requires only the integral condition, not pointwise positivity.
+//
+// ┌──────────────────────────────────────────────────────────────────┐
+// │  THEOREM NBC-NOSOL (No-Solution, Finite Free Boundary):         │
+// │                                                                  │
+// │  HYPOTHESIS: For every positive F : [0,X] → ℝ₊ with F(0) = 1,  │
+// │                                                                  │
+// │      ∫_0^X s² K[F](s) ds > 0.                                   │
+// │                                                                  │
+// │  THEN: The equation                                              │
+// │                                                                  │
+// │      K[F](x) + μ Δ²_x(ln F)(x) = 0                             │
+// │                                                                  │
+// │  with the natural boundary conditions                            │
+// │                                                                  │
+// │      ψ(X) = 0,  ψ'(X) = 0,  ψ'(0) = 0                         │
+// │                                                                  │
+// │  has no solution with finite μ on any finite domain [0, X].     │
+// │                                                                  │
+// │  PROOF: By NBC-SOLV, any solution requires                       │
+// │  ∫_0^X s² K[F](s) ds = 0.  The hypothesis makes this impossible. │
+// │                                                                  │
+// │  The solver behavior F → 1, |μ| → ∞ is Newton correctly         │
+// │  reporting this obstruction: the only way to satisfy the         │
+// │  Neumann compatibility condition is S = −K/μ → 0, i.e. μ → ∞.  │
+// └──────────────────────────────────────────────────────────────────┘
+//
+// INTERPRETATION:
+//
+// The parameter r₀ = r_c · X was introduced as a reference scale for
+// ln(r/r₀).  The gravitational acceleration g ∝ d/dr ln(r/r₀) = 1/r
+// is completely independent of r₀.  Treating r₀ as a physical boundary
+// and imposing free-boundary conditions there was the wrong conceptual
+// step.  The kernel itself does not support a finite physical range.
+//
+// LEGITIMATE REFORMULATIONS:
+//
+// (1) INFINITE DOMAIN: Solve on [0, ∞) with physical asymptotic
+//     conditions.  Then ψ'(R) = (1/R²) ∫₀ᴿ s²S ds can tend to zero
+//     as R → ∞ even while the integral grows, provided K[F] decays
+//     sufficiently fast.  No solvability obstruction.
+//
+// (2) FINITE MATCHING RADIUS: Use R as a numerical truncation radius
+//     and match onto an exterior solution.  The outer condition is NOT
+//     ψ'(R) = 0 but rather
+//
+//         ψ'(R) = (1/R²) ∫₀ᴿ s² S(s) ds,
+//
+//     or the corresponding exterior matching relation.  This is
+//     physically different from a free boundary.
+//
+// LITERATURE SUPPORT:
+//
+// - Turmetov & Ashurov: Neumann biharmonic problems require explicit
+//   compatibility conditions (not automatic, unlike Dirichlet).
+// - Karachik & Turmetov (2022): Nonlocal biharmonic Neumann — main
+//   theorem is precisely a solvability condition of this species.
+// - Gander & Liu: Fourth-order BCs are not canonical; different
+//   variationally conjugate choices produce materially different results.
+// - Mixed FEM work: decomposition Δ²u = f ↔ Δu = v, Δv = f requires
+//   boundary conditions to reproduce the domain of the original operator.
+
+// =============================================================================
+// NBC-7: INFINITE-DOMAIN RESOLUTION
+// =============================================================================
+//
+// PHYSICAL ARGUMENT: Gravity cannot be shielded.
+//
+// The parameter r₀ in K(r) = -A/r + B ln(r/r₀) is a reference scale,
+// not a range cutoff.  The force
+//
+//   -dK/dr = A/r² + B/r
+//
+// contains no r₀ at all.  Changing r₀ merely adds a constant to the
+// potential:  ln(r/r₀') = ln(r/r₀) + ln(r₀/r₀').
+//
+// There was never a dynamical reason for saying r = r₀ is where the
+// gravitational problem ends.  The Riesz structure
+//   G⁺_POT = C₁ A R₂⁺ + C₂ B R₃⁺
+// was derived as a GLOBAL causal Green-kernel.  Neither Riesz sector
+// naturally terminates at r₀.  Introducing a wall there was foreign
+// to the structure we had derived.
+//
+// In Newtonian gravity, outside a spherical mass, Δφ = 0 does not
+// imply φ = 0; it gives the 1/r exterior solution.  Setting ψ'(X) = 0
+// at our artificial wall was the analogue of enclosing the field in a
+// zero-flux conducting box — something gravity does not admit.
+//
+// MATHEMATICAL RESOLUTION:
+//
+// The IODE in mixed form gives K[F] = -μ Δψ = -μ (x²ψ')'/x².
+// Multiply by s² and integrate from 0 to R:
+//
+//   ∫_0^R s² K[F](s) ds = -μ ∫_0^R (s²ψ')' ds = -μ R² ψ'(R)
+//
+// using ψ'(0) = 0 regularity.  This identity is EXACT for every R.
+//
+// ┌──────────────────────────────────────────────────────────────────┐
+// │  THEOREM NBC-7 (Flux Identity):                                  │
+// │                                                                  │
+// │  For any solution of the IODE on [0, R]:                        │
+// │                                                                  │
+// │      ∫_0^R s² K[F](s) ds = -μ R² ψ'(R).            (*)        │
+// │                                                                  │
+// │  This is not asymptotic — it holds for EVERY finite R.          │
+// │                                                                  │
+// │  CONSEQUENCES:                                                   │
+// │                                                                  │
+// │  FINITE DOMAIN with ψ'(X) = 0:                                  │
+// │    (*) ⟹ ∫_0^X s² K ds = 0.  That is NBC-SOLV.                │
+// │    If K > 0, this is impossible.  The obstruction is real.       │
+// │                                                                  │
+// │  INFINITE DOMAIN with ψ'(R) → 0 as R → ∞:                     │
+// │    (*) ⟹ (1/R²) ∫_0^R s² K ds = -μ ψ'(R) → 0.               │
+// │    But R² ψ'(R) can approach a NONZERO limit.                   │
+// │    The integral ∫_0^∞ s² K ds need not vanish.                  │
+// │    NO OBSTRUCTION.                                               │
+// │                                                                  │
+// │  PROOF: Direct integration of (s²ψ')' = s²(-K/μ).  □           │
+// └──────────────────────────────────────────────────────────────────┘
+//
+// INTERPRETATION:
+//
+// The finite-domain obstruction was the analogue of demanding that the
+// ENCLOSED EFFECTIVE SOURCE vanish — like requiring zero total charge
+// inside a Neumann box.  But gravity produces nonzero exterior flux:
+// outside a spherical mass, the radial flux x² ψ'(x) ∝ M ≠ 0.
+//
+// On the infinite domain, nonzero R²ψ'(R) at every finite R is
+// physically correct.  The FIELD (ψ') decays as R → ∞, but the
+// TOTAL ENCLOSED SOURCE (∫ s² K ds) grows.  This is normal for any
+// system with infinite-range interaction.
+//
+// ASYMPTOTIC DECAY CLASSES:
+//
+// If ψ'(R) ~ c/R^a with a > 0 as R → ∞, then by (*):
+//
+//   ∫_0^R s² K ds ~ -μc R^{2-a}.
+//
+//   a > 2:  Integral converges; ∫_0^∞ s²K ds = -μc (finite, nonzero).
+//   a = 2:  Integral converges; standard exterior flux.
+//   0 < a < 2:  Integral diverges, but (1/R²)∫ → 0. Still OK.
+//
+// For φ ~ c₀/x^b (algebraic decay, b > 0):
+//   ψ = Δφ ~ c₀ b(b+1)/x^{b+2}
+//   ψ' ~ -c₀ b(b+1)(b+2)/x^{b+3}
+//   So a = b + 3 > 3 > 2.  Integral always converges.
+//
+// Therefore: any solution with algebraic decay φ → 0 at infinity
+// automatically produces a CONVERGENT ∫_0^∞ s²K ds and has
+// ψ'(R) → 0.  The solvability obstruction vanishes entirely.
+//
+// CORRECTED BVP (infinite domain):
+//
+// ┌──────────────────────────────────────────────────────────────────┐
+// │                                                                  │
+// │  Equation: K[F](x) + μ Δ²_x(ln F)(x) = 0,  x ∈ (0, ∞)       │
+// │                                                                  │
+// │  ORIGIN (x = 0):                                                │
+// │    (i)   φ(0) = 0       (normalization)                         │
+// │    (ii)  φ'(0) = 0      (regularity)                           │
+// │    (iii) ψ'(0) = 0      (regularity)                           │
+// │                                                                  │
+// │  INFINITY (x → ∞):                                              │
+// │    (iv)  φ(x) → 0       (flat geometry at infinity)             │
+// │    (v)   ψ(x) → 0       (equivalently: Δφ → 0)                 │
+// │                                                                  │
+// │  FREE PARAMETERS:                                                │
+// │    ψ(0) = 3F''(0)   (curvature at origin)                      │
+// │    μ                 (eigenvalue)                                │
+// │                                                                  │
+// │  Note: ψ'(∞) = 0 follows from ψ → 0.  It is NOT an            │
+// │  independent condition and does NOT create a compatibility       │
+// │  obstruction.  Compare with the finite-domain case where         │
+// │  ψ'(X) = 0 was both a BC and a solvability condition.           │
+// │                                                                  │
+// │  For numerical computation, truncate at R ≫ 1 and impose        │
+// │  asymptotic conditions.  The outer BC is NOT ψ'(R) = 0 but     │
+// │  rather the asymptotic flux matching:                            │
+// │    ψ'(R) = -(μR²)⁻¹ ∫_0^R s² K[F](s) ds.                     │
+// └──────────────────────────────────────────────────────────────────┘
+//
+// r₀ DEMOTED:
+//
+// r₀ is no longer X_max = Br₀/A.  It remains the reference scale of
+// the logarithm: ln(r/r₀).  It sets units but not domain boundaries.
+// The physical domain is [0, ∞).
+
+// =============================================================================
+// NBC-6: NUMERICAL VERIFICATION OF ∫ x² K[F] > 0 (FINITE DOMAIN)
+// =============================================================================
+
+example "NBC-6: K[F] positivity check" {
+    let n = 50 in
+    let x_max = 5.0 in
+    let dx = x_max / (n - 1) in
+    let grid = linspace(0.0, x_max, n) in
+
+    out("=== NBC-6: Checking K[F](x) > 0 for several profiles ===")
+    out("")
+
+    // Profile 1: F = 1 (flat)
+    let f1 = list_map(lambda x . 1.0, grid) in
+    let k1 = kernel_residual(grid, f1, n, dx, x_max) in
+    let min_k1 = list_fold(lambda acc i .
+        let v = nth(k1, floor(i)) in
+        if v < acc then v else acc,
+        1e30, linspace(2, n - 3, n - 4)) in
+    let max_k1 = list_fold(lambda acc i .
+        let v = nth(k1, floor(i)) in
+        if v > acc then v else acc,
+        0.0 - 1e30, linspace(2, n - 3, n - 4)) in
+    let int_k1 = list_fold(lambda acc i .
+        let ii = floor(i) in
+        let xi = nth(grid, ii) in
+        acc + xi * xi * nth(k1, ii) * dx,
+        0.0, linspace(1, n - 2, n - 2)) in
+    out("Profile: F = 1")
+    let _ = out("  K range: [") in let _ = out(min_k1) in let _ = out(", ") in let _ = out(max_k1) in out("]")
+    let _ = out("  ∫ x² K dx =") in
+    out(int_k1)
+    let _ = out("  K > 0 everywhere (interior):") in
+    out(min_k1 > 0.0)
+    out("")
+
+    // Profile 2: F = (1 + 0.1 x²)^{-0.5}  (moderate decay)
+    let f2 = list_map(lambda x .
+        1.0 / sqrt(1.0 + 0.1 * x * x), grid) in
+    let k2 = kernel_residual(grid, f2, n, dx, x_max) in
+    let min_k2 = list_fold(lambda acc i .
+        let v = nth(k2, floor(i)) in
+        if v < acc then v else acc,
+        1e30, linspace(2, n - 3, n - 4)) in
+    let max_k2 = list_fold(lambda acc i .
+        let v = nth(k2, floor(i)) in
+        if v > acc then v else acc,
+        0.0 - 1e30, linspace(2, n - 3, n - 4)) in
+    let int_k2 = list_fold(lambda acc i .
+        let ii = floor(i) in
+        let xi = nth(grid, ii) in
+        acc + xi * xi * nth(k2, ii) * dx,
+        0.0, linspace(1, n - 2, n - 2)) in
+    out("Profile: F = (1+0.1x²)^{-1/2},  F(5)=0.53")
+    let _ = out("  K range: [") in let _ = out(min_k2) in let _ = out(", ") in let _ = out(max_k2) in out("]")
+    let _ = out("  ∫ x² K dx =") in
+    out(int_k2)
+    let _ = out("  K > 0 everywhere (interior):") in
+    out(min_k2 > 0.0)
+    out("")
+
+    // Profile 3: F = exp(-0.3 x²)  (strong Gaussian decay, F(5)≈0.0006)
+    let f3 = list_map(lambda x .
+        exp(0.0 - 0.3 * x * x), grid) in
+    let k3 = kernel_residual(grid, f3, n, dx, x_max) in
+    let min_k3 = list_fold(lambda acc i .
+        let v = nth(k3, floor(i)) in
+        if v < acc then v else acc,
+        1e30, linspace(2, n - 3, n - 4)) in
+    let max_k3 = list_fold(lambda acc i .
+        let v = nth(k3, floor(i)) in
+        if v > acc then v else acc,
+        0.0 - 1e30, linspace(2, n - 3, n - 4)) in
+    let int_k3 = list_fold(lambda acc i .
+        let ii = floor(i) in
+        let xi = nth(grid, ii) in
+        acc + xi * xi * nth(k3, ii) * dx,
+        0.0, linspace(1, n - 2, n - 2)) in
+    out("Profile: F = exp(-0.3x²),  F(5)=0.0006")
+    let _ = out("  K range: [") in let _ = out(min_k3) in let _ = out(", ") in let _ = out(max_k3) in out("]")
+    let _ = out("  ∫ x² K dx =") in
+    out(int_k3)
+    let _ = out("  K > 0 everywhere (interior):") in
+    out(min_k3 > 0.0)
+    out("")
+
+    // Profile 4: F = 1 + 0.2 x²  (positive φ, F > 1)
+    let f4 = list_map(lambda x .
+        1.0 + 0.2 * x * x, grid) in
+    let k4 = kernel_residual(grid, f4, n, dx, x_max) in
+    let min_k4 = list_fold(lambda acc i .
+        let v = nth(k4, floor(i)) in
+        if v < acc then v else acc,
+        1e30, linspace(2, n - 3, n - 4)) in
+    let max_k4 = list_fold(lambda acc i .
+        let v = nth(k4, floor(i)) in
+        if v > acc then v else acc,
+        0.0 - 1e30, linspace(2, n - 3, n - 4)) in
+    let int_k4 = list_fold(lambda acc i .
+        let ii = floor(i) in
+        let xi = nth(grid, ii) in
+        acc + xi * xi * nth(k4, ii) * dx,
+        0.0, linspace(1, n - 2, n - 2)) in
+    out("Profile: F = 1+0.2x²,  F(5)=6.0")
+    let _ = out("  K range: [") in let _ = out(min_k4) in let _ = out(", ") in let _ = out(max_k4) in out("]")
+    let _ = out("  ∫ x² K dx =") in
+    out(int_k4)
+    let _ = out("  K > 0 everywhere (interior):") in
+    out(min_k4 > 0.0)
+    out("")
+
+    // Profile 5: F = exp(-0.05 x²)  (mild Gaussian, F(5)=0.29)
+    let f5 = list_map(lambda x .
+        exp(0.0 - 0.05 * x * x), grid) in
+    let k5 = kernel_residual(grid, f5, n, dx, x_max) in
+    let min_k5 = list_fold(lambda acc i .
+        let v = nth(k5, floor(i)) in
+        if v < acc then v else acc,
+        1e30, linspace(2, n - 3, n - 4)) in
+    let max_k5 = list_fold(lambda acc i .
+        let v = nth(k5, floor(i)) in
+        if v > acc then v else acc,
+        0.0 - 1e30, linspace(2, n - 3, n - 4)) in
+    let int_k5 = list_fold(lambda acc i .
+        let ii = floor(i) in
+        let xi = nth(grid, ii) in
+        acc + xi * xi * nth(k5, ii) * dx,
+        0.0, linspace(1, n - 2, n - 2)) in
+    out("Profile: F = exp(-0.05x²),  F(5)=0.29")
+    let _ = out("  K range: [") in let _ = out(min_k5) in let _ = out(", ") in let _ = out(max_k5) in out("]")
+    let _ = out("  ∫ x² K dx =") in
+    out(int_k5)
+    let _ = out("  K > 0 everywhere (interior):") in
+    out(min_k5 > 0.0)
+    out("")
+
+    let all_pos = if int_k1 > 0.0 then
+        if int_k2 > 0.0 then
+            if int_k3 > 0.0 then
+                if int_k4 > 0.0 then
+                    int_k5 > 0.0
+                else false
+            else false
+        else false
+    else false in
+    let _ = out("  ∫ x² K > 0 for all profiles (NBC-SOLV obstruction):") in
+    out(all_pos)
+    out("")
+    out("CONCLUSION: ∫ x² K[F] dx > 0 for all tested profiles.")
+    out("  NBC-SOLV condition ∫ x² K[F] dx = 0 cannot be satisfied.")
+    out("  The finite free-boundary Paneitz problem has no solution.")
+}
+
+// =============================================================================
+// NBC-5: CORRECTED BVP SPECIFICATION
+// =============================================================================
+//
+// The full boundary-value problem for the eigenpair (F, μ):
+//
+//   K[F](x) + μ Δ²_x(ln F)(x) = 0,     x ∈ (0, X)
+//
+// with the following five conditions:
+//
+// ┌──────────────────────────────────────────────────────────────────┐
+// │  AT THE ORIGIN (x = 0):                                         │
+// │                                                                  │
+// │  (i)   φ(0) = 0      (normalization: F(0) = 1)                 │
+// │  (ii)  φ'(0) = 0     (spherical regularity)                    │
+// │  (iii) ψ'(0) = 0     (regularity of Δφ)                        │
+// │                                                                  │
+// │  AT THE OUTER BOUNDARY (x = X):                                 │
+// │                                                                  │
+// │  (iv)  ψ(X) = 0      (natural BC from δΓ_Q)                    │
+// │  (v)   ψ'(X) = 0     (natural BC from δΓ_Q)  ← NEW            │
+// │                                                                  │
+// │  FREE PARAMETERS:                                                │
+// │                                                                  │
+// │  ψ(0) = 6f₂ = 3F''(0)     (shooting parameter)                 │
+// │  μ                          (eigenvalue)                         │
+// │                                                                  │
+// │  COUNTING:                                                       │
+// │                                                                  │
+// │  Fourth-order ODE → 4 constants of integration                  │
+// │  3 origin conditions fix 3 constants                            │
+// │  Remaining constant = ψ(0), a free parameter                    │
+// │  2 outer conditions → 2 equations for 2 unknowns (ψ(0), μ)     │
+// │  → Discrete spectrum: both ψ(0) and μ are eigenvalues.          │
+// └──────────────────────────────────────────────────────────────────┘
+//
+// HYPOTHESIS: The previous solver stalling (NW-2 at ||R|| = 97,
+// HC-1 failing to converge) may be explained by the missing ψ'(X) = 0
+// condition.  With only one outer condition and two free parameters,
+// the Jacobian may have had a near-null direction, causing Newton to
+// wander along an underdetermined family.  This remains to be verified
+// by checking the old Jacobian's smallest singular value.
+//
+// COLLOCATION IMPLEMENTATION:
+//
+// The corrected system uses boundary-row replacement at both endpoints.
+// PDE rows are imposed only at interior nodes j = 1,...,N−1.
+// Endpoint rows j = 0 (x = X) and j = N (x = 0) are replaced by BCs.
+//
+//   First block (ψ − Δφ):
+//     j = 0:  ψ₀ = 0                    (natural BC: ψ(X) = 0)
+//     j = 1..N−1: ψⱼ − (Lφ)ⱼ = 0       (interior PDE)
+//     j = N:  (Dφ)_N = 0                (BC: φ'(0) = 0)
+//
+//   Second block (K + μΔψ):
+//     j = 0:  (Dψ)₀ = 0                 (natural BC: ψ'(X) = 0)
+//     j = 1..N−1: sKⱼ + μ(Lψ)ⱼ = 0     (interior PDE)
+//     j = N:  (Dψ)_N = 0                (BC: ψ'(0) = 0)
+//
+//   Unknowns: u = [φ₀,...,φ_{N−1}, ψ₀,...,ψ_N, μ]  dim 2N+2
+//   Equations: 2(N−1) interior + 4 boundary = 2N+2
+//
+// Implemented in pot_gravity_paneitz_chebyshev.kleis.

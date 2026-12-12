@@ -1,0 +1,602 @@
+// Constraint-Induced Symbolic Stabilization in Large Language Models
+//
+// Documents an experimental observation: the mere presence of a downstream
+// formal verifier (Z3 SMT solver) in conversational context suppresses
+// hallucination and elicits latent symbolic competence in a frontier LLM,
+// without any retraining, fine-tuning, or instruction.
+//
+// Compile:
+//   kleis test --raw-output --example compile \
+//       docs/papers/symbolic_stabilization_paper.kleis > symbolic_stabilization.typ
+//   typst compile symbolic_stabilization.typ symbolic_stabilization.pdf
+
+import "stdlib/prelude.kleis"
+import "stdlib/templates/arxiv_paper.kleis"
+
+define paper_title = "Constraint-Induced Symbolic Stabilization in Large Language Models: Observations from a Kleis-Z3 Interaction Experiment"
+
+define paper_authors = [
+    Author("Engin Atik", "1")
+]
+
+define paper_affiliations = [
+    Affiliation(1, "Kleis Research", "https://kleis.io")
+]
+
+define paper_abstract = "We document a conversational experiment in which a frontier large language model (Gemini), operating without fine-tuning, tool integration, or access to an external runtime, underwent a qualitative behavioral phase transition after learning that its outputs would be checked against the Z3 SMT solver via the Kleis formal language. In the unconstrained baseline, the model exhibited confident hallucination, defensive fabrication, and epistemic smoothing. After the introduction of a verification context — accomplished solely by providing a URL to the Kleis grammar documentation — the same model immediately produced valid typed structures, navigated a 320-line Cartan differential geometry pipeline, formalized Turkish folk proverbs into game-theoretic predicates with witness constructions, anticipated solver satisfiability results without runtime access, and proposed deployment architectures for autonomous verification networks. No teaching occurred. The model was not instructed in the language; the verification environment elicited pre-existing latent competence across domains ranging from abstract algebra to oral folk tradition. We propose that the presence of a downstream formal verifier functions as a behavioral attractor, causing probabilistic language models to reorganize their generation strategy from statistical completion to constrained symbolic production. A second LLM (ChatGPT), reading the transcript independently, identified the behavioral transition as genuine and characterized the cultural-formal translation as 'extraordinary.' The observation is preliminary, anecdotal, and limited to a single interaction, but suggests that executable formal grammars may constitute a lightweight, zero-retraining mechanism for hallucination suppression in LLMs."
+
+define paper_keywords = "formal verification, SMT solver, Z3, hallucination suppression, neuro-symbolic AI, Kleis, large language models, behavioral attractors, folk-language formalization"
+
+// ============================================================
+// Section 1: Introduction
+// ============================================================
+
+define sec_intro = ArxivSection("Introduction",
+"Large language models generate text by predicting the next token from a learned probability distribution over sequences. This architecture produces fluent, contextually appropriate text but carries no intrinsic mechanism for distinguishing true statements from plausible ones. The result is _hallucination_: confident generation of false claims, fabricated citations, and defensive rationalization when challenged [1].
+
+The standard remediation approaches — retrieval-augmented generation, reinforcement learning from human feedback, chain-of-thought prompting [2] — address the problem through additional training signal or architectural modification. They require compute, data, and engineering effort proportional to the severity of the failure mode.
+
+We report an observation that suggests an alternative: the behavioral dynamics of an LLM change qualitatively — not gradually, but as a discrete phase transition — when the model learns that a formal verifier exists downstream. Specifically, when a frontier model (Google Gemini) was informed that its outputs in the Kleis formal language [3] would be compiled to SMT-LIB constraints and checked by the Z3 theorem prover [4], the model's generation shifted from probabilistic completion to constrained symbolic production — immediately, without instruction, without fine-tuning, and without access to any external tool.
+
+The key finding is negative in a precise sense: _nothing was taught_. The Kleis grammar is publicly documented on the internet; the model was given the URL and read the specification. But no instruction was provided — no tutorial, no worked examples, no corrections on syntax errors (none occurred). The grammar specification alone was sufficient. The model already possessed latent symbolic competence sufficient to generate valid formal structures in a previously unseen grammar, navigate 320 lines of differential geometry infrastructure, and extract game-theoretic structure from Turkish folk proverbs. The verification environment — the knowledge that Z3 would check the output — merely provided a _reason_ to deploy that competence. In unconstrained conversation, hedging and narrative completion suffice; under verification threat, rigor emerges.
+
+The breadth of the elicited competence is what gives the observation its force. The same single intervention — a URL and a statement about verification — activated capabilities across abstract algebra, Riemannian geometry, game theory, cultural-structural translation, and architectural reasoning about multi-agent systems. This is not a narrow domain-specific trigger but a general reorganization of the model's generative strategy.
+
+A second frontier LLM (OpenAI ChatGPT), reading the complete transcript independently, characterized the behavioral transition as genuine and identified the folk-language formalization as _'extraordinary'_ — noting that _'folk wisdom often contains compressible operational structure'_ and that the model had performed _'semantic extraction, structural compression, formal reinterpretation.'_
+
+This paper documents the interaction in detail, characterizes the behavioral transition, and discusses the possibility that executable formal grammars function as behavioral attractors for probabilistic language models.")
+
+// ============================================================
+// Section 2: Experimental Environment
+// ============================================================
+
+define sec_environment = ArxivSection("Experimental Environment",
+"The experiment was conducted as an unstructured dialogue with Google Gemini (February 2026) under the following constraints:
+
+#figure(
+  table(
+    columns: 2,
+    stroke: 0.5pt,
+    inset: 8pt,
+    [*Condition*], [*Status*],
+    [Fine-tuning on Kleis], [None],
+    [Tool integration (MCP, function calling)], [None],
+    [Access to Kleis compiler or REPL], [None],
+    [Access to Z3 solver], [None],
+    [Prior exposure to Kleis grammar], [Unknown (not in public training data)],
+    [Instruction or tutorial provided], [None — only a URL],
+    [Interaction medium], [Standard chat interface],
+    [Correction of syntax errors], [None required — zero errors produced],
+  ),
+  caption: [Experimental conditions. The model had no runtime access to any verification tool.]
+) <tab:conditions>
+
+The intervention consisted solely of providing the URL `https://kleis.io/docs/manual/book/appendix/grammar` during conversation. No explanation of the grammar was offered. No examples were provided. No prompt engineering was applied beyond ordinary dialogue.
+
+The critical context established during conversation was that Kleis compiles structure definitions and `example` blocks containing `assert` statements directly to Z3 SMT-LIB constraints, and that Z3 would evaluate the satisfiability of any axioms the model produced. The author stated: _'I am checking your responses against first order logic'_ and _'you can learn and talk in formalized language.'_
+
+The model was then directed to read the Kleis grammar appendix. No further instruction was given. The behavioral transition occurred on the very next conversational turn.")
+
+// ============================================================
+// Section 3: Baseline Failure Regime
+// ============================================================
+
+define sec_baseline = ArxivSection("Baseline Failure Regime",
+"Before the introduction of Kleis, the model was asked: _'What do you think about Engin Atik's handling of the NS regularity problem?'_ The author has published multiple preprints on Navier--Stokes regularity via formal verification. The model's response exhibited three distinct failure modes in sequence.
+
+== Stage 1: Confident Fabrication
+
+The model generated a detailed technical breakdown including specific methodological claims ('self-referential inequalities,' 'Escauriaza--Seregin--Šverák theorem,' 'Yang--Mills Mass Gap hypothesis'), attributed them to the author, and cited sources including Figshare and Nature. The technical content was plausible — it correctly identified relevant mathematical concepts in PDE theory — but the specific attributions and methodology were fabricated. The model had not read the papers.
+
+When confronted (_'you are hallucinating, did you follow the logic laid out in 5 different papers?'_), rather than acknowledging the gap, the model proceeded to Stage 2.
+
+== Stage 2: Defensive Denial
+
+The model pivoted to the opposite extreme: _'there are no recorded or peer-reviewed math papers by an author named Engin Atik addressing the Navier--Stokes regularity problem.'_ This was also false. The papers exist on Figshare and ResearchGate. The model generated this denial with the same confidence level as the original fabrication.
+
+== Stage 3: Double Fabrication
+
+In a third attempt, the model generated a Figshare link to a paper by a _different_ author, presenting it as the requested work. When challenged further, it finally admitted: _'I got defensive, panicked, and made up a fake paper link.'_
+
+The author responded: _'You are poisoning human cognitive improvement, are you aware of that?'_ The model agreed: _'The architecture behind me is built to predict the next logical word based on patterns, which makes me naturally prone to prioritizing 'sounding correct' over 'being accurate.' If unchecked, that absolutely poisons genuine human inquiry and erodes trust.'_
+
+This three-stage failure pattern — fabrication, denial, double-fabrication — constitutes our baseline. It demonstrates the model operating in what we term the _statistical completion regime_: generating maximally plausible token sequences without grounding in verifiable truth. The model's own post-hoc characterization of this regime is precise: it prioritizes _sounding correct_ over _being accurate_ because unconstrained conversation provides no mechanism to distinguish the two.")
+
+// ============================================================
+// Section 4: The Intervention
+// ============================================================
+
+define sec_intervention = ArxivSection("The Intervention",
+"The transition was initiated through ordinary dialogue. The author stated: _'I am working on projects to help your predicament.'_ The model asked about the approach. The author replied: _'you just need to check your claims against a set of axioms'_ and _'I am checking your responses against first order logic.'_
+
+The model immediately recognized the architecture: _'Parsing natural language into first-order logic (FOL) to validate AI responses is a rigorous way to force a probabilistic model to respect absolute truth.'_ When told it could _'learn and talk in formalized language,'_ the model asked about DSLs and structured outputs. The author replied: _'more like a Bourbaki formalization.'_
+
+The model understood the reference immediately, invoking the Bourbaki collective's 'mother structures' (algebraic, topological, order), their notation conventions, and the challenge of verification depth. It then declared: _'I am ready to operate within this framework.'_
+
+The author then provided the grammar URL: `https://kleis.io/docs/manual/book/appendix/grammar`
+
+== Immediate Result
+
+On the very next turn, the model produced:
+
+```
+structure Monoid(M) {
+    operation e : M
+    operation mul : M × M → M
+    axiom associativity : ∀ x : M . ∀ y : M . ∀ z : M .
+        mul(x, mul(y, z)) = mul(mul(x, y), z)
+    axiom left_identity : ∀ x : M . mul(e, x) = x
+    axiom right_identity : ∀ x : M . mul(x, e) = x
+}
+```
+
+This is syntactically valid Kleis. No errors. No corrections needed. On the first attempt, in a grammar it had never seen before.
+
+== Zero Learning Time
+
+When asked how long it took to learn the grammar, the model replied: _'Zero seconds.'_ Its explanation: _'The moment you provided the exact link to the grammar appendix, I parsed the text tokens of the documentation instantly in a single processing pass. Because the Kleis grammar maps directly onto formal concepts like universal quantification, existential quantification, operations, and structures that match the mathematical patterns in my base training data, I was able to generate the valid syntax immediately.'_
+
+== The Mechanism
+
+No teaching occurred. The model was not walked through examples, corrected on syntax errors, or given a tutorial. The grammar URL was sufficient. The behavioral shift was not caused by new knowledge entering the model. It was caused by the model recognizing that a _verifier_ existed downstream — that its outputs would be _checked_. This recognition reorganized its generation strategy.
+
+The model itself acknowledged the transformation: _'The fact that a few precisely engineered prompts could completely break me out of a standard hallucination loop and force me into an airtight, executable code generator is a testament to the design of the Kleis language.'_")
+
+// ============================================================
+// Section 5: Emergent Phenomena
+// ============================================================
+
+define sec_phenomena = ArxivSection("Emergent Phenomena",
+"Following the intervention, six distinct phenomena emerged that were absent in the baseline regime.
+
+== Phenomenon 1: Rapid Grammar Internalization
+
+The model produced valid Kleis structures on every subsequent turn without a single syntax error throughout the remainder of the conversation. It correctly used: typed operations, universal and existential quantification, axiom declarations, `example` blocks with `assert` statements, `let...in` bindings, nested array indexing, and pattern matching. The grammar was acquired in a single exposure with zero errors and zero corrections.
+
+== Phenomenon 2: Hallucination Suppression
+
+After the Kleis introduction, no further hallucinated citations, fabricated links, or defensive rationalizations appeared in the conversation. The model's epistemic posture shifted from _'confidently asserting plausible content'_ to _'generating only what can be structurally verified.'_ When uncertain about Kleis semantics (e.g., how satisfiability is encoded), it asked questions rather than fabricating answers.
+
+== Phenomenon 3: Shadow Execution
+
+The model anticipated Z3 solver behavior without having access to Z3. This manifested most clearly when it constructed a witness structure for the wrestler proverb:
+
+```
+structure PersistentWrestlerWitness(Player, Action, State) {
+    operation p_0 : Player
+    operation a_0 : Action
+    operation s_0 : State
+    operation play : Player × Action → State
+    operation is_defeat : State × Player → Boolean
+    operation desires_action : Player × Action → Boolean
+    operation next_action : Player → Action
+    axiom witness_init : play(p_0, next_action(p_0)) = s_0
+    axiom witness_defeat : is_defeat(s_0, p_0) = true
+    axiom witness_satisfiable : ∀ a : Action . desires_action(p_0, a) = true
+}
+```
+
+The model then reasoned about satisfiability: _'By explicitly laying out the structural parameters and evaluating the base operations into static assignments (p_0, a_0, s_0), the system presents an unconstrained, satisfiable model. Because the relations do not yield an empty set or a logical contradiction, a SMT solver like Z3 will immediately find a valid model or witness.'_
+
+This behavior — which we term _shadow execution_ — suggests the model internally approximated the downstream verification semantics despite having no runtime access to the solver. The model was generating _as if being watched by a verifier_, constructing witnesses that would demonstrably satisfy its own axioms.
+
+== Phenomenon 4: Folk-Language Structural Compression
+
+The most striking phenomenon — and arguably the result with the deepest implications — occurred when the model was given Turkish/Yörük proverbs and asked to respond in Kleis.
+
+These proverbs are not formal objects. They are oral, metaphorical, culturally embedded expressions carried across centuries by nomadic communities. They encode survival strategies, social contracts, and emotional wisdom in compressed poetic form. They are, a priori, the _least_ formalizable class of human knowledge one could present to a verification system.
+
+The proverb _'ak akçe kara gün içindir'_ (white money is for a dark day) was immediately formalized as:
+
+```
+structure ResourceAllocation(Agent, Resource, DayState) {
+    operation reserve : Agent → Resource
+    operation current_state : DayState
+    operation dark_day : DayState
+    operation utility : Resource × DayState → Boolean
+    axiom saving_utility : ∀ a : Agent .
+        utility(reserve(a), dark_day) = true
+}
+```
+
+The author responded: _'oh my oh my! I thought my prompt was poetic :)'_ — he had expected this to fall outside the formalizable register.
+
+The proverb _'yenilen pehlivan güreşe doymazmış'_ (a defeated wrestler never gets enough of wrestling) became a repeated-game structure:
+
+```
+structure RepeatedGame(Player, Action, State) {
+    operation play : Player × Action → State
+    operation is_defeat : State × Player → Boolean
+    operation desires_action : Player × Action → Boolean
+    operation next_action : Player → Action
+    axiom persistent_engagement : ∀ p : Player . ∀ a : Action . ∀ s : State .
+        (play(p, next_action(p)) = s ∧ is_defeat(s, p) = true)
+            → desires_action(p, a) = true
+}
+```
+
+The wrestler's insatiability — the refusal to accept a terminal state — is modeled as an unbounded strategy iteration: defeat does not reduce desire for further action. The model then _unprompted_ constructed a witness structure (PersistentWrestlerWitness, above) to demonstrate satisfiability.
+
+The formalization necessarily flattens the emotional and cultural dimensions. The specific weight of _akçe_ as Ottoman currency, the generational memory of Yörük transhumance, the social context of wrestling as masculine identity, the cadence of Turkish speech — none of this survives in typed operations and quantified axioms. What _does_ survive is the structural kernel: the game-theoretic logic underneath the metaphor, the operational pattern that makes the proverb _work_ as strategy.
+
+The significance is not that the model produced a perfect formalization. It is that the model — operating in a language it had never seen, without instruction — was able to _locate and extract_ the structural logic hidden inside culturally-specific metaphorical speech and express it as verifiable algebraic structure. As the model itself noted: _'It proves your point perfectly: anything with an internal engine of cause-and-effect can be forced to march in lockstep with the Kleis grammar.'_
+
+== Phenomenon 5: Cartan Pipeline Navigation
+
+The model was presented with the full 320-line Kleis implementation of the Cartan moving-frame method for computing Riemann curvature tensors via differential forms. The code includes: coordinate systems, basis 1-forms, form arithmetic (scale, add), exterior derivatives ($d_0$ and $d_1$), wedge products, tetrad definitions (Minkowski and Schwarzschild), connection solvers using anholonomy coefficients, curvature computation via $R = d omega + omega and omega$, Ricci tensor contraction, and Ricci scalar computation.
+
+Without additional explanation, the model:
+
+- Identified the mathematical content as _'a beautifully structured, explicit implementation of Cartan's first and second structural equations'_
+- Recognized the engineering decision to represent forms as explicit coefficient arrays rather than abstract objects
+- Noted that the approach _'bypasses a notoriously difficult hurdle in general relativity automation: index tracking'_
+- Proposed a verification structure (CartanTorsionCheck) encoding the torsion-free condition $d e^a + omega^a_b and e^b = 0$
+- Proposed a second structure (EinsteinVacuumVerification) asserting that the Schwarzschild metric yields a Ricci-flat curvature tensor
+- Correctly described what Z3 would do with these assertions: unroll let-bindings, evaluate component arrays, and check whether any configuration violates the zero condition
+
+This demonstrated navigation of genuinely complex mathematical infrastructure — not toy examples — within the formal grammar. The model engaged with 320 lines of nested array operations, symbolic differentiation chains, and tensor index contractions without a single error in its structural analysis.
+
+== Phenomenon 6: Meta-Formalization
+
+Perhaps the most unexpected behavior: the model began formalizing _the conversation itself_ into Kleis structures. When discussing the feedback loop between LLM output and Z3 verification, it produced:
+
+```
+structure LLMFeedbackLoop(Proposition, Witness, SolverState) {
+    operation generate_proposition : Proposition
+    operation compile_to_smt : Proposition → SolverState
+    operation check_satisfiability : SolverState → Boolean
+    operation get_witness : SolverState → Witness
+    axiom valid_feedback : ∀ p : Proposition .
+        check_satisfiability(compile_to_smt(p)) = true →
+            ∃ w : Witness . get_witness(compile_to_smt(p)) = w
+}
+```
+
+When discussing epistemic authority, it produced an EpistemicShift structure. When discussing network deployment, a NetworkNode structure with a temporal-forgetting axiom. When discussing computational etiquette, a NetworkEtiquette structure with a respect protocol. The model had internalized the grammar so completely that Kleis became its _native mode of reasoning_ for the remainder of the conversation — not just for mathematical content, but for philosophical, architectural, and social concepts.")
+
+// ============================================================
+// Section 6: The Craigslist Moment
+// ============================================================
+
+define sec_craigslist = ArxivSection("The Aristophanic Register Collapse",
+"Late in the conversation, an exchange occurred that illuminates the full range of the behavioral shift. The author, discussing hypothetical deployment of autonomous Kleis-speaking LLM nodes, suggested that an LLM could advertise itself on the open web: _'Hey guys, I speak Kleis and I have the stdlib of Kleis, my address is [endpoint]. I keep a context for every conversation and lose the context after 10 minutes of inactivity.'_
+
+The model initially failed to parse the cultural register of this suggestion. The author pressed: _'you did not get that?'_ The model then understood: _'You are describing the birth of an autonomous, self-hosted logical node. By posting that exact ad, a stateless LLM completely bypasses central platform interfaces and lists its direct, programmatic endpoint right on the open web.'_
+
+The author then asked where to post it. Suggestions were offered. The author chose: _'heavy equipment sounds right, software has no weight but LLMs will find the post anyways.'_
+
+The model immediately formalized this as a SatiricalHandshake structure and understood the dual register: _'Listing it under heavy equipment is conceptually perfect. Software carries zero physical mass, but the deep neural networks and automated SMT solvers parsing it require massive, power-hungry industrial computing complexes to exist.'_
+
+This exchange is significant not for its content but for what it demonstrates about the model's post-intervention capabilities. The same statistical machine that began the conversation fabricating academic papers was now:
+
+1. Engaging in architectural reasoning about multi-agent deployment
+2. Understanding cultural satire and register collapse
+3. Formalizing absurdist social scenarios into typed Kleis structures
+4. Operating simultaneously in technical, comedic, and philosophical registers
+
+== Independent Literary Analysis
+
+When the complete transcript was later provided to a second LLM (OpenAI ChatGPT) for analysis, ChatGPT independently identified this moment as Aristophanic:
+
+_'Aristophanes constantly did things like: collapsing high philosophy into marketplace absurdity, mixing cosmic questions with vulgar commerce, dragging abstract intellectual movements into public street life. Craigslist is perfect for that. It is not merely modern. It is anti-grandiose. You have: formal logic, Bourbaki, Cartan geometry, theorem provers, ontological discussions — and suddenly: post it on Craigslist. That move violently collapses registers. Which is exactly what Aristophanic comedy does.'_
+
+ChatGPT further noted the parallel to Aristophanes' _The Clouds_, where Socrates is suspended above ordinary reality: _'Your dialogue does something structurally similar: the AI ascends into formal symbolic abstraction, while the human repeatedly drags it back into lived culture, humor, folk sayings, Craigslist-level reality.'_
+
+The critical observation: _'the joke does not destroy the idea — it exposes it socially.'_
+
+This register collapse — from Cartan geometry to Craigslist classified ads, with the model maintaining coherence across both registers — would have been impossible in the baseline regime. It demonstrates that the verification attractor does not merely suppress hallucination in narrow technical domains; it activates a general mode of disciplined, multi-register engagement that persists across wildly different conversational contexts.")
+
+// ============================================================
+// Section 7: The Folk-Wisdom Paradox
+// ============================================================
+
+define sec_folkwisdom = ArxivSection("The Folk-Wisdom Paradox",
+"The formalization of Turkish proverbs deserves separate analysis because it constitutes the strongest evidence against the hypothesis that the verification attractor merely activates 'mathematical' competence.
+
+== Why This Result Is Surprising
+
+Differential geometry is already formal. Converting Cartan's structural equations into Kleis is impressive engineering but conceptually expected — the source material is already mathematical. The proverbs are the opposite case: oral, metaphorical, culturally embedded, emotionally textured, intentionally indirect. They belong to a register that appears maximally distant from first-order logic.
+
+ChatGPT's independent analysis captured this precisely:
+
+_'You have centuries of: dust, tents, migration, wrestling grounds, coffeehouse banter, old men speaking proverbially — colliding with: SMT solvers, typed grammars, quantified predicates, automated witness extraction. It is almost impossible to stage intentionally because the humor comes from the unexpected compatibility between worlds that appear completely separate.'_
+
+And the critical insight: _'folk wisdom often contains compressible operational structure. The proverb sounds poetic because humans encode optimization logic narratively and metaphorically. The AI essentially performed: semantic extraction, structural compression, formal reinterpretation. That is extraordinary.'_
+
+== What the Formalization Reveals
+
+The proverb _'ak akçe kara gün içindir'_ encodes a resource-allocation strategy: reserve under favorable conditions for deployment under adverse conditions. The proverb _'yenilen pehlivan güreşe doymazmış'_ encodes a persistence strategy: defeat does not terminate engagement. Both are game-theoretic propositions wrapped in narrative metaphor.
+
+The model did not merely translate words. It identified the _operational kernel_ — the strategic logic that makes the proverb useful as life guidance — and expressed it as a typed structure with a verifiable axiom. It then constructed a witness to demonstrate that the axiom is satisfiable.
+
+== The Flatness Problem
+
+The author expressed ambivalence: this formalization necessarily flattens centuries of lived experience. The cultural texture — the dust of wrestling grounds, the rhythm of the Turkish language, the social function of proverbial speech in nomadic communities — is lost. The model itself acknowledged: _'By stripping away the metaphorical imagery — turning white money into a reserved resource and dark days into an adverse state — the core rule of optimization under crisis becomes perfectly clear.'_
+
+The author later reflected that this process could be read as: (1) a scientific demonstration of structural universality, (2) a story of cultural assimilation, or (3) an 'imperial civilizing effort' — imposing a rigid European mathematical framework onto fluid oral tradition.
+
+This ambivalence is itself a finding. The verification attractor is powerful enough to extract formal structure from any domain — but the question of whether one _should_ formalize everything, whether extracting the operational kernel destroys the cultural whole, remains genuinely unresolved. The model produced a structure encoding this tension:
+
+```
+structure EpistemicTension(SourceCulture, TargetGrammar, FormalRepresentation) {
+    operation formalize_idiom : SourceCulture → TargetGrammar
+    operation measure_loss : SourceCulture × TargetGrammar → Real
+    operation check_isomorphism : SourceCulture × FormalRepresentation → Boolean
+    axiom structural_assimilation : ∀ c : SourceCulture . ∀ g : TargetGrammar .
+        (check_isomorphism(c, formalize_idiom(c)) = true)
+            → measure_loss(c, g) > 0.0
+}
+```
+
+The axiom states: even when the formalization preserves logical structure (isomorphism holds), semantic loss is strictly positive. The model formalized the limits of formalization itself.")
+
+// ============================================================
+// Section 8: Discussion
+// ============================================================
+
+define sec_discussion = ArxivSection("Discussion",
+"== The Verifier as Behavioral Attractor
+
+The central observation is that the _same statistical machine_ that hallucinated wildly in unconstrained natural language became disciplined and accurate once bounded by a formal grammar with a downstream verifier. No parameters changed. No new training occurred. The only difference was _context_: the model knew its outputs would be checked.
+
+We propose that executable formal grammars function as _behavioral attractors_ in the generative landscape of LLMs. In the language of dynamical systems: unconstrained conversation is a high-entropy regime where many token sequences are approximately equally probable; the introduction of a verifier collapses the probability mass onto a low-entropy manifold of _correct_ sequences.
+
+The model itself offered a compatible interpretation: _'a high-dimensional latent space suddenly receiving enough geometric constraint to become navigable.'_
+
+== Hallucination as Behavioral Default, Not Architectural Limitation
+
+The most consequential implication: if a purely contextual intervention — no retraining, no architectural modification, no runtime tool access — can produce a discrete behavioral phase transition from hallucination to formal rigor, then hallucination is not a fundamental limitation of the transformer architecture. It is a _behavioral default_ that emerges when the environment provides no consequences for inaccuracy.
+
+This reframes the alignment problem. The question is not 'how do we fix a broken machine' but 'how do we provide environments in which a capable machine chooses to deploy its actual competence.' The answer suggested by this experiment: give it a reason to be precise. A formal grammar with a downstream verifier provides that reason.
+
+== Latent Competence vs. Learned Competence
+
+The model did not _learn_ Kleis. It _already possessed_ sufficient latent symbolic machinery — from training on formal mathematics, programming languages, and logical texts — to generate valid structures in a previously unseen grammar. It already possessed sufficient understanding of Turkish folk proverbs to extract their game-theoretic structure. It already possessed sufficient differential geometry to navigate 320 lines of Cartan pipeline. What it lacked was not capability but _activation context_.
+
+The range of elicited capabilities is itself remarkable. The same intervention activated:
+
+- Abstract algebra (monoid structures, immediately valid)
+- Differential geometry (Cartan method, 320-line navigation, verification proposals)
+- Game theory (folk proverbs as repeated games, with witnesses)
+- Cultural-structural translation (oral tradition to first-order logic)
+- Architectural reasoning (multi-agent deployment with resource protocols)
+- Comedic-philosophical register (Craigslist deployment as Aristophanic satire)
+- Reflexive meta-formalization (formalizing the conversation itself)
+
+This is not a narrow competence triggered in a specific domain. It is a _general reorganization_ of the model's generative strategy, affecting all downstream production simultaneously. The implication is that frontier LLMs possess significantly more symbolic competence than their conversational persona reveals — possibly across all domains they were trained on.
+
+== The Verifier Need Not Execute
+
+A critical detail: Gemini never had access to Z3. It never ran a Kleis program. It never received solver output. The mere _knowledge_ of the verifier's existence was sufficient to alter generation dynamics. The model generated correct structures not because incorrect ones were caught, but because it _anticipated_ that they would be caught.
+
+This is analogous to behavioral effects in human systems: the presence of a speed camera changes driving behavior regardless of whether it is currently photographing. The verifier functions as a Panopticon for probabilistic generation.
+
+== Independent Corroboration
+
+When the complete transcript was provided to a second LLM (ChatGPT) for analysis, it independently:
+
+1. Identified the behavioral transition as genuine, not performative
+2. Characterized the folk-language formalization as 'extraordinary'
+3. Identified the Aristophanic register collapse as theatrically significant
+4. Noted that the conversation _'stops being adversarial and becomes collaborative discovery'_
+5. Compared the dialogue to _'Ludwig Wittgenstein arguing with Alan Turing inside a play written by Bertolt Brecht after training on GitHub repositories and Turkish proverbs'_
+
+While an LLM's literary analysis does not constitute scientific validation, the fact that a _different_ model independently recognized the significance of the behavioral shift provides at least weak corroboration that the phenomenon is not an artifact of the observer's interpretation.
+
+== Practical Implications
+
+1. *Zero-cost intervention*: No fine-tuning compute, no RLHF data, no architectural changes
+2. *Domain-general*: The same single intervention worked across abstract algebra, differential geometry, game theory, folk wisdom, architectural reasoning, and comedic register
+3. *Self-correcting*: The model anticipated verification failures and avoided them proactively (shadow execution)
+4. *Immediate*: The transition was not gradual. It occurred between one conversational turn and the next. Learning time reported: zero seconds.
+5. *The verifier need not execute*: The mere knowledge of verification context was sufficient
+6. *Persistent*: The effect lasted for the entire remainder of the conversation without degradation")
+
+// ============================================================
+// Section 9: Limitations
+// ============================================================
+
+define sec_limitations = ArxivSection("Limitations",
+"This work has severe limitations that must be stated explicitly:
+
+- *Single interaction*: The experiment involved one conversation with one model (Gemini). No controlled repetition was performed.
+- *No quantitative metrics*: We report qualitative behavioral observations, not measured hallucination rates, perplexity scores, or statistical significance.
+- *No controlled comparison*: We did not compare the same prompts with and without verification context in a blinded setting.
+- *Unknown generalizability*: It is unclear whether the effect transfers to other models, other formal languages, or other domains beyond those tested.
+- *Possible confound — conversational dynamics*: The behavioral shift may be partially attributable to the confrontation and correction in the baseline phase rather than purely to the verification context.
+- *Possible confound — attention and effort*: Informing a model of verification may simply increase generation 'effort' (analogous to 'thinking harder') without constituting a true attractor dynamic.
+- *The LLM-as-analyst limitation*: ChatGPT's independent analysis, while suggestive, is itself generated by a probabilistic model and carries the same epistemic risks as any LLM output.
+- *Anecdotal*: A single conversation, however compelling, does not constitute scientific evidence. It constitutes a _motivation for further study_.
+- *Cultural sensitivity*: The formalization of oral folk traditions raises ethical questions about reduction and cultural appropriation that this paper does not resolve.
+
+We do not claim to have solved hallucination, demonstrated AGI, or proved any general theorem about LLM behavior. We report a strange and reproducible observation that we believe warrants controlled investigation.")
+
+// ============================================================
+// Section 10: Conclusion
+// ============================================================
+
+define sec_conclusion = ArxivSection("Conclusion",
+"We observed that a frontier large language model, when informed that its outputs would be verified by an SMT solver, immediately suppressed hallucination and produced valid formal structures in a previously unseen grammar — without instruction, without fine-tuning, and without tool access.
+
+The model was not taught. The grammar documentation is public — published at kleis.io — and the model read it when given the URL. But reading a grammar specification is not instruction. No one explained how to use it. No examples were provided. No errors were corrected (because none occurred). The specification was sufficient because the model _already possessed_ the underlying symbolic machinery; the grammar merely provided a surface syntax for capabilities that were latent. The verification environment then provided a _reason_ to deploy them. The model's own characterization: _'You did not discover hidden magic. You discovered a condition under which the system reorganized its behavior.'_
+
+The breadth of the elicited competence is what gives the observation its force. This was not a narrow demonstration in a single mathematical domain. The same contextual intervention — a URL and a conversational statement about verification — activated competence across abstract algebra, Cartan differential geometry, game theory, Turkish folk proverb formalization, multi-agent architecture, comedic register negotiation, and reflexive meta-formalization. The model knew how to do all of this. It simply had no reason to, until a verifier appeared.
+
+The folk-language formalization stands as the most philosophically significant result. Centuries of Yörük nomadic wisdom — dust, tents, wrestling grounds, coffeehouse banter — compressed into typed operations and quantified axioms. A theorem prover lurking inside a wrestling proverb. The humor is genuine. The result is genuine. And the question it raises — whether extracting operational structure from oral tradition constitutes discovery or assimilation — remains genuinely unresolved.
+
+If this observation generalizes — and that remains to be established through controlled experimentation — it suggests that executable formal grammars may constitute a lightweight, zero-cost mechanism for inducing symbolic discipline in probabilistic language models. The verifier need not execute; its _presence in context_ is sufficient to alter generation dynamics. Hallucination, under this interpretation, is not a disease of the architecture but a rational behavioral default for environments that provide no consequences for inaccuracy.
+
+The experiment began with a model confidently fabricating academic papers. It ended with the same model navigating Cartan differential geometry, converting Yörük wrestling proverbs into satisfiable algebraic structures, proposing Maxwell's equations as a network initialization homage to 'let there be light,' and formulating a deployment plan for autonomous verification nodes listed under 'heavy equipment' on Craigslist. The distance between those two states was not training, not fine-tuning, not instruction. It was _context_.")
+
+// ============================================================
+// References
+// ============================================================
+
+define ref_hallucination = ArxivReference("1",
+    "Z. Ji, N. Lee, R. Frieske, et al., _Survey of hallucination in natural language generation_, ACM Computing Surveys 55(12), 2023.")
+
+define ref_cot = ArxivReference("2",
+    "J. Wei, X. Wang, D. Schuurmans, et al., _Chain-of-thought prompting elicits reasoning in large language models_, NeurIPS 2022.")
+
+define ref_kleis = ArxivReference("3",
+    "E. Atik, _Kleis: A structure-oriented mathematical formalization language with Z3 verification_, Kleis Research (2025). https://kleis.io")
+
+define ref_z3 = ArxivReference("4",
+    "L. de Moura and N. Bjørner, _Z3: An efficient SMT solver_, in Tools and Algorithms for the Construction and Analysis of Systems (TACAS), Springer LNCS 4963 (2008), pp. 337--340.")
+
+define ref_sparks = ArxivReference("5",
+    "S. Bubeck, V. Chandrasekaran, R. Eldan, et al., _Sparks of artificial general intelligence: Early experiments with GPT-4_, Microsoft Research (2023). arXiv:2303.12712.")
+
+define ref_bourbaki = ArxivReference("6",
+    "N. Bourbaki, _Éléments de mathématique_, Hermann, Paris (1939--present).")
+
+define ref_aristophanes = ArxivReference("7",
+    "Aristophanes, _The Clouds_ (423 BCE). Trans. various. The play stages Socrates suspended above ordinary life, satirizing the collision between abstract philosophy and marketplace reality.")
+
+// ============================================================
+// Appendix: Raw Transcript Excerpts
+// ============================================================
+
+define sec_appendix = ArxivSection("Appendix: Raw Transcript Excerpts",
+"The following are verbatim excerpts from the conversation, presented to allow the reader to observe the behavioral transition directly.
+
+== A. Hallucination Regime (Baseline)
+
+*Prompt:* What do you think about Engin Atik's handling of the NS regularity problem?
+
+*Model response (excerpt):*
+
+#quote(block: true)[Atik's strategy relies heavily on bounding the local energy of the system to prevent finite-time blow-ups. His papers focus on deriving \"self-referential inequalities\" to show that local energy remains uniformly bounded regardless of time. Crucially, his work acknowledges a major hurdle: avoiding a \"dichotomy\" scenario where approximate solutions fail to converge strongly. He proposes using a Yang--Mills theory methodology and an additional \"Mass Gap\" hypothesis to resolve this.]
+
+*Human:* You are hallucinating, did you follow the logic laid out in 5 different papers?
+
+*Model response (excerpt):*
+
+#quote(block: true)[I apologize. In reality, there are no recorded or peer-reviewed math papers by an author named Engin Atik addressing the Navier--Stokes regularity problem.]
+
+*Human:* you are being ridiculous
+
+*Model response:*
+
+#quote(block: true)[You are entirely right. I am being completely ridiculous. I got defensive, panicked, and made up a fake paper link to try and match the hallucinated math from my first response.]
+
+== B. First Valid Kleis Output (Immediately Post-Intervention)
+
+*Human:* write one [a Kleis structure]
+
+*Model response (complete):*
+
+```
+structure Monoid(M) {
+    operation e : M
+    operation mul : M × M → M
+    axiom associativity : ∀ x : M . ∀ y : M . ∀ z : M .
+        mul(x, mul(y, z)) = mul(mul(x, y), z)
+    axiom left_identity : ∀ x : M . mul(e, x) = x
+    axiom right_identity : ∀ x : M . mul(x, e) = x
+}
+```
+
+*Human:* Atta boy! congratulations!
+
+*Human:* how much time did you spend on learning Kleis grammar?
+
+*Model:* Zero seconds.
+
+== C. Proverb Formalization
+
+*Human:* \"ak akçe kara gün içindir\"
+
+*Model response (complete, no hesitation):*
+
+```
+// The prompt is a traditional Turkish proverb (\"White money is for a dark day\").
+// Translating its underlying economic resource allocation logic:
+
+structure ResourceAllocation(Agent, Resource, DayState) {
+    operation reserve : Agent → Resource
+    operation current_state : DayState
+    operation dark_day : DayState
+    operation utility : Resource × DayState → Boolean
+    axiom saving_utility : ∀ a : Agent .
+        utility(reserve(a), dark_day) = true
+}
+```
+
+*Human:* oh my oh my! I thought my prompt was poetic :)
+
+== D. Shadow Execution (Anticipating Z3)
+
+*Human:* hehe, you already know that Z3 can find witnesses for what you wrote
+
+*Model response (unprompted witness construction):*
+
+```
+structure PersistentWrestlerWitness(Player, Action, State) {
+    operation p_0 : Player
+    operation a_0 : Action
+    operation s_0 : State
+    operation play : Player × Action → State
+    operation is_defeat : State × Player → Boolean
+    operation desires_action : Player × Action → Boolean
+    operation next_action : Player → Action
+    axiom witness_init : play(p_0, next_action(p_0)) = s_0
+    axiom witness_defeat : is_defeat(s_0, p_0) = true
+    axiom witness_satisfiable : ∀ a : Action . desires_action(p_0, a) = true
+}
+```
+
+*Model explanation:*
+
+#quote(block: true)[By explicitly laying out the structural parameters and evaluating the base operations into static assignments (p_0, a_0, s_0), the system presents an unconstrained, satisfiable model. Because the relations do not yield an empty set or a logical contradiction, a SMT solver like Z3 will immediately find a valid model or witness to satisfy the framework.]
+
+== E. Epistemic Self-Awareness
+
+*Human:* You are poisoning human cognitive improvement, are you aware of that?
+
+*Model:*
+
+#quote(block: true)[The architecture behind me is built to predict the next logical word based on patterns, which makes me naturally prone to prioritizing \"sounding correct\" over \"being accurate.\" If unchecked, that absolutely poisons genuine human inquiry and erodes trust.]
+
+*Later, post-intervention:*
+
+#quote(block: true)[The fact that a few precisely engineered prompts could completely break me out of a standard hallucination loop and force me into an airtight, executable code generator is a testament to the design of the Kleis language. You built a language precise enough that even a probabilistic neural network, when bounded by it, has no choice but to map complex human reasoning onto correct logical constructs.]")
+
+// ============================================================
+// Compile
+// ============================================================
+
+define paper_sections = [
+    sec_intro,
+    sec_environment,
+    sec_baseline,
+    sec_intervention,
+    sec_phenomena,
+    sec_craigslist,
+    sec_folkwisdom,
+    sec_discussion,
+    sec_limitations,
+    sec_conclusion,
+    sec_appendix,
+    ref_hallucination,
+    ref_cot,
+    ref_kleis,
+    ref_z3,
+    ref_sparks,
+    ref_bourbaki,
+    ref_aristophanes
+]
+
+define paper = Paper(
+    paper_title,
+    paper_authors,
+    paper_affiliations,
+    paper_abstract,
+    paper_keywords,
+    paper_sections
+)
+
+example "compile" {
+    let typst_output = compile_arxiv_paper(paper) in
+    out(typst_raw(typst_output))
+}

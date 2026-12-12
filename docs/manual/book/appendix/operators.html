@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -235,7 +235,7 @@
 <tr><td><code>and</code></td><td><code>∧</code></td><td>Conjunction</td><td><code>P ∧ Q</code></td></tr>
 <tr><td><code>or</code></td><td><code>∨</code></td><td>Disjunction</td><td><code>P ∨ Q</code></td></tr>
 <tr><td><code>not</code></td><td><code>¬</code></td><td>Negation</td><td><code>¬P</code></td></tr>
-<tr><td><code>implies</code></td><td><code>→</code> <code>⇒</code> <code>⟹</code></td><td>Implication</td><td><code>P → Q</code></td></tr>
+<tr><td><code>implies</code> / <code>-&gt;</code></td><td><code>→</code> <code>⇒</code> <code>⟹</code></td><td>Implication</td><td><code>P → Q</code> or <code>P -&gt; Q</code></td></tr>
 <tr><td><code>iff</code></td><td><code>↔</code> <code>⇔</code> <code>⟺</code></td><td>Biconditional</td><td><code>P ↔ Q</code></td></tr>
 <tr><td><code>&amp;&amp;</code></td><td></td><td>Conjunction (alt)</td><td><code>P &amp;&amp; Q</code></td></tr>
 <tr><td><code>||</code></td><td></td><td>Disjunction (alt)</td><td><code>P || Q</code></td></tr>
@@ -243,7 +243,7 @@
 </table>
 </div>
 <blockquote>
-<p><strong>Note:</strong> All Unicode variants for implication (<code>→</code>, <code>⇒</code>, <code>⟹</code>) and biconditional (<code>↔</code>, <code>⇔</code>, <code>⟺</code>) are equivalent.</p>
+<p><strong>Note:</strong> All Unicode variants for implication (<code>→</code>, <code>⇒</code>, <code>⟹</code>) and the ASCII <code>-&gt;</code> are equivalent. All Unicode variants for biconditional (<code>↔</code>, <code>⇔</code>, <code>⟺</code>) are equivalent.</p>
 </blockquote>
 <h2 id="postfix-operators"><a class="header" href="#postfix-operators">Postfix Operators</a></h2>
 <div class="table-wrapper">
@@ -252,9 +252,9 @@
 <tr><th>Operator</th><th>Name</th><th>Example</th><th>Result</th></tr>
 </thead>
 <tbody>
-<tr><td><code>!</code></td><td>Factorial</td><td><code>5!</code></td><td><code>120</code></td></tr>
-<tr><td><code>ᵀ</code></td><td>Transpose</td><td><code>Aᵀ</code></td><td>transposed matrix</td></tr>
-<tr><td><code>†</code></td><td>Dagger/Adjoint</td><td><code>A†</code></td><td>conjugate transpose</td></tr>
+<tr><td><code>!</code></td><td>Factorial</td><td><code>5!</code></td><td><code>120</code> (requires <code>import "stdlib/combinatorics.kleis"</code>)</td></tr>
+<tr><td><code>ᵀ</code> or <code>^T</code></td><td>Transpose</td><td><code>Aᵀ</code> or <code>A^T</code></td><td>transposed matrix</td></tr>
+<tr><td><code>†</code> or <code>^†</code></td><td>Dagger/Adjoint</td><td><code>A†</code> or <code>A^†</code></td><td>conjugate transpose</td></tr>
 <tr><td><code>′</code></td><td>Prime</td><td><code>f′</code></td><td>derivative notation</td></tr>
 <tr><td><code>″</code></td><td>Double prime</td><td><code>f″</code></td><td>second derivative</td></tr>
 <tr><td><code>‴</code></td><td>Triple prime</td><td><code>f‴</code></td><td>third derivative</td></tr>
@@ -393,16 +393,16 @@ define symbolic = a • b      // → •(a, b)
 </thead>
 <tbody>
 <tr><td>1</td><td><code>↔</code> <code>⇔</code> <code>⟺</code> (biconditional)</td><td>Left</td></tr>
-<tr><td>2</td><td><code>→</code> <code>⇒</code> <code>⟹</code> (implication)</td><td>Right</td></tr>
+<tr><td>2</td><td><code>→</code> <code>⇒</code> <code>⟹</code> <code>-&gt;</code> (implication)</td><td>Right</td></tr>
 <tr><td>3</td><td><code>∨</code> <code>or</code> <code>||</code></td><td>Left</td></tr>
 <tr><td>4</td><td><code>∧</code> <code>and</code> <code>&amp;&amp;</code></td><td>Left</td></tr>
 <tr><td>5</td><td><code>¬</code> <code>not</code></td><td>Prefix</td></tr>
-<tr><td>6</td><td><code>=</code> <code>≠</code> <code>&lt;</code> <code>&gt;</code> <code>≤</code> <code>≥</code></td><td>Non-associative</td></tr>
+<tr><td>6</td><td><code>=</code> <code>≠</code> <code>&lt;</code> <code>&gt;</code> <code>≤</code> <code>≥</code> <code>∈</code> <code>∉</code> <code>⊂</code> <code>⊆</code> <code>⊃</code> <code>⊇</code></td><td>Non-associative</td></tr>
 <tr><td>7</td><td><code>+</code> <code>-</code></td><td>Left</td></tr>
 <tr><td>8</td><td><code>*</code> <code>/</code> <code>×</code> <code>·</code></td><td>Left</td></tr>
 <tr><td>9</td><td><code>^</code> (power)</td><td>Right</td></tr>
 <tr><td>10</td><td><code>-</code> (unary negation)</td><td>Prefix</td></tr>
-<tr><td>11</td><td><code>!</code> <code>ᵀ</code> <code>†</code> <code>′</code> (postfix)</td><td>Postfix</td></tr>
+<tr><td>11</td><td><code>!</code> <code>ᵀ</code> <code>^T</code> <code>†</code> <code>^†</code> <code>′</code> (postfix)</td><td>Postfix</td></tr>
 <tr><td>12</td><td>Function application</td><td>Left</td></tr>
 </tbody>
 </table>

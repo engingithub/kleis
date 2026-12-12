@@ -10,35 +10,49 @@
 
 ## Basic Verification
 
-Use `verify` to check a statement:
+Use `:verify` in the REPL to check a statement directly:
+
+```kleis
+:verify ∀(x : ℝ)(y : ℝ). x + y = y + x
+// ✅ Valid
+
+:verify ∀(x : ℝ). x * 0 = 0
+// ✅ Valid
+
+:verify ∀(x : ℝ). x > 0
+// ❌ Invalid — Counterexample: x = 0
+```
+
+Or define axioms inside a structure and verify them with `kleis test`:
 
 ```kleis example
-axiom commutativity : ∀(x : ℝ)(y : ℝ). x + y = y + x
-// Z3 verifies: ✓ Valid
+structure Arithmetic {
+    axiom commutativity : ∀(x : ℝ)(y : ℝ). x + y = y + x
+    axiom zero_annihilates : ∀(x : ℝ). x * 0 = 0
+}
 
-axiom zero_annihilates : ∀(x : ℝ). x * 0 = 0
-// Z3 verifies: ✓ Valid
-
-axiom all_positive : ∀(x : ℝ). x > 0
-// Z3 finds counterexample: x = -1
+example "basic verification" {
+    verify commutativity
+    verify zero_annihilates
+}
 ```
 
 ## Verifying Quantified Statements
 
 Z3 handles universal and existential quantifiers:
 
-```kleis example
-axiom additive_identity : ∀(x : ℝ). x + 0 = x
-// Z3 verifies: ✓ Valid
+```kleis
+:verify ∀(x : ℝ). x + 0 = x
+// ✅ Valid
 
-axiom squares_nonnegative : ∀(x : ℝ). x * x ≥ 0
-// Z3 verifies: ✓ Valid (squares are non-negative)
+:verify ∀(x : ℝ). x * x ≥ 0
+// ✅ Valid (squares are non-negative)
 
-axiom no_real_sqrt_neg1 : ∃(x : ℝ). x * x = -1
-// Z3: ✗ Invalid (no real square root of -1)
+:verify ∃(x : ℝ). x * x = -1
+// ❌ Invalid (no real square root of -1)
 
-axiom complex_sqrt_neg1 : ∃(x : ℂ). x * x = -1
-// Z3 verifies: ✓ Valid (x = i works)
+:verify ∃(x : ℂ). x * x = -1
+// ✅ Valid (complex numbers from stdlib support this)
 ```
 
 ## Checking Axioms
@@ -72,27 +86,34 @@ implements Group(ℤ) {
 Prove that premises imply conclusions:
 
 ```kleis example
-// If x > 0 and y > 0, then x + y > 0
-axiom sum_positive : ∀(x : ℝ)(y : ℝ). (x > 0 ∧ y > 0) → x + y > 0
-// Z3 verifies: ✓ Valid
+structure Implications {
+    // If x > 0 and y > 0, then x + y > 0
+    axiom sum_positive : ∀(x : ℝ)(y : ℝ). (x > 0 ∧ y > 0) → x + y > 0
 
-// Triangle inequality
-axiom triangle_ineq : ∀(x : ℝ)(y : ℝ)(a : ℝ)(b : ℝ).
-    (abs(x) ≤ a ∧ abs(y) ≤ b) → abs(x + y) ≤ a + b
-// Z3 verifies: ✓ Valid
+    // Triangle inequality
+    axiom triangle_ineq : ∀(x : ℝ)(y : ℝ)(a : ℝ)(b : ℝ).
+        (abs(x) ≤ a ∧ abs(y) ≤ b) → abs(x + y) ≤ a + b
+}
+
+example "implications" {
+    verify sum_positive
+    verify triangle_ineq
+}
 ```
 
 ## Counterexamples
 
 When verification fails, Z3 provides counterexamples:
 
-```kleis example
-axiom square_equals_self : ∀(x : ℝ). x^2 = x
-// Z3: ✗ Invalid, Counterexample: x = 2 (since 4 ≠ 2)
+```kleis
+:verify ∀(x : ℝ). x * x = x
+// ❌ Invalid — Counterexample: x = ...
 
-axiom positive_greater_than_one : ∀(n : ℕ). n > 0 → n > 1
-// Z3: ✗ Invalid, Counterexample: n = 1
+:verify ∀(n : ℕ). n > 0 → n > 1
+// ❌ Invalid (n = 1 is the obvious counterexample)
 ```
+
+> **Note on counterexamples:** Z3 correctly determines validity or invalidity. However, the reported counterexample *values* may not always be meaningful — the witness extraction from Z3's model sometimes reports default values (like `0`) rather than the actual satisfying assignment. The determination (Valid/Invalid) is always reliable.
 
 ## Solver Configuration
 
@@ -254,8 +275,8 @@ structure Continuity {
 
 1. **Write structure with axioms**
 2. **Implement operations**
-3. **Kleis auto-verifies** axioms are satisfied
-4. **Use `verify`** for additional properties
+3. **Run `kleis test`** with example/verify blocks, or use `:verify` in the REPL
+4. **Check additional properties** with `:verify` in the REPL
 5. **Examine counterexamples** when verification fails
 
 ```kleis
@@ -280,11 +301,11 @@ implements Ring(ℤ) {
     operation neg = builtin_negate
 }
 
-// Step 3: Auto-verification happens!
+// Step 3: Verification via kleis test (example blocks) or :verify in REPL
 
-// Step 4: Check additional properties
-axiom mul_zero : ∀(x : ℤ). mul(x, zero) = zero
-// Z3 verifies: ✓ Valid
+// Step 4: Check additional properties in the REPL
+// :verify ∀(x : ℤ). mul(x, zero) = zero
+// ✅ Valid
 ```
 
 ## Solver Abstraction Layer

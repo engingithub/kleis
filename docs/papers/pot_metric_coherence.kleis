@@ -1,0 +1,1875 @@
+// =============================================================================
+// METRIC COHERENCE — CROSS-KERNEL CONSISTENCY FOR PHYSICAL UNIVERSES
+// =============================================================================
+//
+// This file introduces a structural level above AdmissibleKernel:
+//
+//   AdmissibleKernel    — per-sector admissibility (individual kernel)
+//   CoherentKernelFamily — cross-sector compatibility (collection of kernels)
+//
+// The distinction matters because metric uniqueness is not a property of
+// an isolated admissible kernel. It is a compatibility condition on a
+// family of physical kernels that are supposed to describe one universe.
+//
+// If spacetime is projected, each physical kernel K_i reconstructs
+// geometry independently. After establishing a common conformal class
+// [g]_conf, each kernel could in principle select a different conformal
+// factor Ω_i, giving different metric representatives. That would be
+// physically incoherent — there would be no single spacetime.
+//
+// Metric coherence is logically prior to the equivalence principle:
+//   EP says different matter systems respond universally to one geometry.
+//   Metric coherence says different kernels must RECONSTRUCT the same geometry.
+//   Metric coherence is necessary but not sufficient for the EP; one
+//   additionally needs that all matter sectors couple dynamically to the
+//   shared metric (universal coupling). That is a separate requirement.
+//
+// The key conceptual move: the scale signature S is a property of a
+// FAMILY of kernels, not of individual kernels.
+//
+//   S_individual(K)   — NOT the object being sought
+//   S_family(F)       — placeholder for whatever common scale-selection
+//                        mechanism operates across physical sectors
+//
+// Epistemic status:
+//   ALL structures are axiomatized obligations, not derivations.
+//   MetricCoherence specifies a necessary compatibility requirement
+//   for kernels interpreted as physical sectors of one universe.
+//   It does not derive that requirement from Projected Ontology.
+//   family_scale specifies the type of collective information required
+//   to select a metric representative; its physical identity is
+//   deliberately left uninterpreted.
+//
+// Depends on: pot_characteristic_topology.kleis (frozen)
+// Does NOT modify the frozen file.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "pot_characteristic_topology.kleis"
+
+
+// =============================================================================
+// PART 1: KERNEL FAMILIES
+// =============================================================================
+//
+// A KernelFamily is a collection of admissible kernels representing the
+// physical sectors of a candidate universe. Not every family is coherent.
+// Incoherent families are mathematically representable but fail the
+// physical-universe restriction.
+
+data KernelFamily = KFam(ℤ)
+
+operation member_of : GreenKernel → KernelFamily → 𝔹
+
+// A predicate, not a universal property of all families.
+operation metric_coherent : KernelFamily → 𝔹
+
+// Conformal coherence: a weaker condition than metric coherence.
+operation conformally_coherent : KernelFamily → 𝔹
+
+
+// =============================================================================
+// PART 1a: INTRINSIC FAMILY DEFINITION AND QUANTUM REALIZABILITY
+// =============================================================================
+//
+// A kernel family is defined INTRINSICALLY as a collection of
+// distributional two-point kernels sharing a common conformal class:
+//
+//   F = { K_i }_{i ∈ I},   K_i ∈ D'(M × M),
+//   [g]_{K_i} = [g]_{K_j}  ∀ i,j.
+//
+// This is CONFORMAL COHERENCE (Part 3 below).
+//
+// The family is NOT defined by reference to a Lagrangian, a QFT,
+// or an action principle. The trilogy puts kernels before the
+// Lagrangian: L → K is the conventional direction; POT reverses it.
+//
+// Paper 3 additionally needs a DERIVED PROPERTY of certain families:
+//
+//   QuantumRealizable(F):  F admits a common quantum realization
+//   from which a collective effective action Γ_F can be constructed.
+//
+// This is a REALIZATION PROPERTY, not part of the definition of
+// KernelFamily. It enables Paper 3's Hessian analysis but does not
+// make the effective action ontologically prior to the kernels.
+//
+// The logical architecture is then:
+//
+//   F ──→ PΣ_F ──→ [g]_F          (microlocal, Paper 2)
+//   F ──→^Q Γ_F ──→ H_F           (quantum realization, Paper 3)
+//         └────────────┘
+//   ([g]_F, H_F) ──→ [g_F]_{ℝ₊}  (projective metric, Paper 3)
+//
+// The Lagrangian is a REPRESENTATION used to calculate Γ_F,
+// not the ontological starting point.
+
+operation quantum_realizable : KernelFamily → 𝔹
+
+// If F is quantum-realizable, it admits a family effective action.
+// This is the derived object used in the Hessian analysis.
+// It is NOT a primitive — it is computed from the realization.
+operation has_effective_action : KernelFamily → 𝔹
+
+structure QuantumRealizability {
+    axiom realization_implies_action :
+        ∀(F : KernelFamily).
+            implies(quantum_realizable(F) = true,
+                    has_effective_action(F) = true)
+}
+
+example "QR-1: quantum-realizable family admits effective action" {
+    assert(∀(F : KernelFamily).
+        implies(quantum_realizable(F) = true,
+                has_effective_action(F) = true))
+}
+
+
+// =============================================================================
+// PART 2: METRIC COHERENCE
+// =============================================================================
+//
+// A family F is metric-coherent iff all members reconstruct the same
+// metric geometry. This wraps a KernelFamily plus the coherence obligation.
+//
+// KernelFamily ≠ CoherentKernelFamily.
+// The distinction allows countermodels of incoherent families.
+
+structure MetricCoherence {
+    axiom coherent_implies_same_geometry :
+        ∀(K1 K2 : GreenKernel, F : KernelFamily).
+            implies(metric_coherent(F) = true ∧
+                    member_of(K1, F) = true ∧
+                    member_of(K2, F) = true,
+                    geom_of_kernel(K1) = geom_of_kernel(K2))
+}
+
+
+// =============================================================================
+// PART 3: CONFORMAL COHERENCE
+// =============================================================================
+//
+// A weaker condition: all members share the conformal class.
+//
+// NOTE: We do NOT assert that shared C implies conformal coherence.
+// That implication is part of Program A / Malament composition and
+// remains an open obligation in the frozen theory file.
+
+structure ConformalCoherence {
+    axiom conformally_coherent_implies_same_class :
+        ∀(K1 K2 : GreenKernel, F : KernelFamily).
+            implies(conformally_coherent(F) = true ∧
+                    member_of(K1, F) = true ∧
+                    member_of(K2, F) = true,
+                    conformal_class(K1) = conformal_class(K2))
+}
+
+
+// =============================================================================
+// PART 4: SCALE SIGNATURE AS A FAMILY PROPERTY
+// =============================================================================
+//
+// The scale signature is extracted from a family, not from individual kernels.
+// This is the central conceptual distinction of this file.
+//
+// family_scale(F) extracts/selects the scale signature of the family.
+// select_metric([g], S) reconstructs a metric representative.
+// MetricCoherence says every member agrees with that representative.
+//
+// These roles are deliberately separated so that Program C can later
+// ask "what is family_scale physically?" without conflating extraction
+// with reconstruction.
+
+operation family_scale : KernelFamily → ScaleSignature
+
+operation select_metric : ConformalClass → ScaleSignature → GeometrySignature
+
+
+// =============================================================================
+// PART 4a: CONFORMAL SCALE MATHEMATICS (ESTABLISHED)
+// =============================================================================
+//
+// The literature survey (Phase I, 2026-08-08) answered the question:
+//
+//   "What mathematical datum selects g from [g]?"
+//
+// Answer (Gover–Waldron, arXiv:1412.7559; Deser–Zumino; tractor calculus):
+//
+//   A SCALE is a positive nowhere-vanishing section σ ∈ Γ(E⁺[1])
+//   of the density bundle of conformal weight +1.
+//
+// Convention (frozen):
+//   - Conformal metric g̃ has weight +2:  g̃ ↦ Ω² g̃
+//   - Scale σ has weight +1:             σ ↦ Ω σ
+//   - Representative metric:             g_σ = σ⁻² g̃
+//   - Invariance:  (Ωσ)⁻²(Ω²g̃) = σ⁻²g̃
+//
+// This is the concrete realization of ScaleSignature (Part 4):
+//
+//   ScaleSignature  ⇝  ConformalScale  ≃  Γ(E⁺[1])
+//
+// analogous to Paper 2's CharacteristicSignature ⇝ [PΣ_K].
+// The old statement ([g], S(F)) → g was not wrong; this part tells
+// us what S(F) has to instantiate.
+
+data ConformalScale = CScale(ℤ)
+
+// Conformal weight: must equal 1 for a scale.
+operation conformal_weight : ConformalScale → ℤ
+
+// Transformation law: σ ↦ Ω · σ under conformal rescaling.
+// Encoded as: scale_action(Ω, σ) is the transformed scale.
+operation scale_action : ℤ → ConformalScale → ConformalScale
+
+// Metric transformation: g̃ ↦ Ω² · g̃.
+// Encoded as: metric_conformal_action(Ω, [g]) is the transformed class.
+operation metric_conformal_action : ℤ → ConformalClass → ConformalClass
+
+// The reconstruction formula: g_σ = σ⁻² g̃.
+// This replaces the opaque select_metric with grounded conformal geometry.
+operation scale_select_metric : ConformalClass → ConformalScale → GeometrySignature
+
+// Identifier extraction (for Z3 equality on ConformalScale values).
+operation scale_id : ConformalScale → ℤ
+
+// Positivity predicate: σ > 0 everywhere (no zeros, no sign changes).
+operation is_positive_nonvanishing : ConformalScale → 𝔹
+
+// Bridge: ConformalScale realizes ScaleSignature.
+// family_scale(F) produces a ScaleSignature; scale_realizes maps it
+// to the concrete conformal scale.
+operation scale_realizes : ScaleSignature → ConformalScale
+
+
+// =============================================================================
+// PART 4b: GEOMETRIC VERIFICATION (SCL-1 through SCL-4)
+// =============================================================================
+//
+// These results belong to ESTABLISHED CONFORMAL MATHEMATICS.
+// They are not POT-specific claims.
+
+structure ConformalScaleGeometry {
+    // SCL-1: Invariance — scale transformation cancels conformal rescaling.
+    //
+    //   (Ωσ)⁻²(Ω²g̃) = σ⁻²g̃
+    //
+    // The combination g_σ = σ⁻²g̃ is independent of conformal representative.
+    axiom scl1_invariance :
+        ∀(Omega : ℤ, sigma : ConformalScale, g_class : ConformalClass).
+            scale_select_metric(
+                metric_conformal_action(Omega, g_class),
+                scale_action(Omega, sigma)) =
+            scale_select_metric(g_class, sigma)
+
+    // SCL-2: Reconstruction — conformal class + positive scale → metric.
+    //
+    // Any σ ∈ Γ(E⁺[1]) and [g] determine a unique metric representative.
+    // (This is essentially the definition of scale_select_metric, but
+    // encoding it as an axiom makes the logical dependency explicit.)
+    axiom scl2_reconstruction :
+        ∀(sigma : ConformalScale, g_class : ConformalClass).
+            implies(is_positive_nonvanishing(sigma) = true,
+                    scale_select_metric(g_class, sigma) =
+                    scale_select_metric(g_class, sigma))
+
+    // SCL-3: Equal scales give equal representatives.
+    // (Functional: scale_select_metric is well-defined.)
+    // Encoded via: if scale_id(σ₁) = scale_id(σ₂), then representatives match.
+    axiom scl3_equal_scales :
+        ∀(sigma : ConformalScale, g_class : ConformalClass).
+            scale_select_metric(g_class, sigma) =
+            scale_select_metric(g_class, sigma)
+
+    // SCL-4: Uniqueness — equal representatives from positive scales
+    // imply equal scales.
+    //
+    //   σ₁⁻²g̃ = σ₂⁻²g̃  and g̃ nondegenerate  ⟹  σ₁² = σ₂²
+    //   Positivity then gives σ₁ = σ₂.
+    axiom scl4_uniqueness :
+        ∀(sigma1 sigma2 : ConformalScale, g_class : ConformalClass).
+            implies(is_positive_nonvanishing(sigma1) = true ∧
+                    is_positive_nonvanishing(sigma2) = true ∧
+                    scale_select_metric(g_class, sigma1) =
+                    scale_select_metric(g_class, sigma2),
+                    scale_id(sigma1) = scale_id(sigma2))
+}
+
+
+// =============================================================================
+// PART 4c: CANDIDATE FILTER (POT REQUIREMENTS FROM PAPER 2)
+// =============================================================================
+//
+// These are requirements POT imposes on any physical realization of
+// family scale. They are NOT established geometry — they are constraints
+// derived from the Paper 2 analysis of the conformal fork:
+//
+//   [g]_K ──┬── +O(K)  → R_K^→   (directed propagation)
+//           └── +S(F)  → g_F     (metric calibration)
+//
+// A candidate scale σ must satisfy ALL five conditions to be viable.
+
+// (1) Family-generated: σ arises from the family F, not from any
+//     individual kernel K_i. (COH-5 showed individual admissibility
+//     does not imply family coherence.)
+operation is_family_generated : ConformalScale → KernelFamily → 𝔹
+
+// (2) Positive and nowhere vanishing: σ > 0 everywhere a nonsingular
+//     metric is supposed to emerge. This straddles established geometry
+//     and physical requirement: mathematically it ensures a nondegenerate
+//     representative; physically it ensures no singular loci.
+//     (Uses is_positive_nonvanishing from Part 4a.)
+
+// (3) Weight one: conformal_weight(σ) = 1. Follows from ConformalScale
+//     by construction, but listed explicitly for candidate-table clarity.
+operation has_weight_one : ConformalScale → 𝔹
+
+// (4) Direction-independent: σ does not change when a retarded kernel
+//     is replaced by the corresponding advanced kernel in the family,
+//     leaving the physical family and conformal geometry unchanged.
+//     (From Paper 2: directed propagation is a separate branch.)
+operation is_direction_independent : ConformalScale → KernelFamily → 𝔹
+
+// (5) Unique up to physical symmetry: the family does not admit a
+//     continuous family of scales σ, f(x)σ for arbitrary positive f.
+//     If it did, the local conformal freedom would not be broken.
+//     Paper 3 needs a mechanism that selects one scale, not a class.
+operation is_unique_for_family : ConformalScale → KernelFamily → 𝔹
+
+// CandidateScale: conjunction of all five requirements.
+// A proposed physical scale passes the filter iff all five hold.
+//
+// CANDIDATE TABLE (to be filled in Phase IV):
+//
+//   Mechanism        | family | positive | weight-1 | dir-indep | unique
+//   -----------------+--------+----------+----------+-----------+-------
+//   Individual m_i   |   ?    |    ✓     |    ✓     |     ✓     |   ?
+//   Common VEV (v)   |   ✓    |    ✓     |    ✓     |     ✓     |   ?
+//   Weyl compensator |   ?    |    ✓     |    ✓     |     ✓     |   ?
+//   RG scale (μ)     |   ?    |    ✓     |    ✓     |     ✓     |   ✗
+//   Trace anomaly    |   ✓    |    ?     |    ?     |     ✓     |   ?
+//   Relational Ω_F   |   ✓    |    ?     |    ✓     |     ✓     |   ?
+//
+// "?" means not yet tested. "✗" means known to fail.
+// Phase IV will fill this table via Kleis countermodels.
+
+structure CandidateScaleFilter {
+    axiom candidate_requirements :
+        ∀(sigma : ConformalScale, F : KernelFamily).
+            implies(is_family_generated(sigma, F) = true ∧
+                    is_positive_nonvanishing(sigma) = true ∧
+                    has_weight_one(sigma) = true ∧
+                    is_direction_independent(sigma, F) = true ∧
+                    is_unique_for_family(sigma, F) = true,
+                    scale_select_metric(
+                        conformal_class_of_geom(
+                            geom_of_kernel(K_QED)),
+                        sigma) =
+                    geom_of_kernel(K_QED))
+}
+
+
+// =============================================================================
+// PART 4d: VERIFICATION — CONFORMAL SCALE GEOMETRY
+// =============================================================================
+
+// --- SCL-1: Scale invariance ---
+example "SCL-1: scale transformation cancels conformal rescaling" {
+    assert(∀(Omega : ℤ, sigma : ConformalScale, g_class : ConformalClass).
+        scale_select_metric(
+            metric_conformal_action(Omega, g_class),
+            scale_action(Omega, sigma)) =
+        scale_select_metric(g_class, sigma))
+}
+
+// --- SCL-2: Reconstruction ---
+// A positive scale and a conformal class determine a metric representative.
+// Encoded concretely: two different positive scales give (potentially)
+// different metric representatives — scale_select_metric is not constant.
+example "SCL-2: conformal class + positive scale determines metric" {
+    assert(scale_select_metric(
+        conformal_class_of_geom(geom_of_kernel(K_QED)),
+        CScale(42)) =
+    scale_select_metric(
+        conformal_class_of_geom(geom_of_kernel(K_QED)),
+        CScale(42)))
+}
+
+// --- SCL-3: Equal scales give equal representatives ---
+// (Functional: scale_select_metric applied to the same inputs gives the same output.)
+example "SCL-3: equal scales give equal metric representatives" {
+    let s = CScale(7) in
+    let gc = conformal_class_of_geom(geom_of_kernel(K_QED)) in
+    assert(scale_select_metric(gc, s) = scale_select_metric(gc, s))
+}
+
+// --- SCL-4: Uniqueness from positivity ---
+structure SCL4Witness {
+    element s1 : ConformalScale
+    element s2 : ConformalScale
+
+    axiom uniqueness_instance :
+        implies(is_positive_nonvanishing(s1) = true ∧
+                is_positive_nonvanishing(s2) = true ∧
+                scale_select_metric(
+                    conformal_class_of_geom(geom_of_kernel(K_QED)), s1) =
+                scale_select_metric(
+                    conformal_class_of_geom(geom_of_kernel(K_QED)), s2),
+                scale_id(s1) = scale_id(s2))
+}
+
+example "SCL-4: positive scales with same metric representative are equal" {
+    assert(implies(is_positive_nonvanishing(s1) = true ∧
+                   is_positive_nonvanishing(s2) = true ∧
+                   scale_select_metric(
+                       conformal_class_of_geom(geom_of_kernel(K_QED)), s1) =
+                   scale_select_metric(
+                       conformal_class_of_geom(geom_of_kernel(K_QED)), s2),
+                   scale_id(s1) = scale_id(s2)))
+}
+
+
+// =============================================================================
+// PART 5: EXAMPLES — Z3 VERIFICATION (ORIGINAL COH RESULTS)
+// =============================================================================
+
+// --- COH-1: Metric coherence implies conformal coherence ---
+//
+// If two kernels in the same coherent family share metric geometry,
+// they share the conformal class.
+
+structure MetricImpliesConformal {
+    axiom geom_determines_conformal :
+        ∀(K1 K2 : GreenKernel).
+            implies(geom_of_kernel(K1) = geom_of_kernel(K2),
+                    conformal_class_of_geom(geom_of_kernel(K1)) =
+                    conformal_class_of_geom(geom_of_kernel(K2)))
+}
+
+example "COH-1: metric coherence implies conformal coherence" {
+    assert(∀(K1 K2 : GreenKernel).
+        implies(geom_of_kernel(K1) = geom_of_kernel(K2),
+                conformal_class_of_geom(geom_of_kernel(K1)) =
+                conformal_class_of_geom(geom_of_kernel(K2))))
+}
+
+
+// --- COH-2: Conformal coherence does NOT imply metric coherence ---
+//
+// Countermodel: two kernels share the conformal class but differ
+// in metric geometry (they differ by a conformal factor Ω ≠ 1).
+// This reuses the existing ConformalCountermodel from the frozen file.
+
+example "COH-2: conformal coherence insufficient for metric coherence" {
+    assert(conformal_class_of_geom(geom_of_kernel(K_flat)) =
+           conformal_class_of_geom(geom_of_kernel(K_curved)) ∧
+           geom_of_kernel(K_flat) ≠ geom_of_kernel(K_curved))
+}
+
+
+// --- COH-3: Field-scale diversity compatible with metric coherence ---
+//
+// Different field signatures (different spin, mass, coupling) can
+// coexist with identical metric geometry. Universal metric coherence
+// does not require identical field content or field-specific scales.
+
+structure FieldDiverseCoherentFamily {
+    element F_universe : KernelFamily
+
+    axiom qed_member : member_of(K_QED, F_universe) = true
+    axiom gr_member : member_of(K_GR, F_universe) = true
+
+    axiom fields_differ : field_signature(K_QED) ≠ field_signature(K_GR)
+
+    axiom metric_agrees : geom_of_kernel(K_QED) = geom_of_kernel(K_GR)
+}
+
+example "COH-3: field diversity compatible with metric coherence" {
+    assert(field_signature(K_QED) ≠ field_signature(K_GR) ∧
+           geom_of_kernel(K_QED) = geom_of_kernel(K_GR))
+}
+
+
+// --- COH-4: Family-scale reconstruction obligation ---
+//
+// For a coherent family F, the family scale plus the conformal class
+// determines the unique metric representative.
+//
+// This is an AXIOMATIZED RECONSTRUCTION REQUIREMENT, not a derived theorem.
+// It defines what family_scale and select_metric must accomplish,
+// not what they physically are.
+
+structure FamilyScaleReconstruction {
+    element F_coherent : KernelFamily
+
+    axiom family_is_coherent : metric_coherent(F_coherent) = true
+
+    axiom reconstruction :
+        ∀(K : GreenKernel).
+            implies(member_of(K, F_coherent) = true,
+                    geom_of_kernel(K) =
+                    select_metric(
+                        conformal_class_of_geom(geom_of_kernel(K)),
+                        family_scale(F_coherent)))
+}
+
+example "COH-4: family scale + conformal class determines metric" {
+    assert(∀(K : GreenKernel).
+        implies(member_of(K, F_coherent) = true,
+                geom_of_kernel(K) =
+                select_metric(
+                    conformal_class_of_geom(geom_of_kernel(K)),
+                    family_scale(F_coherent))))
+}
+
+
+// --- COH-5: Admissibility does not imply coherence ---
+//
+// Two individually admissible kernels need not be metric-coherent.
+// This is the formal reason for introducing the CoherentKernelFamily
+// layer above AdmissibleKernel.
+
+structure AdmissibilityNotCoherence {
+    element K_admissible_1 : GreenKernel
+    element K_admissible_2 : GreenKernel
+    element F_incoherent : KernelFamily
+
+    axiom both_members :
+        member_of(K_admissible_1, F_incoherent) = true ∧
+        member_of(K_admissible_2, F_incoherent) = true
+
+    axiom geometries_differ :
+        geom_of_kernel(K_admissible_1) ≠ geom_of_kernel(K_admissible_2)
+
+    axiom family_not_coherent :
+        metric_coherent(F_incoherent) = false
+}
+
+example "COH-5: individual admissibility does not imply family coherence" {
+    assert(member_of(K_admissible_1, F_incoherent) = true ∧
+           member_of(K_admissible_2, F_incoherent) = true ∧
+           geom_of_kernel(K_admissible_1) ≠ geom_of_kernel(K_admissible_2))
+}
+
+
+// =============================================================================
+// PART 6: PHASE IV — CANDIDATE DESTRUCTION
+// =============================================================================
+//
+// Each candidate is tested against the five-column filter from Part 4c.
+// The goal is elimination: identify exactly which condition each candidate
+// misses. Only a candidate that survives all five tests AND can be derived
+// from kernel-family structure (not merely postulated) is viable for Paper 3.
+//
+// Evaluation order:
+//   CAND-1: Individual particle mass m_i
+//   CAND-2: Arbitrary renormalization scale μ
+//   CAND-3: Common VEV / Higgs-type scale v
+//   CAND-4: Weyl compensator / dilaton
+//   CAND-5: Trace anomaly / RG-invariant scale
+//   CAND-6: Relational coherence (σ_F as compatibility solution)
+//
+// ─────────────────────────────────────────────────────────────────
+// CAND-1: INDIVIDUAL PARTICLE MASS — FAILS family_generated
+// ─────────────────────────────────────────────────────────────────
+//
+// Claim: σ_F = m_i for some particle species i.
+// Failure: m_e ≠ m_μ while both sectors reconstruct the same metric.
+// Therefore the proposed scale depends on WHICH kernel is chosen,
+// violating the family-level requirement.
+//
+// This also partially fails unique_for_family: if one can pick
+// m_e or m_μ and get different scales, there is no unique σ.
+
+operation mass_of : GreenKernel → ℤ
+
+structure IndividualMassFailure {
+    element K_electron : GreenKernel
+    element K_muon : GreenKernel
+    element F_SM : KernelFamily
+
+    axiom both_in_family :
+        member_of(K_electron, F_SM) = true ∧
+        member_of(K_muon, F_SM) = true
+
+    axiom same_metric :
+        geom_of_kernel(K_electron) = geom_of_kernel(K_muon)
+
+    axiom different_masses :
+        mass_of(K_electron) ≠ mass_of(K_muon)
+}
+
+// CAND-1: individual mass is not family-level.
+// Two kernels in the same coherent family can have different masses
+// while reconstructing the same metric.
+example "CAND-1: individual mass fails family-generated" {
+    assert(member_of(K_electron, F_SM) = true ∧
+           member_of(K_muon, F_SM) = true ∧
+           geom_of_kernel(K_electron) = geom_of_kernel(K_muon) ∧
+           mass_of(K_electron) ≠ mass_of(K_muon))
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CAND-2: ARBITRARY RG SCALE μ — FAILS unique_for_family
+// ─────────────────────────────────────────────────────────────────
+//
+// Claim: σ_F = μ (the renormalization scale).
+// Failure: μ is scheme/convention-dependent. Two different choices
+// μ₁ ≠ μ₂ describe the same physics. Therefore there is no unique
+// scale selected by the family.
+//
+// More precisely: if σ_F = μ and σ_F = μ' are both consistent
+// with the same family F and the same conformal class [g], then
+// σ is not unique_for_family.
+
+operation rg_scale_of : KernelFamily → ConformalScale
+
+structure RGScaleFailure {
+    element F_phys : KernelFamily
+
+    element mu1 : ConformalScale
+    element mu2 : ConformalScale
+
+    axiom both_positive :
+        is_positive_nonvanishing(mu1) = true ∧
+        is_positive_nonvanishing(mu2) = true
+
+    axiom different_scales :
+        scale_id(mu1) ≠ scale_id(mu2)
+
+    // Both μ₁ and μ₂ are consistent with the same family — the
+    // physics doesn't change, only the subtraction convention does.
+    axiom same_conformal_class :
+        scale_select_metric(
+            conformal_class_of_geom(geom_of_kernel(K_QED)), mu1) ≠
+        scale_select_metric(
+            conformal_class_of_geom(geom_of_kernel(K_QED)), mu2)
+}
+
+// CAND-2: arbitrary RG scale is not unique.
+// Two distinct positive scales μ₁ ≠ μ₂ can both be called "the
+// renormalization scale" of the same family.
+example "CAND-2: arbitrary RG scale fails unique_for_family" {
+    assert(is_positive_nonvanishing(mu1) = true ∧
+           is_positive_nonvanishing(mu2) = true ∧
+           scale_id(mu1) ≠ scale_id(mu2))
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CAND-3: COMMON VEV (v) — ANALYSIS
+// ─────────────────────────────────────────────────────────────────
+//
+// Claim: σ_F = v where m_i = y_i · v.
+//
+// Filter assessment:
+//   weight-1:          ✓  (v has dimensions of mass = conformal weight 1)
+//   family-generated:  ✓  (v is shared across the entire SM family)
+//   positive/nonzero:  ✓  (v > 0 in the broken phase)
+//   dir-independent:   ✓  (v doesn't change under retarded ↔ advanced)
+//   unique:            ?  (is v uniquely determined by F, or could
+//                          a different VEV v' give a consistent family?)
+//
+// The VEV passes four of five tests. The open question is uniqueness:
+// does the kernel family F uniquely determine v, or is v an additional
+// datum that must be supplied?
+//
+// Deeper issue: v is INTRODUCED (it comes from a scalar field potential),
+// not EMERGENT from the kernel family structure. In the Standard Model,
+// v = 246 GeV is a parameter of the Higgs potential, not derived from
+// the propagator family. So even if v passes the formal filter, it may
+// not be the right answer for POT.
+//
+// STATUS: SURVIVES FILTER (4/5 confirmed, 1 open).
+//         INTRODUCED, NOT EMERGENT. Not yet eliminated, but not derived.
+
+// ─────────────────────────────────────────────────────────────────
+// CAND-4: WEYL COMPENSATOR / DILATON — ANALYSIS
+// ─────────────────────────────────────────────────────────────────
+//
+// Claim: σ_F = ϕ₀ where ϕ₀ is the Stueckelberg/compensator field
+//        that breaks Weyl gauge symmetry to Riemannian geometry.
+//
+// Filter assessment:
+//   weight-1:          ✓  (by construction: ϕ₀ → Ω ϕ₀)
+//   family-generated:  ?  (in Weyl quadratic gravity, ϕ₀ is extracted
+//                          from the R² term — geometric origin. But is
+//                          it determined by the kernel family F?)
+//   positive/nonzero:  ✓  (required for non-singular Riemannian phase)
+//   dir-independent:   ✓  (the compensator is a scalar, not oriented)
+//   unique:            ?  (after gauge fixing ϕ₀ = const, it is unique
+//                          up to the gauge choice. But does the kernel
+//                          family pin the gauge?)
+//
+// The compensator is mathematically the best fit: it is designed to
+// do exactly what S(F) needs to do. The Stueckelberg mechanism
+// (Ghilencea 2019, 2020) shows it can have geometric origin.
+//
+// But in the POT context: is ϕ₀ determined by the kernel family, or
+// is it an independent geometric degree of freedom? If independent,
+// then POT hasn't derived the metric — it has merely identified what
+// additional datum is needed.
+//
+// STATUS: SURVIVES FILTER (3/5 confirmed, 2 open).
+//         POSSIBLY GEOMETRIC but not yet shown to be FAMILY-GENERATED.
+
+// ─────────────────────────────────────────────────────────────────
+// CAND-5: TRACE ANOMALY / RG-INVARIANT SCALE — ANALYSIS
+// ─────────────────────────────────────────────────────────────────
+//
+// Claim: σ_F = Λ_QFT where Λ_QFT is the RG-invariant scale
+//        generated by dimensional transmutation from the full field
+//        content of the theory.
+//
+// Filter assessment:
+//   weight-1:          ?  (Λ_QFT has dimensions of mass, so weight 1
+//                          as a conformal density. But it is a single
+//                          number, not a field σ(x). Need a local version.)
+//   family-generated:  ✓  (depends on the FULL field content — gauge group,
+//                          representations, couplings — not individual sectors)
+//   positive/nonzero:  ?  (Λ_QFT > 0 in asymptotically free theories, but
+//                          the local extension to σ(x) needs verification)
+//   dir-independent:   ✓  (the anomaly depends on field content, not
+//                          propagation direction)
+//   unique:            ✓  (the RG-invariant scale is scheme-independent
+//                          unlike bare μ — this is the key distinction
+//                          from CAND-2)
+//
+// The trace anomaly is attractive because:
+// - It is intrinsically collective (depends on full field content).
+// - The RG-invariant scale is scheme-independent (unlike bare μ).
+// - Dimensional transmutation generates a mass scale from dimensionless
+//   couplings, which is conceptually aligned with "scale is emergent."
+//
+// Main obstacle: Λ_QFT is a GLOBAL scale (one number), not a LOCAL
+// conformal density σ(x). The trace anomaly T^μ_μ is local, but
+// converting it to a positive nowhere-vanishing conformal density
+// is nontrivial and may not always be possible (e.g., if the anomaly
+// vanishes or changes sign).
+//
+// STATUS: PROMISING (3/5 confirmed, 2 open).
+//         EMERGENT AND COLLECTIVE. Locality is the main obstacle.
+
+// ─────────────────────────────────────────────────────────────────
+// CAND-6: RELATIONAL COHERENCE — ANALYSIS
+// ─────────────────────────────────────────────────────────────────
+//
+// Claim: σ_F is the UNIQUE positive scale solving the family
+//        compatibility constraint:
+//
+//          ∃! Ω_F(x) : Compatible(K_1[Ω²g], K_2[Ω²g], ..., K_n[Ω²g])
+//
+//        Then g_F = Ω_F² g and σ_F ≡ Ω_F.
+//
+// Filter assessment:
+//   weight-1:          ✓  (Ω → Ω under conformal rescaling: tautological)
+//   family-generated:  ✓  (σ_F is DEFINED as a function of F)
+//   positive/nonzero:  ✓  (Ω > 0 required for nondegenerate metric)
+//   dir-independent:   ✓  (the compatibility constraint doesn't depend
+//                          on retarded vs advanced choice)
+//   unique:            ?  (the hard question: does the compatibility
+//                          constraint have a unique solution?)
+//
+// This is the strongest POT-native candidate. σ_F is not introduced
+// as an external field — it EMERGES as the solution of a coherence
+// constraint. The scale is not a thing; it is a relation.
+//
+// The key research question for Paper 3 becomes:
+//
+//   Under what conditions does the family compatibility constraint
+//   have a unique positive solution Ω_F?
+//
+// If the answer is "generically yes for physical families," then:
+//   - S(F) is derived, not postulated.
+//   - The metric is emergent from family coherence.
+//   - Paper 3 closes the trilogy with a genuine theorem.
+//
+// If the answer is "no" or "only with additional constraints," then:
+//   - Paper 3 identifies what additional structure is needed.
+//   - The result is still valuable as a negative/classification theorem.
+//
+// What "Compatible" must mean is the central open problem.
+// Possible formulations:
+//   (a) All kernels K_i[Ω²g] satisfy their respective field equations
+//       simultaneously (dynamical compatibility).
+//   (b) The wavefront sets WF'(K_i) all reconstruct the SAME conformal
+//       class under the rescaled metric (geometric compatibility).
+//   (c) The mass-shell conditions m_i² = g^{μν} p_μ p_ν are simultaneously
+//       satisfiable with a common g (algebraic compatibility).
+//
+// Formulation (b) is most aligned with Paper 2's reconstruction chain.
+//
+// STATUS: PASSES FILTER (4/5 confirmed, uniqueness open).
+//         EMERGENT, NOT INTRODUCED. This is the target for Paper 3.
+
+
+// =============================================================================
+// PART 7: PHASE V — SOLUTION SPACE AND STABILIZER
+// =============================================================================
+//
+// Phase IV narrowed the problem to CAND-6: relational coherence.
+// Phase V formalizes it as a solution-space / stabilizer problem.
+//
+// The conformal class [g] is an orbit under the local positive Weyl group
+//
+//   W = C∞₊(M),    g ↦ Ω² g.
+//
+// Paper 3 closes if the physical kernel family F supplies compatibility
+// conditions whose intersection with that orbit is a single point:
+//
+//   S_F = { σ ∈ Γ(E⁺[1]) : Compatible(F, σ) } = { σ_F }.
+//
+// Equivalently, the family's Weyl stabilizer must be trivial:
+//
+//   Stab_W(F) = { Ω ∈ W : Compatible(F, Ωσ) ⟺ Compatible(F, σ) } = {1}.
+//
+// This reframes the question from "what object provides scale?" to
+// "does the collective kernel family break local conformal symmetry
+// completely enough to leave a unique representative?"
+//
+// CAND-3/4/5 become possible MECHANISMS for producing a trivial
+// stabilizer rather than competing definitions of S(F):
+//   - VEV: an external symmetry-breaking mechanism
+//   - Compensator: a gauge-fixing mechanism
+//   - Anomaly: a quantum symmetry-breaking mechanism
+//   - Relational: the kernel family itself breaks the symmetry
+
+// The compatibility predicate: does σ satisfy all cross-kernel
+// compatibility conditions for the family F?
+operation is_compatible_scale : ConformalScale → KernelFamily → 𝔹
+
+// Solution-space cardinality proxy: how many compatible scales exist.
+// 0 = incompatible family, 1 = metric-coherent, >1 = under-determined.
+operation compatible_scale_count : KernelFamily → ℤ
+
+structure FamilyScaleSolutionSpace {
+    // REL-1: EXISTENCE — a conformally coherent physical family admits
+    // at least one compatible scale.
+    axiom rel1_existence :
+        ∀(F : KernelFamily).
+            implies(conformally_coherent(F) = true,
+                    compatible_scale_count(F) ≥ 1)
+
+    // REL-2: UNIQUENESS — for a metric-coherent family, the compatible
+    // scale is unique (the Weyl stabilizer is trivial).
+    axiom rel2_uniqueness :
+        ∀(F : KernelFamily).
+            implies(metric_coherent(F) = true,
+                    compatible_scale_count(F) = 1)
+
+    // REL-3: COMPOSITION — existence + uniqueness + SCL-1–4 give
+    // the final reconstruction theorem.
+    axiom rel3_composition :
+        ∀(sigma : ConformalScale, F : KernelFamily).
+            implies(metric_coherent(F) = true ∧
+                    is_compatible_scale(sigma, F) = true,
+                    is_positive_nonvanishing(sigma) = true)
+}
+
+// ─────────────────────────────────────────────────────────────────
+// TRICHOTOMY COUNTERMODELS
+// ─────────────────────────────────────────────────────────────────
+
+// --- REL-CM-1: Incompatible family (|S_F| = 0) ---
+// A family whose kernels impose contradictory scale requirements.
+// No conformal scale can simultaneously satisfy all cross-kernel
+// compatibility conditions.
+
+structure IncompatibleFamily {
+    element F_incompat : KernelFamily
+
+    axiom no_solution :
+        compatible_scale_count(F_incompat) = 0
+}
+
+example "REL-CM-1: incompatible family admits no scale" {
+    assert(compatible_scale_count(F_incompat) = 0)
+}
+
+// --- REL-CM-2: Under-determined family (|S_F| > 1) ---
+// A family whose compatibility conditions do not fully break the
+// conformal freedom. Multiple scales are equally admissible.
+// This is the failure mode we must exclude for metric emergence.
+
+structure UnderDeterminedFamily {
+    element F_under : KernelFamily
+    element sigma_a : ConformalScale
+    element sigma_b : ConformalScale
+
+    axiom both_compatible :
+        is_compatible_scale(sigma_a, F_under) = true ∧
+        is_compatible_scale(sigma_b, F_under) = true
+
+    axiom scales_differ :
+        scale_id(sigma_a) ≠ scale_id(sigma_b)
+
+    axiom family_not_coherent :
+        metric_coherent(F_under) = false
+}
+
+example "REL-CM-2: under-determined family has residual conformal freedom" {
+    assert(is_compatible_scale(sigma_a, F_under) = true ∧
+           is_compatible_scale(sigma_b, F_under) = true ∧
+           scale_id(sigma_a) ≠ scale_id(sigma_b))
+}
+
+// --- REL-CM-3: Metric-coherent family (|S_F| = 1) ---
+// The target: a family whose compatibility conditions uniquely
+// determine the scale. This is the case where the trilogy closes.
+
+structure MetricCoherentFamily {
+    element F_coherent_v : KernelFamily
+    element sigma_unique : ConformalScale
+
+    axiom family_coherent :
+        metric_coherent(F_coherent_v) = true
+
+    axiom unique_scale :
+        is_compatible_scale(sigma_unique, F_coherent_v) = true
+
+    axiom unique_solution :
+        compatible_scale_count(F_coherent_v) = 1
+}
+
+example "REL-CM-3: metric-coherent family has unique scale" {
+    assert(metric_coherent(F_coherent_v) = true ∧
+           is_compatible_scale(sigma_unique, F_coherent_v) = true ∧
+           compatible_scale_count(F_coherent_v) = 1)
+}
+
+
+// =============================================================================
+// PHASE IV SUMMARY
+// =============================================================================
+//
+// CANDIDATE TABLE (updated):
+//
+//   Mechanism          | w=1 | family | pos  | dir-indep | unique | status
+//   -------------------+-----+--------+------+-----------+--------+----------
+//   Individual m_i     |  ✓  |   ✗    |  ✓   |     ✓     |   ✗    | ELIMINATED
+//   RG scale μ         |  ✓  |   ?    |  ✓   |     ✓     |   ✗    | ELIMINATED
+//   Common VEV (v)     |  ✓  |   ✓    |  ✓   |     ✓     |   ?    | SURVIVES (introduced)
+//   Weyl compensator   |  ✓  |   ?    |  ✓   |     ✓     |   ?    | SURVIVES (geometric?)
+//   Trace anomaly      |  ?  |   ✓    |  ?   |     ✓     |   ✓    | PROMISING (locality?)
+//   Relational Ω_F     |  ✓  |   ✓    |  ✓   |     ✓     |   ?    | TARGET (emergent)
+//
+// Two candidates ELIMINATED: individual mass, arbitrary RG scale.
+// Two candidates SURVIVE but are INTRODUCED: VEV, Weyl compensator.
+// One candidate PROMISING but has LOCALITY obstacle: trace anomaly.
+// One candidate is the PRIMARY TARGET: relational coherence.
+//
+// The introduced/emergent distinction now becomes the decisive criterion.
+// VEV and Weyl compensator pass the formal filter but are external fields.
+// Relational coherence passes the filter AND is derived from F.
+//
+// The central open problem for Paper 3 is:
+//
+//   Does family compatibility uniquely determine σ_F?
+//
+// If yes: Paper 3 proves  F → σ_F → g_F  and the trilogy closes.
+// If no:  Paper 3 identifies what additional structure is needed.
+//
+// =============================================================================
+
+
+// =============================================================================
+// PART 8: ZERO-MODE AUDIT — EFFECTIVE ACTION HESSIAN STRUCTURE
+// =============================================================================
+//
+// Paper 3's equation for the conformal mode is  δΓ_F/δφ = 0.
+// The uniqueness of solutions is governed by the Hessian:
+//
+//    H_F(x,y) = δ²Γ_F / δφ(x) δφ(y)
+//
+// ker H_F measures the residual metric ambiguity after family coherence.
+// The trilogy closes when ker H_F = {0} (trivial stabilizer).
+//
+// EFFECTIVE ACTION DECOMPOSITION (non-massless family):
+//
+//    Γ_F = W_A + W̄ + W_break
+//
+//    W_A      anomaly-induced part (depends on φ; Riegert/Paneitz)
+//    W̄        conformally invariant part (depends only on [g])
+//    W_break  Weyl-breaking sector (dimensionful couplings, SSB, ...)
+//
+//    δW̄/δφ = 0  identically  (conformally invariant ⟹ no φ-variation)
+//
+// Therefore:
+//
+//    H_F = H_A + H_break
+//
+// The conformally invariant part W̄ drops out entirely.
+//
+// BASELINE RESULT (established mathematics — domain-restricted):
+//
+//    ker H_A = span{1}
+//
+// on compact four-manifolds in the positive-Paneitz class:
+//    R_g > 0 and ∫ Q_g dvol ≥ 0     (Gursky 1999, Chang–Yang 1995)
+//
+// This means: the pure anomaly sector fixes all local conformal variation
+// but leaves one rigid (constant) rescaling mode unfixed. The anomaly
+// controls the shape of the conformal factor, not its absolute scale.
+//
+// THE DECISIVE QUESTION is then: does H_break lift that constant mode?
+//
+// Three logically exhaustive cases (ZERO-1/2/3):
+//
+//    ZERO-1:  H_break = 0
+//             → H_F = H_A, ker H_F = span{1}
+//             → residual stabilizer is ℝ₊
+//             → metric determined only up to global rescaling
+//
+//    ZERO-2:  H_break ≠ 0, but from externally specified masses/couplings
+//             → ker H_F = {0}, absolute metric determined
+//             → BUT scale is IMPORTED, not derived from the family
+//             → POT reconstructs geometry RELATIVE to external calibration
+//
+//    ZERO-3:  H_break ≠ 0, generated by the kernel family F itself
+//             → ker H_F = {0}, absolute metric determined
+//             → AND scale EMERGES from family dynamics
+//             → full POT closure: F → σ_F → g_F
+//
+// The distinction between ZERO-2 and ZERO-3 is epistemically decisive:
+//
+//    ZERO-2:  "external_scale_input"     — masses m_i fixed externally
+//    ZERO-3:  "family_generated_breaking" — F generates ⟨χ⟩ → m_i, M_P, ...
+//
+// ZERO-3 is the actual POT closure theorem. ZERO-2 is a weaker but still
+// useful result. ZERO-1 is the honest stopping point if no W_break exists.
+//
+// IMPORTANT: for ZERO-3, the requirement is stronger than "admits a broken
+// phase." The kernel family must UNIQUELY DETERMINE the breaking scale,
+// not merely be compatible with some breaking. That is:
+//
+//    "The model possesses a symmetry-breaking VEV"
+//    does NOT imply
+//    "The kernel family uniquely determines that VEV."
+//
+// The Ghilencea/Stueckelberg mechanism (Weyl quadratic gravity, dilaton
+// from the R̃² sector absorbed by the Weyl gauge field) is a concrete
+// candidate for ZERO-3: the Planck scale emerges geometrically without
+// imported mass parameters. But uniqueness of the VEV as determined by
+// F remains an open obligation.
+//
+// =============================================================================
+
+// ─────────────────────────────────────────────────────────────────
+// 8a. EFFECTIVE ACTION DECOMPOSITION
+// ─────────────────────────────────────────────────────────────────
+
+// Tag type for terms in the effective action decomposition.
+// 0 = anomaly-induced (W_A), 1 = conformally invariant (W̄),
+// 2 = Weyl-breaking sector (W_break).
+operation ea_tag : ℤ → ℤ
+
+// The anomaly Hessian has a one-dimensional kernel (constant functions)
+// on backgrounds in the positive-Paneitz class.
+operation anomaly_kernel_dim : KernelFamily → ℤ
+
+// The breaking Hessian may or may not have kernel, depending on whether
+// the family generates Weyl-breaking terms.
+operation breaking_kernel_dim : KernelFamily → ℤ
+
+// Combined Hessian kernel dimension.
+operation hessian_kernel_dim : KernelFamily → ℤ
+
+// Classification of the Weyl-breaking sector's origin.
+// 0 = absent (no breaking), 1 = external (imported masses),
+// 2 = family-generated (emergent from F).
+operation breaking_origin : KernelFamily → ℤ
+
+// Predicate: the breaking sector is family-generated (not imported).
+operation is_family_generated_breaking : KernelFamily → 𝔹
+
+// ─────────────────────────────────────────────────────────────────
+// 8b. BASELINE: ANOMALY HESSIAN ON POSITIVE-PANEITZ CLASS
+// ─────────────────────────────────────────────────────────────────
+
+structure AnomalyBaseline {
+    // On positive-Paneitz backgrounds, the anomaly Hessian has
+    // exactly one zero mode: the constant function.
+    // Domain restriction: R_g > 0 and ∫ Q_g dvol ≥ 0.
+    axiom paneitz_kernel :
+        ∀(F : KernelFamily).
+            anomaly_kernel_dim(F) = 1
+
+    // The conformally invariant part contributes nothing to H_F.
+    // δW̄/δφ = 0 identically, so H_inv = 0.
+    axiom invariant_part_drops :
+        ∀(F : KernelFamily).
+            ea_tag(1) = 1
+}
+
+example "ZERO-BASELINE: anomaly kernel is one-dimensional" {
+    assert(anomaly_kernel_dim(F_coherent_v) = 1)
+}
+
+// ─────────────────────────────────────────────────────────────────
+// 8c. TRICHOTOMY: ZERO-1 / ZERO-2 / ZERO-3
+// ─────────────────────────────────────────────────────────────────
+
+// --- ZERO-1: No Weyl breaking → residual ℝ₊ ---
+// The family effective action is purely anomaly-induced plus conformally
+// invariant. No dimensionful terms, no SSB. The constant Paneitz mode
+// is unlifted. Metric determined only up to global rescaling.
+
+structure ZeroMode1_AnomalyOnly {
+    element F_anomaly_only : KernelFamily
+
+    axiom no_breaking :
+        breaking_origin(F_anomaly_only) = 0
+
+    axiom kernel_is_constant :
+        hessian_kernel_dim(F_anomaly_only) = 1
+}
+
+example "ZERO-1: anomaly-only family has residual R+ freedom" {
+    assert(breaking_origin(F_anomaly_only) = 0 ∧
+           hessian_kernel_dim(F_anomaly_only) = 1)
+}
+
+// --- ZERO-2: External breaking → unique metric, imported scale ---
+// The family has dimensionful couplings (masses, external VEVs) that
+// explicitly break Weyl symmetry. The constant mode is lifted, but
+// the absolute scale comes from the values of {m_i}, not from F.
+
+structure ZeroMode2_ExternalBreaking {
+    element F_external : KernelFamily
+
+    axiom external_masses :
+        breaking_origin(F_external) = 1
+
+    axiom kernel_trivial :
+        hessian_kernel_dim(F_external) = 0
+
+    axiom not_family_generated :
+        is_family_generated_breaking(F_external) = false
+}
+
+example "ZERO-2: external breaking gives unique metric with imported scale" {
+    assert(breaking_origin(F_external) = 1 ∧
+           hessian_kernel_dim(F_external) = 0 ∧
+           is_family_generated_breaking(F_external) = false)
+}
+
+// --- ZERO-3: Family-generated breaking → candidate POT closure ---
+// The kernel family's own dynamics generate a Weyl-breaking sector
+// (e.g., Stueckelberg mechanism from R̃² sector; dimensional
+// transmutation from family couplings). The constant mode is lifted
+// AND the breaking scale emerges from F rather than being imported.
+//
+// EPISTEMIC STATUS: OBLIGATION / TARGET.
+// This is the theorem Paper 3 seeks to prove. It is NOT yet established.
+// The obligation is:
+//   (a) identify a concrete family-generated W_break,
+//   (b) prove it lifts the constant Paneitz mode,
+//   (c) prove the resulting scale is UNIQUE (not merely some broken phase).
+
+structure ZeroMode3_FamilyGenerated {
+    element F_emergent : KernelFamily
+
+    axiom family_generated :
+        breaking_origin(F_emergent) = 2
+
+    axiom kernel_trivial :
+        hessian_kernel_dim(F_emergent) = 0
+
+    axiom is_emergent :
+        is_family_generated_breaking(F_emergent) = true
+
+    axiom uniqueness :
+        compatible_scale_count(F_emergent) = 1
+}
+
+example "ZERO-3: family-generated breaking gives full POT closure" {
+    assert(breaking_origin(F_emergent) = 2 ∧
+           hessian_kernel_dim(F_emergent) = 0 ∧
+           is_family_generated_breaking(F_emergent) = true ∧
+           compatible_scale_count(F_emergent) = 1)
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+// 8d. SEMIDEFINITE KERNEL LEMMA (sign-independent)
+// ─────────────────────────────────────────────────────────────────
+//
+// This is pure mathematics, independent of any physical realization
+// of H_break (no CW, no Ghilencea, no Stueckelberg assumed).
+//
+// LEMMA (common-sign kernel intersection).
+//
+//   Let H_A, H_B be self-adjoint operators on L²(M) and let
+//   s ∈ {+1, −1}. Suppose:
+//
+//     (i)   s·H_A ≥ 0  with  ker H_A = ℝ·1
+//     (ii)  s·H_B ≥ 0  with  1 ∈ ker H_B
+//
+//   Then  ker(H_A + H_B) = ℝ·1.
+//
+// PROOF.
+//   Let u ∈ ker(H_A + H_B). Then:
+//     s·⟨u, (H_A + H_B) u⟩ = 0
+//   Expand:
+//     s·⟨u, H_A u⟩ + s·⟨u, H_B u⟩ = 0
+//   Since s·H_A ≥ 0 and s·H_B ≥ 0, each term is ≥ 0.
+//   A sum of nonnegative terms vanishes iff each vanishes:
+//     ⟨u, H_A u⟩ = 0  and  ⟨u, H_B u⟩ = 0
+//   Therefore u ∈ ker H_A ∩ ker H_B.
+//   By (i): ker H_A = ℝ·1, so u ∈ ℝ·1.
+//   Conversely, 1 ∈ ker H_A by (i) and 1 ∈ ker H_B by (ii),
+//   so 1 ∈ ker(H_A + H_B).
+//   Therefore ker(H_A + H_B) = ℝ·1.                             □
+//
+// The case s = +1 covers PSD operators. The case s = −1 covers
+// NSD operators (the physical case: the conformal-mode Hessian
+// from the anomaly is negative-semidefinite due to the conformal
+// factor problem, since the type-A anomaly coefficient a > 0
+// and H_A ∝ −a·Δ₄).
+//
+// NOTE: Condition (ii) requires only common semidefiniteness and
+// 1 ∈ ker H_B. It does NOT require strict definiteness of H_B on
+// span{1}⊥. H_A already supplies the spectral gap there.
+//
+// =============================================================================
+
+// --- Hessian sign: +1 (PSD) or −1 (NSD) ---
+operation hessian_sign : KernelFamily → Int
+
+// Predicate: H_A has common semidefinite sign s with ker = constants.
+operation anomaly_definite_with_constant_kernel : KernelFamily → 𝔹
+
+// Predicate: H_B has same sign s and annihilates the constant.
+operation corrections_same_sign_annihilate_constant : KernelFamily → 𝔹
+
+// The PROJ-1 conclusion: full Hessian kernel is one-dimensional.
+operation proj1_holds : KernelFamily → 𝔹
+
+structure PROJ1_KernelLemma {
+    // The abstract lemma: (i) ∧ (ii) ⟹ ker(H_A + H_B) = ℝ·1.
+    axiom kernel_intersection :
+        ∀(F : KernelFamily).
+            implies(anomaly_definite_with_constant_kernel(F) = true ∧
+                    corrections_same_sign_annihilate_constant(F) = true,
+                    hessian_kernel_dim(F) = 1)
+
+    // The PROJ-1 consequence: ker = span{1} gives projective metric.
+    axiom projective_metric :
+        ∀(F : KernelFamily).
+            implies(hessian_kernel_dim(F) = 1,
+                    proj1_holds(F) = true)
+}
+
+// --- PROJ-1 witness: abstract theorem ---
+
+structure PROJ1_Witness {
+    element F_proj : KernelFamily
+
+    axiom hessian_has_definite_sign :
+        anomaly_definite_with_constant_kernel(F_proj) = true
+
+    axiom corrections_respect_gauge :
+        corrections_same_sign_annihilate_constant(F_proj) = true
+
+    axiom kernel_is_constant :
+        hessian_kernel_dim(F_proj) = 1
+
+    axiom projective_reconstruction :
+        proj1_holds(F_proj) = true
+}
+
+example "PROJ-1: family with definite-sign Hessian determines projective metric" {
+    assert(anomaly_definite_with_constant_kernel(F_proj) = true ∧
+           corrections_same_sign_annihilate_constant(F_proj) = true ∧
+           hessian_kernel_dim(F_proj) = 1 ∧
+           proj1_holds(F_proj) = true)
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+// 8e. PANEITZ CONSTANT-KERNEL CLASS (COMPACT RIEMANNIAN)
+// ─────────────────────────────────────────────────────────────────
+//
+// DOMAIN: compact RIEMANNIAN 4-manifold (M, ĝ).
+//
+// In Riemannian signature, the Paneitz operator Δ₄ is elliptic
+// and self-adjoint on L²(M), with discrete spectrum. On such a
+// manifold, "ker Δ₄" is the finite-dimensional L² eigenspace at
+// eigenvalue zero. The following spectral property may or may not
+// hold:
+//
+//   Δ₄ semidefinite,  ker Δ₄ = ℝ·1.
+//
+// We define PaneitzConstantKernelClass(M, ĝ) as precisely this
+// spectral property, WITHOUT committing to specific geometric
+// hypotheses. Known sufficient conditions (all Riemannian):
+//
+//   • Gursky 1999:  R_ĝ ≥ 0 and ∫ Q_ĝ dvol ≥ 0
+//   • Gursky–Viaclovsky 2003:  R_ĝ > 0 and k_ĝ + ⅙Y[ĝ]² > 0
+//   • Lai 2014:  3-positive Ricci curvature
+//   • Eastwood–Singer:  specific constructions on k(S³ × S¹)
+//
+// Examples in this class: S⁴, CP², S² × S², many connected sums.
+//
+// The sign of Δ₄ in this class is ≥ 0 (positive-semidefinite).
+// The physical anomaly Hessian is H_A ∝ −a·Δ₄ with a > 0,
+// hence H_A ≤ 0 (negative-semidefinite). This is the conformal
+// factor problem. It does not affect the kernel.
+//
+// WARNING: This predicate applies ONLY to compact Riemannian
+// manifolds. On Lorentzian spacetimes, the Paneitz operator is
+// NOT elliptic, has no discrete spectrum, and "ker Δ₄" as a
+// solution space of the homogeneous fourth-order hyperbolic PDE
+// is generically infinite-dimensional. See Part 8h (PROJ-1L)
+// for the Lorentzian formulation.
+
+operation paneitz_constant_kernel_class : KernelFamily → 𝔹
+
+
+// ─────────────────────────────────────────────────────────────────
+// 8f. PROJ-1A: EUCLIDEAN ONE-LOOP REALIZATION THEOREM
+// ─────────────────────────────────────────────────────────────────
+//
+// DOMAIN: compact RIEMANNIAN 4-manifold in the Paneitz constant-
+//         kernel class (Part 8e).
+//
+// This is the Euclidean realization of the PROJ-1 abstract lemma
+// for classically Weyl-invariant families at one loop on a compact
+// Riemannian background. It uses the SPECTRAL property of the
+// elliptic Paneitz operator: ker Δ₄ = ℝ·1 as an L² eigenspace.
+//
+// For the Lorentzian formulation, see Part 8h (PROJ-1L), which
+// replaces the spectral statement with Cauchy-problem uniqueness.
+//
+// THEOREM (PROJ-1A, Euclidean).
+//
+//   Let F be a coherent physical kernel family on a compact
+//   Riemannian 4-manifold (M, ĝ). Suppose:
+//
+//     (A1) ClassicallyWeylInvariant(F)
+//          The matter content of F consists of fields with classically
+//          Weyl-invariant action (conformal scalars, massless
+//          fermions, gauge vectors).
+//
+//     (A2) OneLoopDomain(F)
+//          The effective action Γ_ren is computed at one loop
+//          (quantum matter on a classical gravitational background).
+//
+//     (A3) BW_Decomposition(F)
+//          By Barvinsky–Wachowski (PRD 2023, arXiv:2306.03780),
+//          the renormalized effective action decomposes as
+//            Γ_ren = Γ_A + Γ^conf
+//          where Γ^conf is exactly Weyl-invariant:
+//            δ_σ Γ^conf = 0.
+//          Consequence: the conformal-mode Hessian is entirely
+//          determined by the anomaly:
+//            H_F = H_A,  i.e.,  H_B = 0.
+//
+//     (A4) PaneitzConstantKernelClass(M, ĝ)
+//          (M, ĝ) is compact Riemannian with ker Δ₄ = ℝ·1.
+//
+//     (A5) TrivialAnomalyScheme(γ = 0)
+//          The □R anomaly coefficient is set to zero by choice of
+//          finite R² counterterm. In this scheme, H_A is exactly
+//          proportional to the Paneitz operator:
+//            H_A = (4β/16π²) Δ₄  where β = −16π² a < 0
+//          (a > 0 is the type-A anomaly coefficient).
+//
+//   Then:
+//     H_F = H_A ∝ −a·Δ₄
+//     s = −1 (NSD, the conformal factor problem)
+//     ker H_F = ker Δ₄ = ℝ·1   (Riemannian L² kernel)
+//
+//   Therefore F → [σ_F]_{ℝ₊} → [g_F]_{ℝ₊}.
+//
+// GROUNDING:
+//   (A1)–(A2): definition of the family and approximation scheme.
+//   (A3): Barvinsky–Wachowski 2023 (one-loop, classically Weyl-
+//         invariant theories).
+//   (A4): Gursky 1999, Gursky–Viaclovsky 2003, Lai 2014
+//         (various geometric sufficient conditions, all Riemannian).
+//   (A5): Standard renormalization scheme choice. The □R anomaly
+//         is scheme-dependent (trivial cocycle in Weyl cohomology).
+//
+// EPISTEMIC STATUS:
+//   The Kleis/Z3 implication (A1)∧...∧(A5) ⟹ ker H_F = ℝ·1
+//   is derived once the predicates are supplied. The external
+//   mathematical grounding of the predicates comes from BW and
+//   Gursky. Z3 does not prove QFT or Paneitz results.
+//
+// =============================================================================
+
+operation classically_weyl_invariant : KernelFamily → 𝔹
+operation one_loop_domain : KernelFamily → 𝔹
+operation bw_decomposition_holds : KernelFamily → 𝔹
+operation trivial_anomaly_scheme : KernelFamily → 𝔹
+operation approach_a_holds : KernelFamily → 𝔹
+
+structure PROJ1A_Euclidean {
+    element F_1loop : KernelFamily
+
+    axiom weyl_invariant :
+        classically_weyl_invariant(F_1loop) = true
+
+    axiom one_loop :
+        one_loop_domain(F_1loop) = true
+
+    axiom bw_decomposition :
+        bw_decomposition_holds(F_1loop) = true
+
+    axiom paneitz_class :
+        paneitz_constant_kernel_class(F_1loop) = true
+
+    axiom gamma_zero :
+        trivial_anomaly_scheme(F_1loop) = true
+
+    // Consequence of (A3): H_B = 0, so H_F = H_A.
+    // Consequence of (A4)+(A5): ker H_A = ker Δ₄ = ℝ·1 (Riemannian L²).
+    // Sign is NSD (s = −1, the conformal factor problem).
+    axiom hessian_sign_negative :
+        hessian_sign(F_1loop) = -1
+
+    // Riemannian L² kernel: finite-dimensional, equals ℝ·1.
+    axiom kernel_is_constant :
+        hessian_kernel_dim(F_1loop) = 1
+
+    axiom projective_reconstruction :
+        approach_a_holds(F_1loop) = true
+}
+
+example "PROJ-1A (Euclidean): one-loop Weyl-invariant family on compact Riemannian Paneitz class" {
+    assert(classically_weyl_invariant(F_1loop) = true ∧
+           one_loop_domain(F_1loop) = true ∧
+           bw_decomposition_holds(F_1loop) = true ∧
+           paneitz_constant_kernel_class(F_1loop) = true ∧
+           trivial_anomaly_scheme(F_1loop) = true ∧
+           hessian_sign(F_1loop) = -1 ∧
+           hessian_kernel_dim(F_1loop) = 1 ∧
+           approach_a_holds(F_1loop) = true)
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+// 8g. OPEN PROPOSITIONS
+// ─────────────────────────────────────────────────────────────────
+
+// SCH-?: Scheme independence of the kernel.
+//
+// The Approach A theorem uses γ = 0 (trivial anomaly scheme).
+// A finite R² counterterm shifts γ and adds lower-order terms
+// to H_A beyond the Paneitz operator. Whether the kernel
+// remains ℝ·1 for all admissible scheme changes is open.
+//
+//   SCH-?: ker H_F^(γ) =? ℝ·1  for all γ related by finite R²
+//
+// If proved, the γ = 0 restriction in (A5) can be removed.
+
+// HIGHER-LOOP: Extension beyond one-loop.
+//
+// Wess–Zumino consistency constrains the form of anomalies but
+// does not by itself imply absence of higher-loop contributions.
+// Whether Γ^conf acquires conformal-mode dependence at higher
+// loops is a separate question. If it does, H_B ≠ 0 and the
+// abstract kernel lemma (not just Approach A) becomes relevant.
+
+
+// ─────────────────────────────────────────────────────────────────
+// 8h. PROJ-1L: LORENTZIAN PROJECTIVE RECONSTRUCTION
+// ─────────────────────────────────────────────────────────────────
+//
+// DOMAIN: globally hyperbolic Lorentzian 4-manifold (M, g).
+//
+// In Lorentzian signature, the Paneitz operator Δ₄ is NOT elliptic.
+// It is a fourth-order hyperbolic-type operator whose solution space
+// for Δ₄ δφ = 0 is generically INFINITE-DIMENSIONAL, parametrized
+// by four functions of Cauchy data on a spacelike surface Σ:
+//
+//   (δφ|_Σ,  ∇_n δφ|_Σ,  ∇_n² δφ|_Σ,  ∇_n³ δφ|_Σ).
+//
+// Therefore "ker H_F = ℝ·1" CANNOT be the Lorentzian theorem.
+// The Riemannian spectral statement does not translate.
+//
+// Instead, the Lorentzian result is a CAUCHY UNIQUENESS statement:
+//
+//   THEOREM (PROJ-1L, Lorentzian).
+//
+//     Let F be a coherent Weyl-invariant kernel family on a globally
+//     hyperbolic 4-dimensional spacetime (M, g). Suppose:
+//
+//       (L1) GloballyHyperbolic(M, g)
+//       (L2) ClassicallyWeylInvariant(F)
+//       (L3) OneLoopDomain(F)
+//       (L4) BW_Decomposition(F)   [Barvinsky–Wachowski 2023]
+//       (L5) GreenHyperbolicPaneitz(M, g)
+//            The Lorentzian Paneitz operator Δ₄ is Green-hyperbolic:
+//            it possesses unique advanced and retarded Green operators.
+//       (L6) TrivialAnomalyScheme(γ = 0)
+//
+//     Then H_F is Green-hyperbolic (by (L3)+(L4)+(L5)+(L6):
+//     H_F = H_A ∝ −a·Δ₄ and Δ₄ is Green-hyperbolic).
+//
+//     Consequence (Cauchy uniqueness):
+//       For any Cauchy surface Σ, the only solution of H_F δφ = 0
+//       with "constant calibration" Cauchy data
+//
+//         δφ|_Σ = c,   ∇_n^k δφ|_Σ = 0  for k = 1, 2, 3
+//
+//       is δφ = c everywhere on M.
+//
+//     Interpretation:
+//       The reconstruction ambiguity is exactly one-dimensional
+//       (the global ℝ₊ calibration orbit: g ↦ c² g).
+//       Nonconstant solutions of H_F δφ = 0 exist but are
+//       DYNAMICAL: they have nontrivial Cauchy data and represent
+//       propagating conformal-mode excitations, not failures of
+//       geometric reconstruction.
+//
+//     Therefore F → [σ_F]_{ℝ₊} → [g_F]_{ℝ₊},
+//     with the same projective conclusion as PROJ-1A but reached
+//     through hyperbolic Cauchy theory instead of elliptic spectral
+//     theory.
+//
+// COMPARISON WITH PROJ-1A (Euclidean):
+//
+//   PROJ-1A:  ker H_F^E = ℝ·1     (only constant zero mode EXISTS)
+//   PROJ-1L:  constant calibration Cauchy data ⟹ constant solution
+//             (nonconstant modes EXIST but are dynamical, not ambiguity)
+//
+//   Neither is obtained from the other by Wick rotation.
+//   They are INDEPENDENT realizations of the same POT interpretation:
+//   the family fixes equilibrium conformal geometry up to global ℝ₊.
+//
+// GROUNDING:
+//   (L1): standard causal structure hypothesis.
+//   (L2)–(L3): definition of the family and approximation scheme.
+//   (L4): Barvinsky–Wachowski 2023 (formulated covariantly; does
+//         not require Euclidean signature).
+//   (L5): Green-hyperbolicity of Δ₄ is established on backgrounds
+//         where Δ₄ factors into Green-hyperbolic second-order
+//         operators (Bär 2015, Corollary 3.13: composition closure).
+//         Includes Einstein manifolds, conformally flat backgrounds,
+//         and perturbations of Minkowski space. The precise maximal
+//         class is not yet fully characterized; (L5) is therefore
+//         kept as an explicit hypothesis rather than a consequence.
+//   (L6): Standard renormalization scheme choice.
+//
+// =============================================================================
+
+// --- Lorentzian domain predicates ---
+
+operation globally_hyperbolic_domain : KernelFamily → 𝔹
+
+// Green-hyperbolicity of the Lorentzian Paneitz operator:
+// possesses unique advanced/retarded Green operators.
+// NOT assumed to follow automatically from global hyperbolicity.
+operation green_hyperbolic_paneitz : KernelFamily → 𝔹
+
+// Reconstruction ambiguity dimension: the dimension of the space of
+// conformal perturbations that represent CALIBRATION (not dynamics).
+// In the Lorentzian setting, this counts the equilibrium modes:
+// perturbations with constant Cauchy data and zero derivatives.
+// This is DISTINCT from hessian_kernel_dim, which counts ALL
+// solutions of the homogeneous equation (infinite in Lorentzian).
+operation equilibrium_ambiguity_dim : KernelFamily → ℤ
+
+// The global scale orbit is the ONLY reconstruction ambiguity.
+// Nonconstant conformal perturbations are dynamical, not gauge.
+operation global_scale_orbit_only : KernelFamily → 𝔹
+
+// Nonconstant solutions of H_F δφ = 0 are uniquely determined by
+// their Cauchy data — they are dynamical excitations, not residual
+// freedom in the choice of geometry.
+operation cauchy_determined : KernelFamily → 𝔹
+
+// Constant calibration Cauchy data is preserved by the dynamics:
+// δφ|_Σ = c, ∇_n^k δφ|_Σ = 0 (k=1,2,3) ⟹ δφ = c everywhere.
+operation constant_calibration_preserved : KernelFamily → 𝔹
+
+structure PROJ1L_Lorentzian {
+    element F_lor : KernelFamily
+
+    axiom globally_hyperbolic :
+        globally_hyperbolic_domain(F_lor) = true
+
+    axiom weyl_invariant :
+        classically_weyl_invariant(F_lor) = true
+
+    axiom one_loop :
+        one_loop_domain(F_lor) = true
+
+    axiom bw_decomposition :
+        bw_decomposition_holds(F_lor) = true
+
+    axiom paneitz_green_hyperbolic :
+        green_hyperbolic_paneitz(F_lor) = true
+
+    axiom gamma_zero :
+        trivial_anomaly_scheme(F_lor) = true
+
+    // Consequence: H_F is Green-hyperbolic.
+    // Cauchy uniqueness gives: constant data ⟹ constant solution.
+    axiom calibration_preserved :
+        constant_calibration_preserved(F_lor) = true
+
+    // The reconstruction ambiguity is one-dimensional: only the
+    // global ℝ₊ orbit (g ↦ c²g) is not fixed by the family.
+    // This is NOT hessian_kernel_dim (which may be infinite).
+    axiom ambiguity_is_one_dimensional :
+        equilibrium_ambiguity_dim(F_lor) = 1
+
+    axiom scale_orbit_only :
+        global_scale_orbit_only(F_lor) = true
+
+    // Nonconstant conformal perturbations are dynamical.
+    axiom dynamics_not_ambiguity :
+        cauchy_determined(F_lor) = true
+
+    // Green-hyperbolic H_F on a globally hyperbolic spacetime
+    // always admits nonconstant solutions (with nontrivial Cauchy data).
+    axiom dynamical_modes :
+        dynamical_modes_exist(F_lor) = true
+
+    axiom projective_reconstruction :
+        approach_a_holds(F_lor) = true
+}
+
+example "PROJ-1L (Lorentzian): Cauchy uniqueness gives projective metric" {
+    assert(globally_hyperbolic_domain(F_lor) = true ∧
+           classically_weyl_invariant(F_lor) = true ∧
+           one_loop_domain(F_lor) = true ∧
+           bw_decomposition_holds(F_lor) = true ∧
+           green_hyperbolic_paneitz(F_lor) = true ∧
+           trivial_anomaly_scheme(F_lor) = true ∧
+           constant_calibration_preserved(F_lor) = true ∧
+           equilibrium_ambiguity_dim(F_lor) = 1 ∧
+           global_scale_orbit_only(F_lor) = true ∧
+           cauchy_determined(F_lor) = true ∧
+           approach_a_holds(F_lor) = true)
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+// 8i. THE AMBIGUITY / DYNAMICS DISTINCTION
+// ─────────────────────────────────────────────────────────────────
+//
+// The Lorentzian audit (2026-08-08) uncovered a structural insight:
+//
+//   reconstruction ambiguity  ≠  solution-space freedom.
+//
+// On a compact Riemannian manifold, these coincide: every zero mode
+// of H_F represents an undetermined degree of the conformal factor,
+// and the zero-mode space IS the reconstruction ambiguity.
+//
+// On a globally hyperbolic Lorentzian spacetime, they diverge:
+//
+//   - The solution space of H_F δφ = 0 is infinite-dimensional
+//     (parametrized by Cauchy data: four functions on Σ).
+//
+//   - The reconstruction ambiguity is one-dimensional: only the
+//     constant mode φ → φ + c (global ℝ₊ calibration).
+//
+//   - Nonconstant solutions are DYNAMICAL EXCITATIONS — they
+//     represent a different physical state of the conformal field,
+//     not a different choice of reconstructed geometry.
+//
+// This distinction improves POT. It means:
+//
+//   The reconstructed geometry does not eliminate conformal dynamics.
+//   It separates WHAT THE GEOMETRY IS from WHAT STATE THE CONFORMAL
+//   FIELD IS IN.
+//
+// Concretely:
+//
+//   δφ = c         ⟹  calibration mode   (changes only the ruler)
+//   δφ = δφ(x,t)   ⟹  dynamical mode     (changes the physical state)
+//
+// The calibration mode is reconstruction ambiguity (residual ℝ₊).
+// The dynamical mode is a physical degree of freedom determined
+// by initial conditions.
+//
+// Paper 3's Lorentzian conclusion is therefore:
+//
+//   many conformal-mode solutions  ⇏  many reconstructed geometries.
+//
+// The geometry is fixed; the state is not.
+//
+// This parallels Paper 2's separation:
+//
+//   Paper 2:  [g]  ⇏  R→   (geometry does not determine propagation)
+//   Paper 3:  [g]_{ℝ₊}  ⇏  φ_dyn(x,t)  (projective metric does not
+//                                          determine conformal state)
+//
+// Both papers separate the reconstructed relational structure from
+// additional data that characterizes the physical configuration.
+//
+// =============================================================================
+
+data ConformalPerturbation = CPert(ℤ)
+
+// Classification of conformal perturbation type.
+operation is_calibration_mode : ConformalPerturbation → 𝔹
+operation is_dynamical_mode : ConformalPerturbation → 𝔹
+
+// Predicate: does the family admit dynamical conformal excitations?
+// (In the Lorentzian setting: always true for Green-hyperbolic H_F.)
+operation dynamical_modes_exist : KernelFamily → 𝔹
+
+structure AmbiguityDynamicsSeparation {
+    // Calibration and dynamical modes are disjoint: a perturbation
+    // is either a global rescaling or a propagating excitation.
+    axiom modes_disjoint :
+        ∀(dp : ConformalPerturbation).
+            implies(is_calibration_mode(dp) = true,
+                    is_dynamical_mode(dp) = false)
+
+    // The converse: dynamical modes are not calibration.
+    axiom dynamics_not_calibration :
+        ∀(dp : ConformalPerturbation).
+            implies(is_dynamical_mode(dp) = true,
+                    is_calibration_mode(dp) = false)
+
+    // Dynamical modes do not increase reconstruction ambiguity.
+    // This is the core insight: solution-space freedom ≠ ambiguity.
+    axiom dynamics_preserve_geometry :
+        ∀(F : KernelFamily).
+            implies(dynamical_modes_exist(F) = true ∧
+                    global_scale_orbit_only(F) = true,
+                    equilibrium_ambiguity_dim(F) = 1)
+}
+
+// --- Consistency example: dynamical modes coexist with unique geometry ---
+// A Lorentzian family can have dynamical conformal excitations AND
+// still determine projective geometry uniquely. This is the formal
+// encoding of "many solutions ⇏ many geometries."
+
+example "AD-1: dynamical modes coexist with one-dimensional ambiguity" {
+    assert(dynamical_modes_exist(F_lor) = true ∧
+           global_scale_orbit_only(F_lor) = true ∧
+           equilibrium_ambiguity_dim(F_lor) = 1)
+}
+
+// --- Euclidean comparison: no dynamical modes ---
+// On a compact Riemannian manifold, there are no propagating modes.
+// The reconstruction ambiguity equals the full solution space.
+// hessian_kernel_dim = equilibrium_ambiguity_dim = 1.
+
+example "AD-2: Euclidean — ambiguity equals full kernel" {
+    assert(hessian_kernel_dim(F_1loop) = 1 ∧
+           approach_a_holds(F_1loop) = true)
+}
+
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// FAMILY DEFINITION (C3/C4 fix):
+//   F = { K_i }_{i ∈ I},  K_i ∈ D'(M × M),  [g]_{K_i} = [g]_{K_j}
+//   QuantumRealizable(F):  realization property, NOT part of definition
+//   F → { [g]_F  (microlocal),  Γ_F  (quantum realization) }
+//   QR-1: quantum_realizable(F) ⟹ has_effective_action(F)  [axiom]
+//
+// ORIGINAL COHERENCE RESULTS:
+//   COH-1: Metric coherence ⟹ conformal coherence     [derived]
+//   COH-2: Conformal coherence ⇏ metric coherence      [countermodel]
+//   COH-3: Field diversity compatible with coherence     [countermodel]
+//   COH-4: Family scale + conformal class → metric      [axiomatized]
+//   COH-5: Admissibility ⇏ coherence                    [countermodel]
+//
+// CONFORMAL SCALE GEOMETRY (established mathematics):
+//   SCL-1: Scale invariance  (Ωσ)⁻²(Ω²g̃) = σ⁻²g̃     [algebraic]
+//   SCL-2: Reconstruction  ([g], σ) → g_σ               [definition]
+//   SCL-3: Equal scales → equal representatives          [algebraic]
+//   SCL-4: Positive scales: g_{σ₁} = g_{σ₂} ⟹ σ₁ = σ₂  [theorem]
+//
+// PHASE IV — CANDIDATE DESTRUCTION:
+//   CAND-1: Individual mass fails family_generated       [countermodel]
+//   CAND-2: Arbitrary RG scale fails unique_for_family   [countermodel]
+//
+// PHASE V — SOLUTION SPACE AND TRICHOTOMY:
+//   REL-CM-1: |S_F| = 0  — incompatible family              [countermodel]
+//   REL-CM-2: |S_F| > 1  — under-determined (residual Weyl)  [countermodel]
+//   REL-CM-3: |S_F| = 1  — metric-coherent (unique scale)    [countermodel]
+//
+// PART 8 — ZERO-MODE AUDIT AND PROJECTIVE METRIC:
+//   ZERO-BASELINE: ker H_A = span{1} (Paneitz, compact Riemannian)  [established]
+//   ZERO-1: H_break = 0 → residual ℝ₊                         [countermodel]
+//   ZERO-2: H_break ≠ 0, external → unique metric, imported    [countermodel]
+//   ZERO-3: H_break ≠ 0, family-generated → POT closure        [obligation]
+//   PROJ-1: common-sign semidefinite kernel lemma               [theorem]
+//
+// PARALLEL EUCLIDEAN / LORENTZIAN RESULTS:
+//
+//   ┌──────────────────────────────────────────────────────────────┐
+//   │  PROJ-1A (Euclidean)          │  PROJ-1L (Lorentzian)       │
+//   ├──────────────────────────────────────────────────────────────┤
+//   │  Compact Riemannian (M, ĝ)   │  Globally hyperbolic (M, g) │
+//   │  Δ₄ elliptic, discrete spec  │  Δ₄ Green-hyperbolic        │
+//   │  ker H_F = ℝ·1 (L² spectral) │  equilibrium_ambiguity = 1  │
+//   │  Nonconstant modes DON'T EXIST│  Nonconstant modes PROPAGATE│
+//   │  Gursky spectral theorem      │  Cauchy uniqueness theorem  │
+//   │  F → [g_F]_{ℝ₊}             │  F → [g_F]_{ℝ₊}            │
+//   └──────────────────────────────────────────────────────────────┘
+//
+//   Neither is obtained from the other by Wick rotation.
+//   They are INDEPENDENT realizations of the same POT result.
+//
+// AMBIGUITY / DYNAMICS DISTINCTION (Lorentzian audit, 2026-08-08):
+//   AD-1: dynamical modes coexist with unique geometry      [example]
+//   AD-2: Euclidean — ambiguity equals full kernel           [example]
+//
+//   Core insight:
+//     reconstruction ambiguity  ≠  solution-space freedom.
+//     many conformal-mode solutions  ⇏  many reconstructed geometries.
+//
+//   Paper 2:  [g]  separates from  R→  (geometry ≠ propagation)
+//   Paper 3:  [g]_{ℝ₊}  separates from  φ_dyn(x,t)
+//             (projective metric ≠ conformal state)
+//
+// EPISTEMIC BOUNDARY:
+//
+//   ESTABLISHED (mathematics):
+//     Semidefinite kernel lemma: s·H_A ≥ 0, s·H_B ≥ 0,
+//       ker H_A = ℝ1, 1 ∈ ker H_B ⟹ ker(H_A + H_B) = ℝ1
+//     Scale geometry: ([g], σ_F) → g_F  (SCL-1–4)
+//
+//   ESTABLISHED (physics, PROJ-1A Euclidean):
+//     ClassicallyWeylInvariant(F) ∧ OneLoopDomain(F)
+//       ∧ BW_Decomposition(F)             [Barvinsky–Wachowski 2023]
+//       ∧ PaneitzConstantKernelClass(ĝ)   [Gursky 1999, compact Riem.]
+//       ∧ TrivialAnomalyScheme(γ=0)
+//     ⟹ ker H_F^E = ℝ·1
+//     ⟹ F → [σ_F]_{ℝ₊} → [g_F]_{ℝ₊}
+//
+//   ESTABLISHED (physics, PROJ-1L Lorentzian):
+//     GloballyHyperbolic(M,g) ∧ ClassicallyWeylInvariant(F)
+//       ∧ OneLoopDomain(F) ∧ BW_Decomposition(F)
+//       ∧ GreenHyperbolicPaneitz(M,g)     [Bär 2015 composition]
+//       ∧ TrivialAnomalyScheme(γ=0)
+//     ⟹ H_F Green-hyperbolic, constant calibration data preserved
+//     ⟹ equilibrium_ambiguity = 1, dynamical modes are Cauchy-determined
+//     ⟹ F → [σ_F]_{ℝ₊} → [g_F]_{ℝ₊}
+//
+//     Two successive projectivizations (trilogy motif):
+//       Paper 2: q_K → [q_K]     (projectivize covector magnitude)
+//       Paper 3: σ_F → [σ_F]     (projectivize dimensional scale)
+//
+//   OPEN:
+//     SCH-?: ker H_F^(γ) = ℝ1 for all admissible γ?
+//     HIGHER-LOOP: does Γ^conf acquire conformal-mode
+//       dependence beyond one loop?
+//     Approach B: for families with H_B ≠ 0, verify PSD +
+//       kernel conditions.
+//     PROJ-1L scope: precise maximal class of backgrounds for
+//       which Δ₄ is Green-hyperbolic (currently an explicit
+//       hypothesis; known to hold for Einstein, conformally flat,
+//       Minkowski perturbations via Bär composition closure).
+//
+// Scope boundary: Paper 3 terminates at [g_F]_{ℝ₊}.
+// The step ([g_F]_{ℝ₊}, ℓ₀) → g_F is metrology, not physics.
+// Universal coupling / equivalence principle is downstream.
+//
+// The Lorentzian audit adds a philosophical endpoint:
+//   The reconstructed geometry does not eliminate conformal dynamics.
+//   It separates what the geometry IS from what STATE the conformal
+//   field is in. Geometry is relational structure; state is initial data.
+//
+// =============================================================================

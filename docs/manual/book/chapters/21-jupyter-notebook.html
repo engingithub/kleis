@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -254,13 +254,14 @@ python -m kleis_kernel.install_numeric
     axiom associativity: ∀(a b c : G). (a * b) * c = a * (b * c)
 }
 </code></pre>
-<h3 id="example-testing-properties"><a class="header" href="#example-testing-properties">Example: Testing Properties</a></h3>
+<h3 id="example-verifying-axioms"><a class="header" href="#example-verifying-axioms">Example: Verifying Axioms</a></h3>
 <pre><code class="language-kleis">example "group identity" {
-    assert(e * e = e)
+    verify left_identity
+    verify right_identity
 }
 </code></pre>
 <p>Output:</p>
-<pre><code>✅ group identity passed
+<pre><code>✅ group identity
 </code></pre>
 <h3 id="example-numerical-computation"><a class="header" href="#example-numerical-computation">Example: Numerical Computation</a></h3>
 <pre><code class="language-kleis">eigenvalues([[1.0, 2.0], [3.0, 4.0]])
@@ -561,7 +562,7 @@ let A = [[1.0, 2.0], [3.0, 4.0]]
 </code></pre>
 <p><strong>Cell 2: Basic properties</strong></p>
 <pre><code class="language-kleis">det(A)        // → -2
-trace(A)      // → 5 (not yet implemented, use 1+4)
+trace(A)      // → 5
 </code></pre>
 <p><strong>Cell 3: Eigenvalues</strong></p>
 <pre><code class="language-kleis">eigenvalues(A)

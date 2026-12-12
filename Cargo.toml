@@ -30,6 +30,9 @@ uuid = { version = "1.0", features = ["v4"] }
 # Vendored z3.rs bindings (simpler API than published crate)
 z3 = { path = "vendor/z3", optional = true }
 
+# Equality saturation (optional - for expression simplification)
+egg = { version = "0.11", optional = true }
+
 # REPL (interactive shell)
 rustyline = "14.0"
 
@@ -54,11 +57,15 @@ ode_solvers = "0.6.1"
 
 [features]
 # Default features (enabled by default)
-default = ["axiom-verification", "llm-advisory"]
+default = ["axiom-verification", "llm-advisory", "egg-simplify"]
 
 # Axiom verification using Z3 theorem prover
 # Can be disabled with: cargo build --no-default-features
 axiom-verification = ["z3"]
+
+# Expression simplification via equality saturation (egg)
+# Used by theory MCP for symbolic formula compression
+egg-simplify = ["egg"]
 
 # LLM advisory for code review (calls OpenAI-compatible endpoints)
 # Reads API key from environment. Can be disabled with: --no-default-features

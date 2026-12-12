@@ -195,6 +195,7 @@ define before_file_edit(path) =
     else if hasPrefix(path, "src/evaluator") then "cargo test evaluator"
     else if hasPrefix(path, "src/type_") then "cargo test type"
     else if hasPrefix(path, "src/dap") then "cargo test dap"
+    else if contains(path, "tak5_knowledge") then "Verify: every feedback law rule must have a corresponding Z3-verified theorem in tak5_bellman.kleis or tak5_capstone_theorems.kleis. No arbitrary weights, no heuristic thresholds, no postulated priorities. Run: kleis test tak5_bellman.kleis && kleis test tak5_capstone_theorems.kleis"
     else if hasSuffix(path, ".md") then "Read the relevant source files before writing documentation"
     else "none"
 
@@ -203,3 +204,47 @@ define before_file_edit(path) =
 define before_file_create(path) =
     if hasSuffix(path, ".md") then "Read the relevant source files before writing documentation"
     else "none"
+
+
+// ============================================================================
+// Feedback Law Derivation Rules (Bellman/DP Compatibility)
+// ============================================================================
+//
+// INVARIANT: The feedback law is NOT a heuristic. It is a THEOREM.
+// Every rule must trace to: V(sigma) via the Bellman equation.
+//
+// Prohibited patterns:
+//   - Arbitrary numeric weights (e.g., score = 1000 * x + 500 * y)
+//   - Heuristic thresholds (e.g., if half_moves >= 6)
+//   - Postulated priorities without proof
+//   - "Practical workarounds" for bugs
+//   - Any rule without a Z3-verified theorem
+//
+// Required for every feedback law change:
+//   1. Identify the Bellman argument (what is delta_V or delta_rd?)
+//   2. Write a Z3-verified theorem on a concrete position
+//   3. Run kleis test on the theorem file (must pass)
+//   4. Only THEN modify the feedback law
+//
+// The sole exception for numeric constants:
+//   - Lexicographic encoding (N * primary + secondary) where N > max(secondary)
+//     is a FAITHFUL encoding of priority, not a weight. Document why.
+//   - Precomputed topological invariants (BETWEENNESS, NEIGHBORS) are graph
+//     properties, not tunable parameters.
+//
+// Current theorem map (each feedback law rule → its proof):
+//   Rule 1 (Win):      Theorems 1, 5, C1, C4
+//   Rule 2 (Block):    Theorem 3
+//   Rule 3 (Prevent):  Theorems 2, 4
+//   Rule 4 (Disrupt):  Theorem 3 (1-ply ahead)
+//   Rule 5 (Develop):  Theorems D1, D2
+//   Priority ordering: V(+1) > V(0) > V(-1)
+//   Capstone timing:   C3, C4 (bang-bang)
+//
+// ============================================================================
+
+define check_feedback_law_change(has_bellman_argument, has_z3_theorem, theorem_passes) =
+    if has_bellman_argument = 0 then "deny"
+    else if has_z3_theorem = 0 then "deny"
+    else if theorem_passes = 0 then "deny"
+    else "allow"

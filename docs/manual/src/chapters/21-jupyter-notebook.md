@@ -77,17 +77,18 @@ structure Group(G) {
 }
 ```
 
-### Example: Testing Properties
+### Example: Verifying Axioms
 
 ```kleis
 example "group identity" {
-    assert(e * e = e)
+    verify left_identity
+    verify right_identity
 }
 ```
 
 Output:
 ```
-✅ group identity passed
+✅ group identity
 ```
 
 ### Example: Numerical Computation
@@ -411,7 +412,7 @@ let A = [[1.0, 2.0], [3.0, 4.0]]
 **Cell 2: Basic properties**
 ```kleis
 det(A)        // → -2
-trace(A)      // → 5 (not yet implemented, use 1+4)
+trace(A)      // → 5
 ```
 
 **Cell 3: Eigenvalues**

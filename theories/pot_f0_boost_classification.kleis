@@ -1,0 +1,129 @@
+// =============================================================================
+// F-0a: TRIVIAL FIXED-POINT SPACE OF THE COVECTOR REPRESENTATION
+// =============================================================================
+//
+// Proves: (V*)^{CO₊(1,1)} = {0}.
+//
+// The space of covectors fixed by the conformal isotropy group
+// CO₊(1,1) is trivial.  A single nontrivial Lorentz boost suffices.
+//
+// IMPORTANT TERMINOLOGY DISTINCTION:
+//   "Equivariant" ≠ "fixed/invariant".  There are plenty of nonzero
+//   Lorentz-COVARIANT covectors.  What this file proves is that the
+//   only covector FIXED by the isotropy action is zero.
+//
+//   The connection to F-0 is through naturality:  if the extraction
+//   map E_spin is natural and its relevant kernel data at a point
+//   are fixed by the conformal isotropy group, then the output c^μ
+//   must also be fixed.  F-0a says the only fixed covector is zero.
+//
+//   Composition:
+//     F-0a:  (V*)^{CO₊(1,1)} = {0}
+//     F-0b:  E_spin natural + kernel data fixed by isotropy
+//            ⟹ c ∈ (V*)^{CO₊(1,1)}
+//     Together: c = 0.
+//
+// This is the algebraic half of Conjecture F-0.  The geometric half
+// (F-0b) remains a proof obligation: show that the principal-symbol
+// input available to E_spin has no symmetry-breaking datum beyond the
+// conformal kernel germ.
+//
+// DEPENDENCIES:
+//   pot_fermionic_clifford_forcing.kleis  (F-0 statement and context)
+//   pot_causal_reconstruction.kleis       (conformal class [g])
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+
+// A nontrivial Lorentz boost in SO₊(1,1):
+//   ch = cosh(β), sh = sinh(β) for some β > 0.
+//   The boost acts on covectors (c₀, c₁) as:
+//     c₀ → c₀ ch + c₁ sh
+//     c₁ → c₀ sh + c₁ ch
+
+structure LorentzBoost {
+    element ch : Scalar
+    element sh : Scalar
+    axiom boost_identity : ch * ch - sh * sh = 1.0
+    axiom nontrivial : ch > 1.0
+}
+
+
+// F0-1: No nonzero boost-invariant covector exists.
+//
+// Invariance under boost (ch, sh):
+//   c₀ ch + c₁ sh = c₀  ⟹  c₀(ch-1) + c₁ sh = 0
+//   c₀ sh + c₁ ch = c₁  ⟹  c₀ sh + c₁(ch-1) = 0
+//
+// This 2×2 linear system has nonzero determinant (F0-2, F0-3),
+// so the only solution is c₀ = c₁ = 0.
+
+example "F0-1: no nonzero boost-invariant covector" {
+    verify not(∃(c0 : Scalar, c1 : Scalar).
+        c0 * (ch - 1.0) + c1 * sh = 0.0 ∧
+        c0 * sh + c1 * (ch - 1.0) = 0.0 ∧
+        (c0 ≠ 0.0 ∨ c1 ≠ 0.0))
+}
+
+// F0-2: The invariance system determinant is nonzero.
+
+example "F0-2: system determinant nonzero" {
+    verify (ch - 1.0) * (ch - 1.0) - sh * sh ≠ 0.0
+}
+
+// F0-3: Determinant = 2(1 - ch), an algebraic identity.
+// Uses ch² - sh² = 1: (ch-1)² - sh² = ch²-2ch+1-sh² = 2-2ch.
+
+example "F0-3: determinant equals 2(1-ch)" {
+    verify (ch - 1.0) * (ch - 1.0) - sh * sh = 2.0 * (1.0 - ch)
+}
+
+// F0-4: Multiplication by a positive scalar preserves c = 0.
+// The actual conformal weight is -1 (c^μ → Ω^{-1} c^μ under
+// g → Ω²g), but for the zero/nonzero distinction any positive
+// nonzero rescaling suffices — the encoding uses generic omega > 0.
+
+example "F0-4: positive rescaling preserves c=0" {
+    verify not(∃(omega : Scalar, c : Scalar).
+        omega > 0.0 ∧ c = 0.0 ∧ omega * c ≠ 0.0)
+}
+
+// F0-5: Nonzero c stays nonzero under positive rescaling.
+// Same remark: any positive nonzero factor preserves nonzero.
+
+example "F0-5: nonzero c stays nonzero under positive rescaling" {
+    verify not(∃(omega : Scalar, c : Scalar).
+        omega > 0.0 ∧ c ≠ 0.0 ∧ omega * c = 0.0)
+}
+
+// F0-6: Decomposition A = cI + Â with tr(Â)=0 is unique.
+// Given a 2×2 matrix with entries (a,b,c,d), the decomposition
+// (a,b,c,d) = t·I + (a-t, b, c, d-t) with a-t + d-t = 0
+// forces t = (a+d)/2 uniquely.
+
+example "F0-6: trace-traceless decomposition is unique" {
+    verify not(∃(c : Scalar, a11 : Scalar, a12 : Scalar, a21 : Scalar, a22 : Scalar).
+        a11 + a22 = 0.0 ∧
+        c + a11 = 3.0 ∧ a12 = 5.0 ∧ a21 = 7.0 ∧ c + a22 = 2.0 ∧
+        c ≠ 2.5)
+}
+
+// F0-7: System determinant cannot vanish given boost axioms.
+// Since 2(1-ch) ≠ 0 for ch > 1, no witness exists.
+
+example "F0-7: det cannot vanish for nontrivial boost" {
+    verify not(∃(c0 : Scalar, c1 : Scalar).
+        (c0 ≠ 0.0 ∨ c1 ≠ 0.0) ∧
+        (ch - 1.0) * (ch - 1.0) - sh * sh = 0.0)
+}
+
+// F0-8: No nonzero dilation-invariant scalar exists.
+// Under ℝ₊ dilations, a weight-w object scales as c → λ^w c.
+// For w ≠ 0, the only invariant is c = 0.
+
+example "F0-8: no nonzero dilation-invariant scalar" {
+    verify not(∃(c : Scalar).
+        c ≠ 0.0 ∧ ∀(lam : Scalar). implies(lam > 0.0, lam * c = c))
+}

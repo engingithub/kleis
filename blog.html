@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-4MJCXLSP8V"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-4MJCXLSP8V');
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Kleis v1.0 release announcement and the discovery problem facing independent developers.">
+    <title>Kleis v1.0 — The Discovery Problem - Kleis</title>
+    <link rel="canonical" href="https://kleis.io/blog">
+    <link rel="icon" href="/favicon.ico" sizes="48x48">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.8;
+            color: #333;
+            background: linear-gradient(135deg, #e0e5ec 0%, #d0d5dc 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            padding: 60px;
+            max-width: 760px;
+            margin: 0 auto;
+        }
+        .back-link {
+            display: inline-block;
+            margin-bottom: 30px;
+            color: #2c3e50;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .back-link:hover { text-decoration: underline; }
+        .post-date {
+            color: #888;
+            font-size: 0.95em;
+            margin-bottom: 8px;
+        }
+        h1 {
+            font-size: 2.2em;
+            color: #2c3e50;
+            margin-bottom: 30px;
+            line-height: 1.3;
+        }
+        h2 {
+            font-size: 1.4em;
+            color: #2c3e50;
+            margin-top: 40px;
+            margin-bottom: 15px;
+        }
+        p {
+            margin-bottom: 20px;
+            color: #444;
+            font-size: 1.05em;
+        }
+        .highlight {
+            padding: 25px 30px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            border-left: 4px solid #2c3e50;
+            margin: 30px 0;
+        }
+        .highlight p { margin-bottom: 0; }
+        .closing {
+            font-style: italic;
+            color: #555;
+            margin-top: 40px;
+            padding-top: 30px;
+            border-top: 1px solid #eee;
+        }
+        ul {
+            margin-bottom: 20px;
+            padding-left: 25px;
+        }
+        li {
+            margin-bottom: 8px;
+            color: #444;
+            font-size: 1.05em;
+        }
+        a { color: #2c3e50; }
+    </style>
+</head>
+<body>
+    <article class="container">
+        <a href="/" class="back-link">&larr; Back to Kleis</a>
+
+        <div class="post-date">April 26, 2026</div>
+        <h1>The Discovery Problem: When Automated Filters Meet Real Projects</h1>
+
+        <p>I released Kleis v1.0 today. It's a formal verification platform written in Rust with Z3, Hindley-Milner type inference, and Typst integration for publication-ready output. I've spent the past year building it and used it to write and verify a series of research papers in mathematical physics, number theory, and spectral analysis.</p>
+
+        <p>I tried to share it on a major tech forum. It was immediately flagged by an automated spam filter and hidden from public view.</p>
+
+        <p>This is a growing problem. As AI-generated projects flood submission platforms, the filters designed to catch low-effort content are also catching real work. The heuristics are simple: new account, link to your own domain, no prior engagement history. That's enough to trigger suppression.</p>
+
+        <p>The suggested path is to spend weeks or months building "community credibility" before you're allowed to share what you built. Comment on other people's work. Submit links to other people's sites. Prove you're a real person with real taste. Then, eventually, you might be permitted to show your own project.</p>
+
+        <p>There's a logic to this. Platforms are drowning in promotional noise and they need some signal. But the effect is that independent developers who build in isolation &mdash; the ones who spend their time writing code instead of posting comments &mdash; are the ones most likely to be filtered out.</p>
+
+        <div class="highlight">
+            <p>The irony of a formal verification platform being rejected by an unverifiable heuristic is not lost on me.</p>
+        </div>
+
+        <h2>What Kleis v1.0 Actually Is</h2>
+
+        <p>Since the forum won't show you, here's what I built:</p>
+
+        <ul>
+            <li>A language with Hindley-Milner type inference and a formal EBNF grammar</li>
+            <li>Structures and axioms that define domains &mdash; physics, mathematics, policy, music &mdash; with types and operations living in the language itself, not hardcoded in the compiler</li>
+            <li>Z3-backed verification: write axioms, Kleis checks them</li>
+            <li>Typst integration for producing publication-ready papers directly from verified source</li>
+            <li>An LSP server, DAP debugger, Jupyter kernel, and equation editor</li>
+            <li>MCP servers for AI-assisted policy enforcement, theory reasoning, and code review</li>
+        </ul>
+
+        <p>Rust edition 2024, zero clippy warnings, 2500+ tests. The <a href="/papers">papers</a> on this site were all produced and verified by Kleis. Every theorem was checked by Z3 before publication.</p>
+
+        <p>The philosophy is that knowledge production has a universal structure: Notation + Rules + Verification + Output. From Einstein's field equations to business rules &mdash; same platform, same abstraction.</p>
+
+        <h2>The Broader Point</h2>
+
+        <p>I'm not bitter about a spam filter. Filters exist for a reason. But there's something worth noticing: the current system optimizes for people who are good at being visible, not people who are good at building things. These are sometimes the same people. Often they're not.</p>
+
+        <p>The developers most likely to have something real to show are the ones least likely to have spent months cultivating a social media presence on the platform where they want to share it. They were busy building.</p>
+
+        <p class="closing">Kleis is at <a href="/">kleis.io</a>. The code is real. The papers are real. The theorems are verified. The filter disagreed.</p>
+
+        <p style="margin-top: 30px; font-size: 0.95em; color: #888;">&mdash; Engin Atik</p>
+    </article>
+</body>
+</html>

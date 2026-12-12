@@ -27,8 +27,8 @@ define doubled_abs(x) =
     let result = if x > 0 then x else -x in
     result * 2
 
-// Both branches must have compatible types!
-// if True then 42 else "hello"  // ❌ Type error!
+// Both branches should have compatible types for meaningful results.
+// if True then 42 else "hello"  // evaluates to 42 (unreachable branch ignored)
 ```
 
 ## Nested Conditionals
@@ -49,16 +49,16 @@ define grade(score) =
 
 ## Guards vs If-Then-Else
 
-Pattern matching with guards is often cleaner:
+Pattern matching with guards can express the same logic:
 
 ```kleis
-// With if-then-else
+// With if-then-else (fully evaluates at runtime)
 define classify_if(n) =
     if n < 0 then "negative"
     else if n = 0 then "zero"
     else "positive"
 
-// With pattern matching and guards
+// With pattern matching and guards (parses; see note on guards in Ch. 5)
 define classify_match(n) =
     match n {
         x if x < 0 => "negative"
@@ -66,6 +66,8 @@ define classify_match(n) =
         _ => "positive"
     }
 ```
+
+For concrete evaluation with `:eval`, prefer `if-then-else` since comparison guards are not yet fully evaluated at runtime (see [Pattern Matching: Guards](./05-pattern-matching.md#guards)).
 
 ## Piecewise Functions
 
@@ -102,15 +104,19 @@ define quadrant(x, y) =
     else "on an axis"
 ```
 
-## Short-Circuit Evaluation
+## Boolean Operators in Conditions
 
-Kleis uses short-circuit evaluation for `∧` and `∨`:
+Note that `∧` and `∨` in the evaluator currently use **eager evaluation** — both operands are evaluated before the logical operation is applied. For guarding against division by zero, use nested conditionals:
 
 ```kleis
-// If x = 0, division is never evaluated
+// Safe: nested if avoids evaluating y/x when x = 0
 define check_ratio(x, y) =
-    if x ≠ 0 ∧ y/x > 1 then "big ratio" else "safe"
+    if x ≠ 0 then
+        if y/x > 1 then "big ratio" else "safe"
+    else "safe"
 ```
+
+In Z3 verification contexts, `∧` and `∨` are translated to Z3's native logical operators which handle short-circuit semantics appropriately.
 
 ## What's Next?
 

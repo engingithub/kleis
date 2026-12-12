@@ -12,14 +12,14 @@ This directory contains GitHub Actions workflows for automated testing and build
 
 **Jobs:**
 
-#### 1. Test (Multi-platform)
-Runs on: Ubuntu, macOS
+#### 1. Test
+Runs on: macOS (`macos-latest`); Ubuntu is disabled in this matrix
 
 - ✅ Format check (`cargo fmt`)
 - ✅ Clippy linting (`cargo clippy`)
 - ✅ Build project (`cargo build`)
-- ✅ Run tests (`cargo test --lib`)
-- ✅ Build examples
+- ✅ Run tests (`cargo test --verbose`)
+- Example builds are currently disabled
 - 💾 Caches: Cargo registry, dependencies, build artifacts
 
 #### 2. Build Binaries
@@ -64,10 +64,9 @@ cargo clippy --all-targets --all-features
 cargo build
 
 # Tests
-cargo test --lib
+cargo test --verbose
 
-# Examples
-cargo build --examples
+# The CI example-build step is currently disabled
 ```
 
 ## Caching Strategy
@@ -82,9 +81,10 @@ This speeds up CI runs significantly (2-5x faster after first run).
 ## Notes
 
 - Clippy is set to `continue-on-error: true` to avoid blocking on warnings
-- Examples build with `continue-on-error: true` in case of optional dependencies
-- Tests run only on lib (`--lib`) to avoid bin/example compilation issues
-- Multi-platform testing ensures compatibility
+- Example builds are commented out in the current workflow
+- Main tests include unit and integration tests; a non-blocking no-default-features fallback runs on failure
+- Separate binary/documentation/coverage jobs run on Ubuntu
+- Local push checks are stricter than non-blocking CI lint/doc steps; see [quality gates](../../docs/QUALITY_GATES.md)
 
 ## Future Enhancements
 

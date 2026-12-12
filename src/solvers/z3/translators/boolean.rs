@@ -97,6 +97,23 @@ pub fn translate_implies(left: &Dynamic, right: &Dynamic) -> Result<Bool, String
 /// Z3: ite(x > 0, x, -x)
 /// ```
 pub fn translate_ite(condition: &Bool, then_branch: &Dynamic, else_branch: &Dynamic) -> Dynamic {
+    use z3::SortKind;
+    if then_branch.sort_kind() == SortKind::BV
+        && else_branch.sort_kind() == SortKind::BV
+        && let (Some(t_bv), Some(e_bv)) = (then_branch.as_bv(), else_branch.as_bv())
+    {
+        let tw = t_bv.get_size();
+        let ew = e_bv.get_size();
+        if tw != ew {
+            if tw < ew {
+                let t_ext: Dynamic = t_bv.zero_ext(ew - tw).into();
+                return condition.ite(&t_ext, else_branch);
+            } else {
+                let e_ext: Dynamic = e_bv.zero_ext(tw - ew).into();
+                return condition.ite(then_branch, &e_ext);
+            }
+        }
+    }
     condition.ite(then_branch, else_branch)
 }
 

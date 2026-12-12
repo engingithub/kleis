@@ -1,0 +1,297 @@
+// =============================================================================
+// Longform Essay Template
+// =============================================================================
+//
+// A magazine-style template for literary essays. Designed for New Yorker,
+// NYT Sunday, or similar longform feature writing.
+//
+// Typography:
+// - Libertinus Serif for body text
+// - No section numbers
+// - Drop caps on section openers
+// - Ornamental section dividers
+// - Pull quote support
+// - Generous margins for relaxed reading
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// Template Metadata
+// =============================================================================
+
+define template_name = "Longform Essay"
+define template_version = "1.0"
+define template_type = "essay"
+
+// =============================================================================
+// Document Element Types
+// =============================================================================
+
+data EssayElement =
+    EssaySection(String, String)             // title (can be empty), body
+  | EssaySectionUntitled(String)             // body only, preceded by ornamental break
+  | EssayPullQuote(String)                   // centered pull quote
+  | EssayBlockQuote(String, String)          // quote text, attribution
+  | EssayEpigraph(String, String)            // quote text, attribution (for opening)
+
+// Complete longform essay
+data LongformEssay = Essay(
+    String,      // title
+    String,      // subtitle (can be empty)
+    String,      // author
+    String,      // date
+    String,      // publication
+    List         // elements (List of EssayElement)
+)
+
+// =============================================================================
+// Document Construction
+// =============================================================================
+
+define longform_essay(title, subtitle, author, date, publication, elements) =
+    Essay(title, subtitle, author, date, publication, elements)
+
+// =============================================================================
+// Typst Styling — Magazine/Literary
+// =============================================================================
+
+define typst_essay_page_setup =
+"#set page(
+  paper: \"us-letter\",
+  margin: (top: 1.4in, bottom: 1.4in, left: 1.25in, right: 1.25in),
+  numbering: \"1\",
+  header: context {
+    if counter(page).get().first() > 1 [
+      #set text(size: 8pt, style: \"italic\", fill: luma(100))
+      #grid(columns: (1fr, 1fr),
+        align(left)[ESSAY_TITLE_HEADER],
+        align(right)[ESSAY_AUTHOR_HEADER]
+      )
+    ]
+  },
+)
+"
+
+define typst_essay_text_setup =
+"#set text(
+  font: \"Libertinus Serif\",
+  size: 11pt,
+  lang: \"en\",
+  ligatures: true,
+)
+"
+
+define typst_essay_paragraph_setup =
+"#set par(
+  justify: true,
+  leading: 0.75em,
+  first-line-indent: 1.5em,
+)
+"
+
+define typst_essay_heading_setup =
+"#set heading(numbering: none)
+
+#show heading.where(level: 1): it => {
+  v(2em)
+  align(center)[
+    #text(size: 11pt, weight: \"regular\", tracking: 0.15em)[#upper(it.body)]
+  ]
+  v(1.5em)
+  // Remove first-line-indent after heading
+  par(text(size: 0pt, \"\"))
+}
+"
+
+define typst_essay_link_setup =
+"#show link: it => text(fill: luma(40))[#underline(offset: 2pt)[#it]]
+"
+
+// Drop cap function
+define typst_essay_dropcap =
+"#let dropcap(body) = {
+  let first = body.text.first()
+  let rest = body.text.slice(1)
+  set par(first-line-indent: 0em)
+  grid(
+    columns: (auto, 1fr),
+    column-gutter: 4pt,
+    text(size: 42pt, weight: \"regular\", baseline: -4pt)[#first],
+    [#rest]
+  )
+}
+"
+
+// Section divider (ornamental)
+define typst_essay_divider =
+"#let section-break() = {
+  v(1.5em)
+  align(center)[
+    #text(size: 10pt, tracking: 0.5em)[\\*\\ \\ \\ \\*\\ \\ \\ \\*]
+  ]
+  v(1.5em)
+  par(text(size: 0pt, \"\"))
+}
+"
+
+// Pull quote styling
+define typst_essay_pullquote =
+"#let pull-quote(body) = {
+  v(1em)
+  pad(left: 2em, right: 2em)[
+    #align(center)[
+      #text(size: 13pt, style: \"italic\")[#body]
+    ]
+  ]
+  v(1em)
+}
+"
+
+// Block quote with attribution
+define typst_essay_blockquote =
+"#let essay-blockquote(body, attribution) = {
+  v(0.8em)
+  pad(left: 2.5em, right: 2.5em)[
+    #text(size: 10pt, style: \"italic\")[#body]
+    #if attribution != \"\" [
+      #v(0.3em)
+      #align(right)[#text(size: 9pt)[\u{2014} #attribution]]
+    ]
+  ]
+  v(0.8em)
+}
+"
+
+// Epigraph (opening quote)
+define typst_essay_epigraph_fn =
+"#let epigraph(body, attribution) = {
+  v(0.5em)
+  pad(left: 3em, right: 3em)[
+    #text(size: 10pt, style: \"italic\")[#body]
+    #v(0.3em)
+    #align(right)[#text(size: 9pt)[\u{2014} #attribution]]
+  ]
+  v(1.5em)
+}
+"
+
+// Assemble preamble
+define typst_essay_preamble = concat(typst_essay_page_setup,
+    concat(typst_essay_text_setup,
+    concat(typst_essay_paragraph_setup,
+    concat(typst_essay_heading_setup,
+    concat(typst_essay_link_setup,
+    concat(typst_essay_dropcap,
+    concat(typst_essay_divider,
+    concat(typst_essay_pullquote,
+    concat(typst_essay_blockquote,
+    typst_essay_epigraph_fn)))))))))
+
+// =============================================================================
+// Title Block
+// =============================================================================
+
+define typst_essay_title_block =
+"#v(3em)
+
+#align(center)[
+  #text(size: 24pt, weight: \"bold\", tracking: 0.02em)[ESSAY_TITLE]
+  SUBTITLE_BLOCK
+  #v(1.5em)
+  #text(size: 11pt)[_By ESSAY_AUTHOR_]
+  #v(0.3em)
+  #text(size: 9pt, fill: luma(100))[ESSAY_DATE]
+]
+
+#v(3em)
+"
+
+// =============================================================================
+// Compilation Helper Functions
+// =============================================================================
+
+define substitute_essay_title(template, title, subtitle, author, date) =
+    let t1 = replaceAll(template, "ESSAY_TITLE", title) in
+    let subtitle_block = if eq(strlen(subtitle), 0) then ""
+        else concat("\n  #v(0.5em)\n  #text(size: 14pt, style: \"italic\")[", concat(subtitle, "]")) in
+    let t2 = replaceAll(t1, "SUBTITLE_BLOCK", subtitle_block) in
+    let t3 = replaceAll(t2, "ESSAY_AUTHOR", author) in
+    replaceAll(t3, "ESSAY_DATE", date)
+
+define substitute_essay_header(preamble, title, author) =
+    let t1 = replaceAll(preamble, "ESSAY_TITLE_HEADER", title) in
+    replaceAll(t1, "ESSAY_AUTHOR_HEADER", author)
+
+// =============================================================================
+// Element Compilation
+// =============================================================================
+
+define compile_essay_element(elem, is_first) = match elem {
+    EssaySection(title, body) =>
+        let section_title = if eq(strlen(title), 0) then ""
+            else concat(concat("= ", title), "\n\n") in
+        let divider = if is_first then "" else "#section-break()\n\n" in
+        concat(divider, concat(section_title, body))
+  | EssaySectionUntitled(body) =>
+        let divider = if is_first then "" else "#section-break()\n\n" in
+        concat(divider, body)
+  | EssayPullQuote(text) =>
+        concat(concat("#pull-quote[", text), "]")
+  | EssayBlockQuote(text, attribution) =>
+        concat(concat(concat(concat("#essay-blockquote[", text), "]["), attribution), "]")
+  | EssayEpigraph(text, attribution) =>
+        concat(concat(concat(concat("#epigraph[", text), "]["), attribution), "]")
+}
+
+// Compile all elements
+define compile_essay_elements_acc(xs, acc, is_first) =
+    if eq(length(xs), 0) then acc
+    else
+        let elem_typst = compile_essay_element(head(xs), is_first) in
+        let new_acc = if eq(strlen(acc), 0) then elem_typst
+                      else concat(concat(acc, "\n\n"), elem_typst) in
+        compile_essay_elements_acc(tail(xs), new_acc, false)
+
+define compile_essay_elements(xs) = compile_essay_elements_acc(xs, "", true)
+
+// =============================================================================
+// Main Compilation Function
+// =============================================================================
+
+define compile_longform_essay(essay) = match essay {
+    Essay(title, subtitle, author, date, publication, elements) =>
+        // Preamble with header substitution
+        let preamble = substitute_essay_header(typst_essay_preamble, title, author) in
+
+        // Title block
+        let title_block = substitute_essay_title(typst_essay_title_block, title, subtitle, author, date) in
+
+        // Body
+        let body = compile_essay_elements(elements) in
+
+        // Assemble
+        concat(preamble,
+        concat("\n\n", concat(title_block,
+        concat("\n\n", body))))
+}
+
+// =============================================================================
+// Examples
+// =============================================================================
+
+example "test_essay_compile" {
+    let essay = longform_essay(
+        "The Granite Compiler",
+        "On scribes, vowels, and the oldest compression algorithm",
+        "Engin Atik",
+        "June 2026",
+        "Kleis Research",
+        Cons(EssaySection("", "The scribe lifts his chisel."), 
+        Cons(EssaySectionUntitled("The second section begins here."),
+        Nil))
+    ) in
+    let typst = compile_longform_essay(essay) in
+    out(typst)
+}

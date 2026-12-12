@@ -66,6 +66,30 @@ scripts/theory.sh status  # Show current state
 
 ---
 
+## Feedback Law Derivation Rule — NON-NEGOTIABLE
+
+**Every modification to `feedback_law` in `tak5_knowledge.kleis` MUST:**
+
+1. Have a Bellman/DP argument (what is delta_V or delta_rd?)
+2. Have a Z3-verified theorem (in `tak5_bellman.kleis` or `tak5_capstone_theorems.kleis`)
+3. Pass `kleis test` on the theorem file BEFORE the feedback law change is committed
+
+**NO arbitrary weights. NO heuristic thresholds. NO "practical workarounds."**
+
+The feedback law IS the theorems read as an algorithm. If you cannot prove it,
+you cannot add it. This rule exists because the agent has repeatedly introduced
+heuristics the moment human vigilance lapses.
+
+**Sole exceptions for numeric constants:**
+- Lexicographic encoding (`N * primary + secondary` where `N > max(secondary)`)
+  is a faithful encoding of priority ordering, not a tunable weight.
+- Precomputed topological invariants (`BETWEENNESS`, `NEIGHBORS`) are graph
+  properties derived from the adjacency matrix, not empirical parameters.
+
+**Formalized in:** `examples/policies/agent_policy.kleis` → `check_feedback_law_change`
+
+---
+
 ## The Philosophy of Kleis (Level 3)
 
 **CRITICAL: Kleis is not a "math tool" or a "proof assistant."**
@@ -325,11 +349,10 @@ Claude tends to generate plausible-sounding documentation without first reading 
 **CRITICAL: Parser changes must align with formal grammar.**
 
 **Grammar files (source of truth):**
-- `docs/grammar/kleis_grammar_v05.ebnf` - EBNF specification
-- `docs/grammar/Kleis_v05.g4` - ANTLR4 grammar
-- `docs/grammar/kleis_grammar_v05.md` - Human-readable explanation
+- `docs/grammar/kleis_grammar_v100.ebnf` - Formal EBNF specification (v1.00)
+- `docs/manual/src/appendix/grammar.md` - Annotated grammar reference with examples
 
-**Process:** Read relevant grammar section → verify change matches spec → if deviation needed, document why → test with grammar examples → update grammar docs if spec changed.
+**Process:** Read relevant grammar section → verify change matches spec → if deviation needed, document why → test with grammar examples → update both grammar files if spec changed.
 
 ---
 

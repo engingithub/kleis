@@ -1,0 +1,112 @@
+import "stdlib/prelude.kleis"
+
+// STEP 3A: J3 symmetry + J2 = (1/2)C
+// ZERO quantifiers. Only needed axioms.
+
+operation zero_F : F
+operation fadd : F → F → F
+operation fneg : F → F
+operation C : ℤ → ℤ → F
+operation J2 : ℤ → ℤ → F
+operation J3 : ℤ → ℤ → ℤ → F
+operation DC : ℤ → ℤ → ℤ → F
+
+structure J3Symmetry {
+    // fadd commutative (concrete instances only)
+    axiom comm_DC : fadd(DC(0,1,2), DC(1,0,2)) = fadd(DC(1,0,2), DC(0,1,2))
+    axiom comm_DC2 : fadd(DC(2,3,0), DC(3,2,0)) = fadd(DC(3,2,0), DC(2,3,0))
+
+    // no 3-torsion (concrete instances)
+    axiom t3_a : fadd(fadd(J3(0,1,2), J3(0,1,2)), J3(0,1,2))
+              = fadd(fadd(J3(1,0,2), J3(1,0,2)), J3(1,0,2))
+              → J3(0,1,2) = J3(1,0,2)
+    axiom t3_b : fadd(fadd(J3(2,3,0), J3(2,3,0)), J3(2,3,0))
+              = fadd(fadd(J3(3,2,0), J3(3,2,0)), J3(3,2,0))
+              → J3(2,3,0) = J3(3,2,0)
+
+    // De Witt
+    axiom DW_012 : fadd(fadd(J3(0,1,2), J3(0,1,2)), J3(0,1,2)) = fadd(DC(0,1,2), DC(1,0,2))
+    axiom DW_102 : fadd(fadd(J3(1,0,2), J3(1,0,2)), J3(1,0,2)) = fadd(DC(1,0,2), DC(0,1,2))
+    axiom DW_230 : fadd(fadd(J3(2,3,0), J3(2,3,0)), J3(2,3,0)) = fadd(DC(2,3,0), DC(3,2,0))
+    axiom DW_320 : fadd(fadd(J3(3,2,0), J3(3,2,0)), J3(3,2,0)) = fadd(DC(3,2,0), DC(2,3,0))
+}
+
+example "RD-11a: J3(0,1,2) = J3(1,0,2)" {
+    assert(J3(0,1,2) = J3(1,0,2))
+}
+
+example "RD-11b: J3(2,3,0) = J3(3,2,0)" {
+    assert(J3(2,3,0) = J3(3,2,0))
+}
+
+// --- J2 = (1/2) C for geodesic transporter ---
+
+structure J2Half {
+    axiom fneg_fneg_01 : fneg(fneg(J2(0,1))) = J2(0,1)
+    axiom fneg_fneg_23 : fneg(fneg(J2(2,3))) = J2(2,3)
+
+    // J2 commutator
+    axiom J2c01 : fadd(J2(0,1), fneg(J2(1,0))) = C(0,1)
+    axiom J2c23 : fadd(J2(2,3), fneg(J2(3,2))) = C(2,3)
+
+    // J2 antisymmetry (geodesic)
+    axiom J2a01 : J2(1,0) = fneg(J2(0,1))
+    axiom J2a23 : J2(3,2) = fneg(J2(2,3))
+}
+
+example "RD-14a: 2·J2(0,1) = C(0,1)" {
+    assert(fadd(J2(0,1), J2(0,1)) = C(0,1))
+}
+
+example "RD-14b: 2·J2(2,3) = C(2,3)" {
+    assert(fadd(J2(2,3), J2(2,3)) = C(2,3))
+}
+
+// --- C diagonal = 0 ---
+
+structure CDiag {
+    axiom C00 : C(0,0) = fneg(C(0,0))
+    axiom C11 : C(1,1) = fneg(C(1,1))
+    axiom C22 : C(2,2) = fneg(C(2,2))
+    axiom C33 : C(3,3) = fneg(C(3,3))
+    axiom char0 : fadd(C(0,0), C(0,0)) = zero_F → C(0,0) = zero_F
+    axiom char1 : fadd(C(1,1), C(1,1)) = zero_F → C(1,1) = zero_F
+    axiom char2 : fadd(C(2,2), C(2,2)) = zero_F → C(2,2) = zero_F
+    axiom char3 : fadd(C(3,3), C(3,3)) = zero_F → C(3,3) = zero_F
+    axiom add_neg_0 : fadd(C(0,0), fneg(C(0,0))) = zero_F
+    axiom add_neg_1 : fadd(C(1,1), fneg(C(1,1))) = zero_F
+    axiom add_neg_2 : fadd(C(2,2), fneg(C(2,2))) = zero_F
+    axiom add_neg_3 : fadd(C(3,3), fneg(C(3,3))) = zero_F
+}
+
+example "RD-1: C(μ,μ) = 0" {
+    assert(C(0,0) = zero_F)
+    assert(C(1,1) = zero_F)
+    assert(C(2,2) = zero_F)
+    assert(C(3,3) = zero_F)
+}
+
+// --- J2 diagonal = 0 ---
+
+structure J2Diag {
+    axiom J2a00 : fadd(J2(0,0), J2(0,0)) = zero_F
+    axiom J2a11 : fadd(J2(1,1), J2(1,1)) = zero_F
+    axiom J2a22 : fadd(J2(2,2), J2(2,2)) = zero_F
+    axiom J2a33 : fadd(J2(3,3), J2(3,3)) = zero_F
+    axiom ch0 : fadd(J2(0,0), J2(0,0)) = zero_F → J2(0,0) = zero_F
+    axiom ch1 : fadd(J2(1,1), J2(1,1)) = zero_F → J2(1,1) = zero_F
+    axiom ch2 : fadd(J2(2,2), J2(2,2)) = zero_F → J2(2,2) = zero_F
+    axiom ch3 : fadd(J2(3,3), J2(3,3)) = zero_F → J2(3,3) = zero_F
+    axiom add_zero : fadd(zero_F, zero_F) = zero_F
+}
+
+example "RD-15a: J2(μ,μ) = 0" {
+    assert(J2(0,0) = zero_F)
+    assert(J2(1,1) = zero_F)
+    assert(J2(2,2) = zero_F)
+    assert(J2(3,3) = zero_F)
+}
+
+example "RD-15b: tr(J2) = 0" {
+    assert(fadd(fadd(J2(0,0), J2(1,1)), fadd(J2(2,2), J2(3,3))) = zero_F)
+}

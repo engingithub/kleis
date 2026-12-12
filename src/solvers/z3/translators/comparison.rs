@@ -32,6 +32,34 @@ use z3::ast::{Bool, Dynamic};
 pub fn translate_equals(left: &Dynamic, right: &Dynamic) -> Result<Bool, String> {
     // If types match, use direct equality
     if left.sort_kind() == right.sort_kind() {
+        // BV width mismatch guard — panics in debug, warns in release.
+        // If this fires, the type system missed a width constraint.
+        use z3::SortKind;
+        if left.sort_kind() == SortKind::BV
+            && let (Some(l_bv), Some(r_bv)) = (left.as_bv(), right.as_bv())
+        {
+            let lw = l_bv.get_size();
+            let rw = r_bv.get_size();
+            if lw != rw {
+                eprintln!(
+                    "[ADR-039] BV width mismatch in equality: {} vs {} — applying zero_ext",
+                    lw, rw
+                );
+                debug_assert_eq!(
+                    lw, rw,
+                    "BV width mismatch should be caught by type inference"
+                );
+                if lw < rw {
+                    let l_ext: Dynamic = l_bv.zero_ext(rw - lw).into();
+                    let r_dyn: Dynamic = r_bv.into();
+                    return Ok(l_ext.eq(&r_dyn));
+                } else {
+                    let l_dyn: Dynamic = l_bv.into();
+                    let r_ext: Dynamic = r_bv.zero_ext(lw - rw).into();
+                    return Ok(l_dyn.eq(&r_ext));
+                }
+            }
+        }
         return Ok(left.eq(right));
     }
 

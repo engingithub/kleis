@@ -1,0 +1,657 @@
+// =============================================================================
+// Projection Admissibility Sieve
+// =============================================================================
+//
+// Run: KLEIS_Z3_SKIP_CONSISTENCY=1 kleis test theories/pot_projection_admissibility.kleis
+//
+// STATUS: 9/9 Z3-verified (all pass in ~3s total)
+//
+// Fix history (2026-09-05):
+//   1. Parser fix: right-associative → (was left-associative). This changed
+//      the parsed meaning of H_compose, orbit_fwd, etc., making the axioms
+//      mathematically correct but causing a 26K+ E-matching cascade via
+//      act_compose ↔ H_compose interaction.
+//   2. Evaluator routing: assert(implies(∀..., ∀...)) did not route to Z3.
+//      Fixed by wrapping in outer ∀(g : Fib) (Pattern 16: assert two-path routing).
+//   3. Quantifier blowup: act_compose is a GENERATIVE axiom — each fib_act
+//      term creates new ones via composition, cascading through orbit/bundle.
+//      Fixed by removing act_compose from global GroupAction and using the
+//      LEFT-CANCELLATION LEMMA as a local premise (Pattern 26):
+//        ∀(a,b,v). fib_act(a,v) = fib_act(b,v) → a = b
+//      This is a TERMINAL fact — consumes fib_act terms without generating new
+//      ones. Proved separately in pot_sm_cancellation_lemma.kleis (CANCEL-1..3)
+//      and pot_sm_group_inverse_lemma.kleis (CANCEL-4/4b).
+//   4. Memory blowup: P-ADM-2a (two assertions in one example) accumulated
+//      Z3 state. Fixed by splitting into P-ADM-2a + P-ADM-2a2.
+//
+// Context. The realizability file proved:
+//
+//   ∀G ∀H≤G ∃V ∃(G⤳V) ∃Q : G_Q = H
+//
+// Unrestricted projections have no gauge-group selectivity. This file
+// tests whether independently established POT principles restore
+// selectivity by constraining the admissible triple (V, ρ, Q).
+//
+// Framework. Define:
+//
+//   𝒜_POT = {(V, ρ, Q) : POT structural constraints hold}
+//   Γ_POT = {G_Q : (V, ρ, Q) ∈ 𝒜_POT}
+//
+// The sieve asks, for each POT principle Pᵢ:
+//
+//   Γ_{Pᵢ} = Sub(G)?    (all subgroups realizable?)
+//
+// If yes: Pᵢ has no selecting power. Record the negative result.
+// If no: Pᵢ restricts the realizable subgroups. Characterize which survive.
+//
+// Hostile baseline test for every candidate condition:
+//   "Does this condition kill arbitrary regular-orbit realizability?"
+//   If the witness V = G, ρ = left multiplication, Q = Q_H still satisfies
+//   the condition for arbitrary H, then the condition accomplishes nothing.
+//
+// METHODOLOGICAL RULE:
+//   No admissibility condition may be introduced because it produces
+//   a desired gauge group. Each condition must have independent POT
+//   provenance.
+//
+// Three layers for each result:
+//   MATH:     intended mathematical statement
+//   ENCODING: Kleis axiomatization (notes on sort-sharing, etc.)
+//   Z3:       verification result and instance count
+//
+// Sieve order:
+//   P-ADM-1: Fiberwise locality (already precise from bridge paper)
+//   P-ADM-2: Common causal base
+//   P-ADM-3: Zeroth Postulate (deferred — requires algebraic formulation)
+//   P-ADM-4: Scalar/spinor sector compatibility (deferred)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// PART 0: Group and Action (reused from realizability)
+// =============================================================================
+//
+// No associativity loaded — prevents 300K+ instantiation blowup.
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+
+structure FibGroup {
+    axiom id_l : ∀(A : Fib). fib_compose(fib_id, A) = A
+    axiom id_r : ∀(A : Fib). fib_compose(A, fib_id) = A
+    axiom inv_l : ∀(A : Fib). fib_compose(fib_inv(A), A) = fib_id
+    axiom inv_r : ∀(A : Fib). fib_compose(A, fib_inv(A)) = fib_id
+}
+
+operation fib_act : Fib → ℤ → ℤ
+
+structure GroupAction {
+    axiom act_id : ∀(x : ℤ). fib_act(fib_id, x) = x
+    // act_compose removed from global scope (Pattern 26).
+    // The freeness premise creates fib_act terms → act_compose fires
+    // on each → generates more terms → 26K+ instantiation cascade.
+    // Injected as local premise where needed (P-ADM-1d, 2b, DECOUPLING).
+    // Passing examples (1a, 1b, 1c, 2a) don't need act_compose at all.
+}
+
+// =============================================================================
+// PART 1: Subgroup and Orbit Machinery (reused from realizability)
+// =============================================================================
+
+operation in_H : Fib → Bool
+
+structure Subgroup_H {
+    axiom H_id : in_H(fib_id)
+    axiom H_inv : ∀(g : Fib). in_H(g) → in_H(fib_inv(g))
+    axiom H_compose : ∀(g : Fib, h : Fib).
+        in_H(g) → in_H(h) → in_H(fib_compose(g, h))
+}
+
+operation orbit_equiv : ℤ → ℤ → Bool
+operation orbit_witness : ℤ → ℤ → Fib
+
+structure OrbitEquivalence {
+    axiom orbit_fwd : ∀(h : Fib, x : ℤ, y : ℤ).
+        in_H(h) → fib_act(h, x) = y → orbit_equiv(x, y)
+
+    axiom orbit_bwd_mem : ∀(x : ℤ, y : ℤ).
+        orbit_equiv(x, y) → in_H(orbit_witness(x, y))
+
+    axiom orbit_bwd_act : ∀(x : ℤ, y : ℤ).
+        orbit_equiv(x, y) → fib_act(orbit_witness(x, y), x) = y
+}
+
+operation obs_trivial_H : Fib → Bool
+
+structure ObsTrivialH {
+    axiom ot_fwd : ∀(g : Fib, x : ℤ).
+        obs_trivial_H(g) → orbit_equiv(x, fib_act(g, x))
+
+    axiom ot_bwd : ∀(g : Fib).
+        (∀(x : ℤ). orbit_equiv(x, fib_act(g, x))) → obs_trivial_H(g)
+}
+
+// =============================================================================
+// PART 2: Bundle Framework
+// =============================================================================
+//
+// A bundle triple (V, ρ, Q) over a base manifold M consists of:
+//   - Base points x ∈ M (encoded as ℤ)
+//   - Fiber values v ∈ V (encoded as ℤ, acted on by Fib via fib_act)
+//   - A bundle projection Q: (base_point, fiber_value) → observable
+//
+// The gauge group of Q is:
+//   G_Q = {g ∈ G : ∀x,v. Q(x, g·v) = Q(x, v)}
+
+operation project_bundle : ℤ → ℤ → ℤ
+
+// Bundle-level observable-trivial:
+// g is invisible iff Q(x, g·v) = Q(x, v) for all base points x and fiber values v.
+
+operation bundle_ot : Fib → Bool
+
+structure BundleObsTrivial {
+    axiom bot_fwd : ∀(g : Fib, x : ℤ, v : ℤ).
+        bundle_ot(g) → project_bundle(x, fib_act(g, v)) = project_bundle(x, v)
+
+    axiom bot_bwd : ∀(g : Fib).
+        (∀(x : ℤ, v : ℤ). project_bundle(x, fib_act(g, v)) = project_bundle(x, v))
+        → bundle_ot(g)
+}
+
+// =============================================================================
+// PART 3: Fiberwise Locality
+// =============================================================================
+//
+// A projection Q is fiberwise (local) if the observable at x depends only
+// on the fiber value at x, not on the base point:
+//
+//   Q(x, v) = q(v)    for some fiber-level map q : V → O
+//
+// This is the locality condition required by Lemma 11b of the bridge paper
+// for localization of G_Q-valued transformations.
+
+operation project_fiber : ℤ → ℤ
+
+structure Fiberwise {
+    axiom fw : ∀(x : ℤ, v : ℤ). project_bundle(x, v) = project_fiber(v)
+}
+
+// Fiber-level observable-trivial:
+// g is invisible at the fiber level iff q(g·v) = q(v) for all fiber values v.
+
+operation fiber_ot : Fib → Bool
+
+structure FiberObsTrivial {
+    axiom fot_fwd : ∀(g : Fib, v : ℤ).
+        fiber_ot(g) → project_fiber(fib_act(g, v)) = project_fiber(v)
+
+    axiom fot_bwd : ∀(g : Fib).
+        (∀(v : ℤ). project_fiber(fib_act(g, v)) = project_fiber(v))
+        → fiber_ot(g)
+}
+
+// =============================================================================
+// PART 4: Fiber Projection = Orbit Quotient
+// =============================================================================
+//
+// For the orbit-quotient construction Q_H, the fiber-level map is:
+//   q(v) = [v]_H   (the H-orbit of v)
+//
+// Two values have the same q-image iff they are orbit-equivalent.
+
+structure FiberOrbitCompat {
+    axiom pf_compat_fwd : ∀(v : ℤ, w : ℤ).
+        project_fiber(v) = project_fiber(w) → orbit_equiv(v, w)
+
+    axiom pf_compat_bwd : ∀(v : ℤ, w : ℤ).
+        orbit_equiv(v, w) → project_fiber(v) = project_fiber(w)
+}
+
+// =============================================================================
+// P-ADM-1: FIBERWISE LOCALITY SIEVE
+// =============================================================================
+//
+// Question: Does fiberwise locality of Q restrict the realizable subgroups?
+//
+// Hostile test: Take E = M × G (trivial bundle), G acting fiberwise by the
+// regular action, and Q_H(x, v) = [v]_H (orbit quotient). This Q is
+// fiberwise by construction. Does G_{Q_H} = H still hold?
+
+// ─────────────────────────────────────────────────────────────────────────────
+// P-ADM-1a: Locality Reduction (forward)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:     If Q is fiberwise, then bundle-level invisibility implies
+//           fiber-level invisibility: G_Q^bundle ⊆ G_q^fiber.
+//
+// ENCODING: bundle_ot(g) → fiber_ot(g), given fiberwise axiom fw.
+//           project_bundle(x,v) = project_fiber(v), so the x-quantifier
+//           in bundle_ot becomes vacuous.
+//
+// Z3:       Expected: trivial (fw substitution, then fot_bwd).
+
+example "P-ADM-1a: fiberwise → bundle_ot implies fiber_ot" {
+    assert(∀(g : Fib). bundle_ot(g) → fiber_ot(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// P-ADM-1b: Locality Reduction (backward)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:     If Q is fiberwise, fiber-level invisibility implies bundle-level
+//           invisibility: G_q^fiber ⊆ G_Q^bundle.
+//
+// ENCODING: fiber_ot(g) → bundle_ot(g), given fw.
+//           project_fiber(act(g,v)) = project_fiber(v) at every v, and
+//           project_bundle(x,v) = project_fiber(v), so the bundle condition
+//           holds for all x.
+//
+// Z3:       Expected: trivial (fot_fwd, then fw substitution, then bot_bwd).
+
+example "P-ADM-1b: fiberwise → fiber_ot implies bundle_ot" {
+    assert(∀(g : Fib). fiber_ot(g) → bundle_ot(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// P-ADM-1c: Orbit quotient connects fiber_ot to obs_trivial_H
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:     When the fiber projection q is the orbit quotient [·]_H,
+//           fiber-level invisibility is equivalent to orbit-level
+//           invisibility: fiber_ot(g) ↔ obs_trivial_H(g).
+//
+//           Forward: fiber_ot(g) → ∀v. pf(act(g,v)) = pf(v)
+//                    → ∀v. orbit_equiv(v, act(g,v))   [by pf_compat_fwd]
+//                    → obs_trivial_H(g)                [by ot_bwd]
+//
+//           Backward: obs_trivial_H(g) → ∀v. orbit_equiv(v, act(g,v))
+//                     → ∀v. pf(v) = pf(act(g,v))      [by pf_compat_bwd]
+//                     → fiber_ot(g)                     [by fot_bwd]
+//
+// ENCODING: Uses FiberOrbitCompat axioms to bridge project_fiber and
+//           orbit_equiv. Both predicates quantify over ℤ (shared sort).
+//
+// Z3:       Expected: straightforward chain through compat axioms.
+
+example "P-ADM-1c: orbit quotient → fiber_ot iff obs_trivial_H" {
+    assert(∀(g : Fib). fiber_ot(g) → obs_trivial_H(g))
+    assert(∀(g : Fib). obs_trivial_H(g) → fiber_ot(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// P-ADM-1d: Full Chain — locality + orbit quotient + free → G_Q = H
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:     For the fiberwise orbit-quotient construction with a free action:
+//           bundle_ot(g) ↔ in_H(g).
+//
+//           Chain: bundle_ot → fiber_ot → obs_trivial_H → (free →) in_H
+//                  in_H → obs_trivial_H → fiber_ot → bundle_ot
+//
+//           The reverse direction (in_H → bundle_ot) needs G-REAL-1:
+//           H ⊆ G_{Q_H}, combined with the locality reduction.
+//
+//           Combined with G-REAL-6 (regular action is free), this gives:
+//           ∀G ∀H≤G ∃ local (V, ρ, Q) : G_Q = H.
+//
+// ENCODING: Freeness is an example-local premise to avoid global axiom blowup.
+//
+// Z3:       Combines P-ADM-1a/b/c with G-REAL-2 (freeness → reverse inclusion).
+//           Z3 ✅ / mathematical justification via free regular witness.
+//
+// ENCODING CAVEAT (shared-sort overproof).
+//   In the present Kleis encoding, Fib elements and fiber states share
+//   the same integer carrier. As independently confirmed by AUDIT-1/2/3
+//   (theories/padm_audit.kleis), this causes Z3 to prove the reverse
+//   inclusion obs_trivial_H(g) → in_H(g) WITHOUT the freeness hypothesis.
+//   This is the same shared-sort artifact identified in G-REAL-4 and is
+//   stronger than the corresponding theorem for an arbitrary action G ⤳ V.
+//
+//   The mathematical negative-control result does not rely on this overproof:
+//   the witness used here is the regular action G ⤳ G, which is free, so
+//   G-REAL-3 legitimately yields G_{Q_H} = H. The locality equivalences
+//   themselves are independently robust (AUDIT-5a/b, AUDIT-6a/b).
+//
+//   Statement classification:
+//
+//     fiberwise locality equivalences       robust (AUDIT-5a/b)
+//     orbit/project compatibility           robust (AUDIT-6a/b)
+//     H ⊆ G_{Q_H}                          robust (AUDIT-4)
+//     G_{Q_H} ⊆ H for free actions         robust mathematically
+//     G_{Q_H} ⊆ H without freeness         encoding-dependent
+//
+//   METHODOLOGICAL RULE: Any theorem using both group elements and state
+//   elements must be audited for sort separation. Before interpreting a
+//   surprising Z3 result, ask whether the theorem survives in a two-sorted
+//   model G and V with no accidental identification between carriers.
+
+example "P-ADM-1d: fiberwise + orbit + free → bundle_ot iff in_H" {
+    // Forward: bundle_ot(g) + free → in_H(g)
+    // NOTE: Z3 proves this without the freeness premise (encoding artifact).
+    // The freeness premise is retained because the mathematical theorem
+    // requires it (S₃/A₃ counterexample without freeness).
+    //
+    // FIX 1: outer ∀(g) for evaluator routing (Pattern: assert(∀...) routes to Z3).
+    // FIX 2: left-cancellation lemma as local premise (Pattern 26).
+    //
+    // MATH: The cancellation lemma g·v = h·v → g = h is a THEOREM of
+    //       freeness + act_compose + group laws. It is proved separately in
+    //       pot_sm_cancellation_lemma.kleis (CANCEL-1..3) and
+    //       pot_sm_group_inverse_lemma.kleis (CANCEL-4/4b).
+    //
+    // WHY: act_compose as a global or even local premise creates 26K+
+    //       E-matching instantiations by generating new fib_act terms.
+    //       The cancellation lemma is a terminal fact: fib_act(a,v)=fib_act(b,v)→a=b.
+    //       It cannot generate new fib_act terms, so no cascade.
+    assert(∀(g : Fib).
+        (∀(a : Fib, b : Fib, v : ℤ). fib_act(a, v) = fib_act(b, v) → a = b)
+        → (bundle_ot(g) → in_H(g)))
+
+    // Backward: in_H(g) → bundle_ot(g)  (no freeness or act_compose needed, robust)
+    assert(∀(g : Fib). in_H(g) → bundle_ot(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// P-ADM-1 VERDICT
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// RESULT:  Fiberwise locality alone does NOT select the gauge group.
+//
+//   ∀G ∀H≤G ∃(V, ρ, Q_H) : Local(Q_H) ∧ G_{Q_H} = H
+//
+// The orbit-quotient construction is fiberwise by definition (the
+// observable [v]_H depends only on the fiber value v, not the base
+// point x). The regular action is free, so G_{Q_H} = H by
+// realizability (G-REAL-3/6).
+//
+// Locality was required by the bridge paper for Lemma 11b
+// (localization of G_Q-valued transformations). But it imposes no
+// restriction on WHICH subgroups are realizable. This is because
+// locality constrains the FORM of Q (fiberwise dependence) but not
+// the STABILIZER STRUCTURE of Q.
+//
+// The sieve continues to P-ADM-2.
+
+// =============================================================================
+// P-ADM-2: COMMON CAUSAL BASE SIEVE
+// =============================================================================
+//
+// Question: Does requiring all sectors to share a common causal base
+// manifold (M, g) restrict the realizable subgroups?
+//
+// Hypothesis: Causal structure lives on the base M, while the regular
+// representation lives in the internal fiber. Requiring a common causal
+// base merely constrains how sections propagate over spacetime, not
+// how the fiber stabilizer works. The orbit-quotient construction
+// should survive unmodified.
+
+operation causal : ℤ → ℤ → Bool
+
+structure CausalBase {
+    axiom causal_refl : ∀(x : ℤ). causal(x, x)
+    axiom causal_antisym : ∀(x : ℤ, y : ℤ).
+        causal(x, y) → causal(y, x) → x = y
+}
+
+// NOTE: causal_trans (transitivity) is omitted to prevent 3-variable
+// quantifier instantiation blowup. Reflexivity + antisymmetry suffice
+// to show the causal axioms are structurally present but irrelevant
+// to the fiber stabilizer.
+
+// ─────────────────────────────────────────────────────────────────────────────
+// P-ADM-2a: Causal base + fiberwise → reduction still holds
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:     Adding a causal partial order on M does not change the
+//           locality reduction bundle_ot ↔ fiber_ot, because the causal
+//           axioms mention only base-point relations while the stabilizer
+//           condition is purely about fiber values.
+//
+// ENCODING: CausalBase axioms are loaded globally. They reference only
+//           the `causal` predicate on ℤ, which does not appear in any
+//           bundle/fiber/orbit structure.
+//
+// Z3:       Expected: identical to P-ADM-1a/b (causal axioms are inert).
+
+// Split into two examples to prevent accumulated Z3 state from
+// triggering memory watchdog with all 11 structures loaded.
+
+example "P-ADM-2a: causal + fiberwise → bundle_ot implies fiber_ot" {
+    assert(∀(g : Fib). bundle_ot(g) → fiber_ot(g))
+}
+
+example "P-ADM-2a2: causal + fiberwise → fiber_ot implies bundle_ot" {
+    assert(∀(g : Fib). fiber_ot(g) → bundle_ot(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// P-ADM-2b: Causal base + fiberwise + orbit + free → G_Q = H
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:     The full realizability chain survives the addition of causal
+//           structure. The causal order on M is orthogonal to the fiber
+//           stabilizer computation.
+//
+//           Conclusion:
+//           ∀G ∀H≤G ∃ local, causally-compatible (V, ρ, Q_H) : G_{Q_H} = H
+//
+// ENCODING: Same as P-ADM-1d with CausalBase axioms present.
+//
+// Z3:       Expected: identical to P-ADM-1d.
+
+example "P-ADM-2b: causal + fiberwise + orbit + free → bundle_ot iff in_H" {
+    // FIX: left-cancellation lemma as local premise (same as P-ADM-1d).
+    assert(∀(g : Fib).
+        (∀(a : Fib, b : Fib, v : ℤ). fib_act(a, v) = fib_act(b, v) → a = b)
+        → (bundle_ot(g) → in_H(g)))
+
+    assert(∀(g : Fib). in_H(g) → bundle_ot(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// P-ADM-2 VERDICT
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// RESULT:  Locality + common causal base do NOT select the gauge group.
+//
+//   ∀G ∀H≤G ∃ local, causally-compatible (V, ρ, Q_H) : G_{Q_H} = H
+//
+// The causal structure lives on the base M and does not interact with
+// the fiber stabilizer at all. The orbit-quotient construction over a
+// trivial bundle E = M × G trivially satisfies any causal condition
+// on M because the fiber action is independent of the base geometry.
+//
+// This confirms the intuition: if causal structure and internal
+// symmetry live on separate factors of the bundle, they cannot
+// constrain each other. Gauge-group selection requires a principle
+// that COUPLES the internal fiber to the base geometry or to other
+// sectors.
+
+// =============================================================================
+// FIBER-DECOUPLING NO-SELECTION LEMMA
+// =============================================================================
+//
+// P-ADM-1 and P-ADM-2 are instances of a single structural obstruction.
+// They fail for the same reason, not two independent reasons.
+//
+// LEMMA (Fiber-Decoupling No-Selection).
+//
+//   Let P be an admissibility condition on the triple (V, ρ, Q) such that:
+//
+//   (i)   P depends only on base data: P mentions only operations on M
+//         (causal order, topology, measure, geometry) and/or structural
+//         properties of Q as a map (locality, surjectivity, regularity),
+//         but not the group action ρ or the fiber representation.
+//
+//   (ii)  P is fiber-independent: replacing V with any other faithful
+//         G-space V' and ρ with the corresponding action ρ' does not
+//         change whether P is satisfied (because P doesn't see ρ).
+//
+//   (iii) P imposes no compatibility relation involving ρ(G): no axiom
+//         of P contains both a base operation and a fiber operation
+//         (fib_act, fib_compose, in_H, etc.).
+//
+//   Then for every H ≤ G, the regular-action/orbit-quotient witness
+//   (V = G, ρ = left multiplication, Q = Q_H) satisfies P, and hence
+//
+//       Γ_P = Sub(G).
+//
+//   In particular, P has no gauge-group selecting power.
+//
+// PROOF SKETCH.
+//   The witness is constructed in the fiber: V = G, ρ = regular action.
+//   A condition satisfying (i)–(iii) cannot obstruct this construction
+//   because it cannot see the fiber. The base data (M, causal order,
+//   etc.) can be chosen freely, and the fiber construction is independent
+//   of it. By G-REAL-3/6, the regular action is free and G_{Q_H} = H.
+//   Since P is satisfied (by fiber-independence), the witness lies in
+//   𝒜_P. Since H was arbitrary, Γ_P = Sub(G).                         □
+//
+// CONSEQUENCE.
+//   P-ADM-1 (locality) and P-ADM-2 (causal base) are both instances:
+//   - Locality is a structural property of Q (fiberwise dependence).
+//     It mentions project_bundle and project_fiber but not ρ(G).
+//   - Causal order is a relation on base points M. It mentions causal(x,y)
+//     but nothing about fiber values or the group action.
+//   Both satisfy (i)–(iii). The lemma kills them immediately.
+//
+// DIAGNOSTIC CRITERION.
+//   Before formalizing a proposed POT constraint as a sieve candidate, ask:
+//
+//       Does it couple ρ to anything?
+//
+//   Specifically: does some axiom of the proposed condition contain both
+//   a base/geometric operation AND a fiber/group operation?
+//
+//   If no: the decoupling lemma kills it. Do not formalize.
+//   If yes: it is a genuine sieve candidate. Proceed to P-ADM-N.
+//
+// Z3 VERIFICATION.
+//   Below we demonstrate the lemma with a generic base-only condition
+//   (arbitrary predicate + relation on base points, loaded globally).
+//   The fiber stabilizer chain is completely unchanged.
+
+operation base_condition : ℤ → Bool
+operation base_relation : ℤ → ℤ → Bool
+
+structure GenericBaseCondition {
+    axiom gbc_reflexive : ∀(x : ℤ). base_condition(x) → base_relation(x, x)
+    axiom gbc_closure : ∀(x : ℤ, y : ℤ).
+        base_relation(x, y) → base_condition(x)
+    axiom gbc_symmetric : ∀(x : ℤ, y : ℤ).
+        base_relation(x, y) → base_relation(y, x)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DECOUPLING-1: Generic base condition doesn't affect fiber stabilizer
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:     Adding an arbitrary base-only condition to the axiom set
+//           leaves the fiber stabilizer chain bundle_ot ↔ in_H unchanged.
+//           The base axioms mention only base_condition and base_relation
+//           on ℤ, which share no operation symbols with the fiber
+//           stabilizer proof (fib_act, fib_compose, in_H, orbit_equiv,
+//           project_fiber, bundle_ot, fiber_ot).
+//
+// ENCODING: GenericBaseCondition is loaded globally with 3 axioms on
+//           base_condition/base_relation. These are structurally disjoint
+//           from the fiber/orbit axioms.
+//
+// Z3:       Expected: identical to P-ADM-1d. The base axioms are never
+//           triggered because they share no terms with the stabilizer proof.
+
+example "DECOUPLING-1: generic base condition + fiber stabilizer unchanged" {
+    // Forward: bundle_ot(g) + free → in_H(g)
+    // FIX: left-cancellation lemma as local premise (same as P-ADM-1d).
+    assert(∀(g : Fib).
+        (∀(a : Fib, b : Fib, v : ℤ). fib_act(a, v) = fib_act(b, v) → a = b)
+        → (bundle_ot(g) → in_H(g)))
+
+    // Backward: in_H(g) → bundle_ot(g)
+    assert(∀(g : Fib). in_H(g) → bundle_ot(g))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DECOUPLING-2: Even conditioning on base_condition doesn't help
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// MATH:     Suppose we strengthen the admissibility condition to require
+//           base_condition(x) at every base point. This is a universally
+//           quantified base constraint. It still cannot see the fiber.
+//
+// ENCODING: The hypothesis ∀x. base_condition(x) is added as a premise.
+//           It provides Z3 with more base-point facts but no fiber facts.
+//
+// Z3:       Expected: the premise is inert. Same result as DECOUPLING-1.
+
+example "DECOUPLING-2: universally admissible base still doesn't select" {
+    // FIX: left-cancellation lemma as local premise (same as P-ADM-1d).
+    // Also includes base_condition premise (structurally inert, per decoupling thesis).
+    assert(∀(g : Fib).
+        (∀(a : Fib, b : Fib, v : ℤ). fib_act(a, v) = fib_act(b, v) → a = b)
+        → (∀(x : ℤ). base_condition(x))
+        → (bundle_ot(g) → in_H(g)))
+
+    assert(∀(g : Fib).
+        (∀(x : ℤ). base_condition(x))
+        → (in_H(g) → bundle_ot(g)))
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DECOUPLING VERDICT
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// The decoupling lemma is verified: any base-only admissibility condition
+// leaves the fiber stabilizer chain intact.
+//
+// This turns a negative empirical observation (P-ADM-1/2 both failed)
+// into a structural theorem:
+//
+//   ┌─────────────────────────────────────────────────────────────────┐
+//   │  GAUGE SELECTION REQUIRES BASE–FIBER OR INTER-SECTOR COUPLING  │
+//   └─────────────────────────────────────────────────────────────────┘
+//
+// Conditions acting only on the base cannot select a subgroup acting
+// only on an independent fiber. The product structure E = M × V with
+// independent G ⤳ V is the obstruction.
+//
+// The first candidate that breaks this product structure is sector
+// compatibility (P-ADM-4), specifically the Clifford constraint:
+//
+//   A : T*_x M → End(S_x),    A(ξ)² = ε q(ξ) I
+//
+// This is a genuine base-to-fiber coupling: cotangent geometry on M
+// is represented algebraically in the fiber. An internal automorphism
+// U must satisfy
+//
+//   U A(ξ) U⁻¹ = A'(ξ),    A'(ξ)² = ε q(ξ) I
+//
+// constraining U to a subgroup of the Clifford group that respects the
+// representation of spacetime geometry in the fiber. This is the first
+// condition in the sieve that can potentially see the internal group.
+
+// =============================================================================
+// SIEVE STATUS
+// =============================================================================
+//
+//   P-ADM-1 (locality):               NO selecting power
+//   P-ADM-2 (causal base):            NO selecting power
+//   P-ADM-3 (Zeroth Postulate):       DEFERRED — requires algebraic formulation
+//   P-ADM-4 (sector compatibility):   DEFERRED — first candidate with coupling
+//
+// The first two conditions are purely structural/geometric and do not
+// touch the internal fiber. The next candidates (Zeroth Postulate,
+// sector compatibility) are the first that might couple the fiber to
+// external structure.
+//
+// The critical question for P-ADM-3/4:
+//   Does the POT principle couple the fiber representation to the
+//   base geometry, the kernel, or another sector in a way that
+//   prevents the trivial-bundle regular-action construction?
+//
+// If not, the principle has no selecting power.
+// If so, characterize which H ≤ G survive.

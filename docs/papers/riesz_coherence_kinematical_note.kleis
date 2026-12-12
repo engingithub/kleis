@@ -1,0 +1,278 @@
+// =============================================================================
+// Riesz-Family Coefficient Coherence Is Kinematical:
+// An All-Orders Cancellation Theorem for Transported Riesz Distributions
+// =============================================================================
+//
+// Author: Engin Atik
+//
+// Companion theory files:
+//   theories/riesz_allorders_proof.kleis        (proof + verification)
+//   theories/riesz_fock_schwinger_jets.kleis     (Layer 1: jets, 28 ✅)
+//   theories/riesz_fock_schwinger_mixing.kleis   (Layer 2: π₁+π₂, 23 ✅)
+//   theories/riesz_dynamics_audit.kleis          (falsification audit, 6 ✅)
+//
+// Pipeline:
+//   kleis test --raw-output --example compile \
+//       docs/papers/riesz_coherence_kinematical_note.kleis \
+//       > riesz_coherence_kinematical_note.typ
+//   typst compile riesz_coherence_kinematical_note.typ
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "stdlib/templates/arxiv_paper.kleis"
+
+// =============================================================================
+// Paper Metadata
+// =============================================================================
+
+define paper_title = "Riesz-Family Coefficient Coherence Is Kinematical"
+
+define paper_subtitle = "An All-Orders Cancellation Theorem for Transported Riesz Distributions"
+
+define paper_authors = [
+    Author("Engin Atik", "1")
+]
+
+define paper_affiliations = [
+    Affiliation(1, "Kleis Research", "https://kleis.io")
+]
+
+define paper_abstract = "We prove that the scalar Riesz-channel coherence condition for a transported Riesz distribution is automatically satisfied at every coincidence-jet order, without imposing any field equation on the connection. The proof establishes a Zero-Order Coefficient Operator Theorem: the alternating sum of ordinary and covariant derivatives that defines the scalar-channel projection is a differential operator of order zero in the smooth multiplier. The induction step is a single algebraic identity in which all derivative-of-multiplier terms cancel between the ordinary and covariant branches of the Leibniz expansion. The result implies that the projection depends only on the coincidence value of the multiplier, which vanishes by elementary transporter kinematics. This resolves an apparent first-jet Yang--Mills signal that was falsified by an adversarial Fock--Schwinger audit, and subsumes the mechanized second-jet cancellation (368 terms across DDC and ordered $C^2$ sectors, all vanishing after algebraic collection). The theorem identifies a precise boundary in the Projected Ontology framework: the free Riesz recursion $square R_(alpha+2) = R_alpha$, when transported by an arbitrary connection, produces no dynamical constraint on the connection at any jet order. In the $K$-$Q$ framework, the bare kernel relation is kinematical, but the composed operator $Q compose K$ need not be---as Maxwell electrodynamics confirms."
+
+define paper_keywords = "Riesz distribution, gauge connection, distributional channel mixing, coincidence jet, parallel transport, kinematical identity, Yang-Mills, Projected Ontology"
+
+// =============================================================================
+// Section 1: Introduction
+// =============================================================================
+
+define sec_intro = ArxivSection("Introduction",
+"Within the Projected Ontology Theory (POT), the Lorentzian Riesz family ${R_alpha}$ satisfies the distributional recursion $square R_(alpha+2) = R_alpha$. When a gauge connection is introduced through a parallel transporter $W(x,y)$, the transported product $R_alpha W$ no longer satisfies this recursion exactly. The defect is
+
+$ E_alpha := D^2(R_(alpha+2) W) - (square R_(alpha+2)) W = 2(partial^mu R_(alpha+2))(D_mu W) + R_(alpha+2)(D^2 W). $
+
+A natural question arises: does requiring $E_alpha$ to have vanishing scalar Riesz-channel coefficient at coincidence impose constraints on the connection? The hope was that this _Riesz-family coherence_ would produce source-free Yang--Mills: $D^mu C_(nu mu) = 0$.
+
+A first-order calculation appeared to confirm this. The projected first jet of $E_alpha$ seemed to produce a non-trivial curvature condition. However, a careful Fock--Schwinger gauge re-derivation revealed that the apparent Yang--Mills signal was an artifact of distributional channel mixing: the Riesz distribution's derivative channels $(partial_mu R, partial_mu partial_nu R)$ feed into the scalar channel via the Euler identity $z^mu partial_mu R = alpha R$, producing contributions that had been overlooked.
+
+When these were included, the first jet canceled completely: $pi_1(E_alpha) := S_R [D_nu E_alpha]_Delta = 0$. Two independent proofs were given: a mechanized Fock--Schwinger calculation and an abstract Leibniz-duality argument.
+
+To determine whether the cancellation was specific to first order, the second jet $pi_2(E_alpha) := S_R [D_rho D_nu E_alpha]_Delta$ was computed. This required extending the Fock--Schwinger connection through cubic order, computing the fourth transporter jet $J_4$ (where curvature-squared terms first appear), introducing ordered fiber products for non-Abelian $C^2$ structure, and assembling eight product-rule terms with $R_3$ channels and triple Leibniz inversion. The raw output contained 368 terms across DDC and ordered $C^2$ sectors. After algebraic collection, every sector vanished: $pi_2(E_alpha) = 0$.
+
+An initial attempt at an abstract all-orders proof produced a spurious obstruction at $n = 3$. This was traced to a methodological error: the scalar-channel projection $S_R$ was being applied at each step and iterated, discarding the higher-channel information needed for subsequent cancellations. Once the full channel structure was retained, a clean inductive proof emerged.
+
+The remainder of this paper presents that proof (Section 2), applies it to both blocks of $E_alpha$ (Section 3), discusses the scope and limitations of the result (Section 4), and records methodological lessons (Section 5).")
+
+// =============================================================================
+// Section 2: Zero-Order Coefficient Operator Theorem
+// =============================================================================
+
+define sec_theorem = ArxivSection("The Zero-Order Coefficient Operator Theorem",
+"Let $D_mu = partial_mu + B_mu$ be a covariant derivative with connection $B_mu$, and let $f$ be a smooth fiber-valued function. The scalar Riesz-channel projection of $D^n (R dot.c f)$ is determined by the _coefficient operator_
+
+$ hat(Phi)_n [f](z) := sum_(S subset.eq [n]) (-1)^(|S|) partial_S D_(macron(S)) f(z), $
+
+where $[n] = {mu_1, dots, mu_n}$, $partial_S$ denotes ordinary derivatives for indices in $S$, and $D_(macron(S))$ denotes covariant derivatives for indices in the complement, both applied in the original index ordering. The projection is simply evaluation at coincidence:
+
+$ S_R [D^n (R dot.c f)]_Delta = [hat(Phi)_n [f]]_Delta. $
+
+#text(weight: \"bold\")[Theorem (Zero-Order Coefficient Operator).] _For every $n gt.eq 1$, $hat(Phi)_n$ is a differential operator of order zero in $f$:_
+
+$ hat(Phi)_n [f](z) = M_n (z) dot.c f(z), $
+
+_where $M_n$ is a fiber endomorphism depending only on $B$ and its derivatives._
+
+#text(weight: \"bold\")[Proof.] By induction on $n$.
+
+#text(style: \"italic\")[Base case] ($n = 1$): The operator has two terms,
+
+$ hat(Phi)_1 [f] = -partial_(mu_1) f + D_(mu_1) f = B_(mu_1) dot.c f. $
+
+This is manifestly zeroth order, with $M_1 = B_(mu_1)$.
+
+#text(style: \"italic\")[Inductive step]: Split on the innermost index $mu_1$. Subsets $S subset.eq [n+1]$ containing $mu_1$ contribute $-partial_(mu_1)(hat(Phi)_n [f])$; those not containing $mu_1$ contribute $hat(Phi)_n [D_(mu_1) f]$. Therefore
+
+$ hat(Phi)_(n+1) [f] = -partial_(mu_1)(hat(Phi)_n [f]) + hat(Phi)_n [D_(mu_1) f]. $
+
+By the induction hypothesis, $hat(Phi)_n [g] = M_n dot.c g$ for any smooth $g$. Substituting:
+
+$ hat(Phi)_(n+1) [f] &= -partial_(mu_1)(M_n dot.c f) + M_n dot.c D_(mu_1) f \
+  &= -(partial_(mu_1) M_n) dot.c f - M_n dot.c (partial_(mu_1) f) + M_n dot.c (partial_(mu_1) f + B_(mu_1) f) \
+  &= [-(partial_(mu_1) M_n) + M_n dot.c B_(mu_1)] dot.c f. $
+
+The terms $minus M_n dot.c partial_(mu_1) f$ and $plus M_n dot.c partial_(mu_1) f$ cancel identically, before any geometric specialization. Setting
+
+$ M_(n+1) = -(partial_(mu_1) M_n) + M_n dot.c B_(mu_1), $
+
+which is manifestly zeroth order in $f$. $square$
+
+The recursion produces the first few endomorphisms:
+
+$ M_1 &= B_(mu_1), \
+  M_2 &= -(partial_(mu_1) B_(mu_2)) + B_(mu_2) dot.c B_(mu_1), \
+  M_3 &= (partial_(mu_1) partial_(mu_2) B_(mu_3)) - (partial_(mu_2) B_(mu_3)) dot.c B_(mu_1) - B_(mu_3) dot.c (partial_(mu_1) B_(mu_2)) + B_(mu_3) dot.c B_(mu_2) dot.c B_(mu_1). $
+
+For $n gt.eq 4$, $M_n$ contains noncommutative products $(partial B)(partial B)$, $B(partial^2 B)$, $B^2(partial B)$, etc.---consistent with the ordered $C^2$ terms observed in the mechanized $J_4$ computation. An explicit closed form is not needed; only the zeroth-order property matters.")
+
+// =============================================================================
+// Section 3: Application to the Transported Riesz Defect
+// =============================================================================
+
+define sec_application = ArxivSection("Application to the Transported Riesz Defect",
+"The defect decomposes as $E_alpha = A + B$ with
+
+$ A = 2(partial^mu R) D_mu W, #h(20pt) B = R dot.c D^2 W. $
+
+#text(weight: \"bold\")[The $B$-block.] Applying the theorem directly:
+
+$ S_R [D^n B]_Delta = M_n (0) dot.c [D^2 W]_Delta. $
+
+Now $[D^2 W]_Delta = eta^(mu nu) [D_mu D_nu W]_Delta = eta^(mu nu) dot.c 1/2 C_(mu nu) = 0$ by antisymmetry of curvature and symmetry of the metric. Therefore $S_R [D^n B]_Delta = 0$ for all $n$. $square$
+
+#text(weight: \"bold\")[The $A$-block.] This starts in the $R^1$ channel. The pure-channel formula gives
+
+$ S_R [D^n ((partial_alpha R) dot.c f)]_Delta = -[partial_alpha (hat(Phi)_n [f])]_Delta = -[partial_alpha (M_n dot.c f)]_Delta = -[(partial_alpha M_n) dot.c f + M_n dot.c (partial_alpha f)]_Delta. $
+
+With $f = D_sigma W$ and the metric contraction $A = 2 eta^(sigma alpha) (partial_alpha R) dot.c D_sigma W$:
+
+- First term: $-(partial_alpha M_n)(0) dot.c [D_sigma W]_Delta = 0$, since $[D_sigma W]_Delta = 0$ (transporter coincidence).
+
+- Second term: $-M_n (0) dot.c [partial_alpha (D_sigma W)]_Delta = -M_n (0) dot.c 1/2 C_(alpha sigma)$. After $eta^(sigma alpha)$ contraction: $-2 M_n (0) dot.c eta^(sigma alpha) dot.c 1/2 C_(alpha sigma) = -M_n (0) dot.c eta^(sigma alpha) C_(alpha sigma) = 0$, because $C$ is antisymmetric and $eta$ is symmetric.
+
+Therefore $S_R [D^n A]_Delta = 0$ for all $n$. $square$
+
+#text(weight: \"bold\")[All-Orders Coefficient-Leibniz Triviality Theorem.] _For the transported Riesz defect $E_alpha = D^2(R_(alpha+2) W) - (square R_(alpha+2)) W$ and any connection $B_mu$:_
+
+$ S_R [D_(mu_n) dots.c D_(mu_1) E_alpha]_Delta = 0 #h(20pt) forall n gt.eq 1. $
+
+_The result uses only: (i) the Zero-Order Coefficient Operator Theorem, (ii) $[D_sigma W]_Delta = 0$, (iii) $eta^(alpha sigma) C_(alpha sigma) = 0$, and (iv) $[D^2 W]_Delta = 0$. Conditions (ii)--(iv) are kinematical identities holding for any connection. No field equation is imposed or derived._ $square$")
+
+// =============================================================================
+// Section 4: Scope and Interpretation
+// =============================================================================
+
+define sec_discussion = ArxivSection("Scope, Limitations, and the Missing Response Principle",
+"#text(weight: \"bold\")[4.1. What was ruled out.]
+
+The theorem establishes that preserving the free Riesz recursion $square R_(alpha+2) = R_alpha$ under transported coefficient extraction does not generate an additional equation for the connection $B_mu$. The entire coincidence-jet hierarchy $pi_1, pi_2, dots$ is identically zero for arbitrary connections.
+
+#text(weight: \"bold\")[4.2. What was not ruled out.]
+
+We have _not_ shown that Riesz kernels contain no dynamical content. Maxwell electrodynamics makes the counterpoint undeniable: the retarded Green kernel satisfies $square G_(\"ret\")(x - y) = delta(x - y)$, so the kernel is the inverse of the dynamical operator. After gauge fixing, Maxwell propagation is $A_mu (x) = integral G_(\"ret\")(x - y) J_mu (y) d^4 y$, and the causal support of the kernel determines propagation. The kernel does not merely supply geometry; it _is_ the Green object of the wave operator.
+
+QED strengthens the point: the dressed propagator $D_(\"eff\")^(-1) = D_0^(-1) - Pi$ shows that interaction information modifies the kernel itself. An observable projection applied afterward sees the resulting dressed response.
+
+#text(weight: \"bold\")[4.3. The $K$-$Q$ framework.]
+
+In the Projected Ontology framework, the physically meaningful object is not $K$ alone but the composed operator $Q compose K$, where $K$ is a kernel/propagation operator and $Q$ is an observable projection. The composed kernel carries several layers simultaneously: causal/metric geometry, propagation/dynamics, and observable projection.
+
+The conceptual error in the Yang--Mills attempt was searching for dynamics in the bare Riesz recursion (a constraint on $K$ alone) rather than asking what dynamical information is contained in the admissible composite.
+
+The precise distinction: _the bare Riesz-family relation is kinematical; the physical $Q compose K$ need not be._
+
+This reconciles what might otherwise appear contradictory: Riesz gravity involves apparently dynamical information; Maxwell has a definitely dynamical Green kernel; QED dressed propagators carry interaction information; yet our Yang--Mills test shows Riesz-recursion coherence is identically kinematical. There is no contradiction if the bare Riesz recursion $square R = R$ is kinematical while the composed operator $Q compose K_B$ carries dynamics.
+
+#text(weight: \"bold\")[4.4. What the paper does not claim.]
+
+We do not claim that POT requires an empirical constitutive or response law imported from outside the ontology. The ontological Hilbert space should not need vocabulary from the projected physical representation (mass, force, acceleration, charge, current, stress-energy). Familiar laws such as $bold(F) = m bold(a)$, $G_(mu nu) = 8 pi G T_(mu nu)$, or $D^mu C_(mu nu) = J_nu$ may descend from representation-independent conditions on $Q compose K$ rather than being independently postulated.
+
+The theorem separates kernel-family coherence from dynamical response. Whether response follows from admissibility conditions on $Q compose K$, from the coherent-projection structure (the Zeroth Postulate: nothing falls off the universe), or from an independent principle, remains open. In particular, if $Q$ is not arbitrary information destruction but a coherent projection of ontological structure, then demanding that the entire kernel action survive projection consistently may impose relations that become dynamical laws in the projected description.
+
+#text(weight: \"bold\")[4.5. Reconciliation: three notions of coherence.]
+
+Several results in the POT literature use the word _coherence_ at different logical levels. The present theorem forces a careful disambiguation:
+
+#align(center)[#table(
+  columns: (auto, auto),
+  inset: 8pt,
+  align: (left, left),
+  [*Notion*], [*Content*],
+  [Kernel/operator coherence], [$K = P^(-1)$ or Hadamard/Riesz data determine the physical operator $P$],
+  [Projection/adjoint coherence], [$P^dagger = P$ $arrow.r.double$ stationary action $S$],
+  [Riesz-family recursion coherence], [$square R_(alpha+2) = R_alpha$ transported by $W$],
+)]
+
+The first can carry dynamics: the Green kernel of Maxwell theory satisfies $P G = delta$, so $G = P^(-1)$, and the kernel encodes the dynamical operator through its inverse relation. The second can force a variational formulation of those dynamics: earlier POT work [Atik2025b] proves that, for a real scalar field extracted from an admissible Lorentzian Riesz kernel, the physical operator $P$ is formally self-adjoint ($P^dagger = P$), yielding a quadratic action, reciprocity, and conservation laws. The third is what the present theorem proves to be kinematical.
+
+The logical structure is therefore:
+
+$ K &arrow.l.r.double P quad &&arrow.r.double quad P^dagger = P quad &&arrow.r.double quad S = integral phi P phi \
+  & quad\"(kernel/operator)\" && quad\"(projection/adjoint)\" && quad\"(action)\" $
+
+while separately:
+
+$ \"Riesz family recursion\" + \"arbitrary local transporter\" arrow.r.double.not \"Yang--Mills dynamics.\" $
+
+The present theorem does not imply that Riesz-derived operators lack dynamics. The action-from-projection result [Atik2025b] provides the counterexample to any such overbroad reading: kernel geometry determines the physical normally hyperbolic operator, and formal self-adjointness yields a stationary-action representation. The present result is narrower: the transported _free Riesz recursion itself_ supplies no additional gauge-connection equation.
+
+This separation clarifies the conceptual architecture:
+
+$ bold(\"operator selection\") eq.not bold(\"family-recursion consistency.\") $
+
+Dynamics may live in the former (how the kernel determines or constrains $P$), while the latter is pure kinematics. The taxonomy was absent from the earlier corpus; the negative result supplies it.
+
+The research question produced by this negative result:
+
+#align(center)[_Can a representation-independent condition on $Q compose K$ descend, after projection, to the familiar laws of response?_]")
+
+// =============================================================================
+// Section 5: Methodological Lessons
+// =============================================================================
+
+define sec_methods = ArxivSection("Methodological Lessons",
+"#text(weight: \"bold\")[5.1. Projection cannot be iterated.]
+
+The scalar-channel projection $S_R$ discards higher Riesz channels. When iterated naively---project, differentiate, project again---the discarded channels can contain information that would cancel terms in the next differentiation step. This produced both the original false Yang--Mills signal (first jet) and a spurious $pi_3$ obstruction during the proof attempt.
+
+The correct method is to retain the full Riesz-channel state under all covariant derivatives and project $S_R$ only once at the end. The mechanized $pi_1$ and $pi_2$ computations did this correctly; the initial abstract proof attempt did not.
+
+#text(weight: \"bold\")[5.2. Mechanized computation as regression tests.]
+
+The Kleis-mechanized $pi_1$ and $pi_2$ computations (51 passing examples across two theory files) serve as independent regression tests of the abstract theorem. They confirm the zeroth-order property at $n = 1, 2, 3$ by brute force: 368 raw AST terms across DDC and ordered-$C^2$ sectors, involving 10 DDC variables and 4 ordered fiber words ($C_rho^mu compose C_(nu mu)$ in both orientations), all canceling after algebraic collection.
+
+The non-Abelian fiber-product algebra ($op(\"fiber_prod\")$) was essential for $pi_2$: it preserved the ordering of curvature products that ordinary scalar multiplication would have collapsed. The bilinear normalization $(a A) compose (b B) = a b (A compose B)$ and sector-splitting functions ($op(\"cc_sector\")$, $op(\"ddc_sector\")$) were needed to classify terms before collection.
+
+#text(weight: \"bold\")[5.3. Adversarial auditing.]
+
+The original paper's central lemma survived internal review and appeared correct. The Fock--Schwinger re-derivation that falsified it was specifically designed as an independent audit in a different gauge. This caught a distributional channel-mixing error that formal Z3 verification did not detect, because the error was in the mathematical model, not in the logical deduction. The lesson: verification confirms the deduction from axioms, but cannot detect axioms that miss a physical mechanism.")
+
+// =============================================================================
+// References
+// =============================================================================
+
+define ref1 = ArxivReference("Atik2025a", "E. Atik, _Connection Structure from Kernel Equivariance: Gauge Geometry without a Lagrangian_, Kleis Research (2025). Available at https://kleis.io")
+
+define ref2 = ArxivReference("Riesz1949", "M. Riesz, _L'intégrale de Riemann-Liouville et le problème de Cauchy_, Acta Math. #text(weight: \"bold\")[81], 1--223 (1949).")
+
+define ref3 = ArxivReference("DeWitt1965", "B. S. DeWitt, _Dynamical Theory of Groups and Fields_, Gordon and Breach (1965).")
+
+define ref4 = ArxivReference("Atik2025b", "E. Atik, _Action from Projection: Self-Adjointness, Stationary Action, and Reciprocity from Riesz-Kernel Geometry_, Kleis Research (2025). Available at https://kleis.io/docs/papers/pot_action_from_projection_paper.pdf")
+
+// =============================================================================
+// Assembly and Compilation
+// =============================================================================
+
+define paper_elements = [
+    sec_intro,
+    sec_theorem,
+    sec_application,
+    sec_discussion,
+    sec_methods,
+    ref1,
+    ref2,
+    ref3,
+    ref4
+]
+
+define paper = arxiv_paper(
+    concat(paper_title, concat(": ", paper_subtitle)),
+    paper_authors,
+    paper_affiliations,
+    paper_abstract,
+    paper_keywords,
+    paper_elements
+)
+
+example "compile" {
+    out(compile_arxiv_paper(paper))
+}

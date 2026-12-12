@@ -66,6 +66,12 @@ cp -r docs/manual/book "$SITE_DIR/docs/manual/book"
 mkdir -p "$SITE_DIR/docs/papers"
 cp -r docs/papers/* "$SITE_DIR/docs/papers/"
 
+mkdir -p "$SITE_DIR/papers"
+cp docs/papers/*.kleis "$SITE_DIR/papers/"
+
+mkdir -p "$SITE_DIR/papers"
+cp docs/papers/*.kleis "$SITE_DIR/papers/"
+
 FILE_COUNT=$(find "$SITE_DIR" -type f | wc -l | tr -d ' ')
 echo "    ${FILE_COUNT} files assembled"
 
@@ -81,7 +87,7 @@ if ! command -v wrangler &>/dev/null; then
 fi
 
 echo "==> Deploying to Cloudflare Pages (project: ${PROJECT_NAME})…"
-wrangler pages deploy "$SITE_DIR" --project-name="$PROJECT_NAME"
+wrangler pages deploy "$SITE_DIR" --project-name="$PROJECT_NAME" --branch=main
 
 echo "==> Done! Site deployed to Cloudflare Pages."
 echo "    Add kleis.io as a custom domain in the Cloudflare dashboard if not already configured."

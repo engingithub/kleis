@@ -1,5 +1,8 @@
 # Symbolic Computation
 
+> **Working-tree status — 2026-12-11:** The Kleis-defined simplifier illustrated here is distinct from the new theory MCP egg-based simplify/simplify_deep tools; see chapter 27 for their API and limits.
+> See [current implementation and validation status](../../../development/CURRENT_STATUS.md).
+
 Kleis isn't just about verification — it can *compute* with symbolic expressions. The crown jewel is `symbolic_diff.kleis`: a complete symbolic differentiation engine written in pure Kleis.
 
 ## The Expression AST

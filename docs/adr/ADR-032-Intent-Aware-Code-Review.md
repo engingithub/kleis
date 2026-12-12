@@ -67,7 +67,7 @@ define module_standards(path) =
     if hasPrefix(path, "src/type_inference") then
         "adr-014: constraint-based inference, principal types, no hardcoded results"
     else if hasPrefix(path, "src/kleis_parser") then
-        "grammar-spec: changes must match docs/grammar/kleis_grammar_v05.ebnf"
+        "grammar-spec: changes must match docs/grammar/kleis_grammar_v100.ebnf"
     else if hasPrefix(path, "src/evaluator") then
         "adr-016: operations defined in structures, not hardcoded in Rust"
     else if hasPrefix(path, "src/review_mcp") then
@@ -102,7 +102,7 @@ constraint on the parser module; it is the **foundation of the review system's
 correctness**. If someone changes the Kleis parser without updating the
 grammar, the structural review tier could produce wrong ASTs and therefore
 wrong review verdicts. The module standard `"grammar-spec: changes must match
-docs/grammar/kleis_grammar_v05.ebnf"` is a meta-consistency requirement: the
+docs/grammar/kleis_grammar_v100.ebnf"` is a meta-consistency requirement: the
 review system that checks code depends on the same grammar discipline it
 enforces.
 

@@ -98,16 +98,10 @@ Types can refer to themselves:
 
 ```kleis
 // A list is either empty (Nil) or a value followed by another list (Cons)
-data List(T) {
-    Nil
-    Cons(head : T, tail : List(T))
-}
+data List(T) = Nil | Cons(head : T, tail : List(T))
 
 // A binary tree
-data Tree(T) {
-    Leaf(value : T)
-    Node(left : Tree(T), value : T, right : Tree(T))
-}
+data Tree(T) = Leaf(value : T) | Node(left : Tree(T), value : T, right : Tree(T))
 ```
 
 ## The Mathematical Perspective

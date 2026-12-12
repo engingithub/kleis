@@ -188,8 +188,8 @@ impl PrettyPrinter {
             "greater_than" | "gt" => Some(">"),
             "leq" => Some("<="),
             "geq" => Some(">="),
-            "and" | "logical_and" => Some("and"),
-            "or" | "logical_or" => Some("or"),
+            "and" | "logical_and" => Some("∧"),
+            "or" | "logical_or" => Some("∨"),
             "implies" => Some("⟹"),
             "compose" => Some("∘"),
             "bullet" | "op" => Some("*"),
@@ -203,18 +203,7 @@ impl PrettyPrinter {
             "rational_gt" => Some(">"),
             "rational_ge" => Some("≥"),
             // String operations
-            "concat" | "str_concat" | "++" => Some("++"),
-            // BitVec operations
-            "bvand" => Some("&"),
-            "bvor" => Some("|"),
-            "bvxor" => Some("⊕"),
-            "bvshl" => Some("<<"),
-            "bvlshr" => Some(">>"),
-            "bvashr" => Some(">>>"),
-            "bvult" => Some("<ᵤ"),
-            "bvule" => Some("≤ᵤ"),
-            "bvslt" => Some("<ₛ"),
-            "bvsle" => Some("≤ₛ"),
+            "concat" | "str_concat" => Some("++"),
             _ => None,
         };
 
@@ -225,9 +214,9 @@ impl PrettyPrinter {
             let right = self.format_at_depth(&args[1], depth);
             return format!(
                 "{} {} {}",
-                self.maybe_paren(&args[0], &left),
+                self.maybe_paren(&args[0], &left, Some(name)),
                 op,
-                self.maybe_paren(&args[1], &right)
+                self.maybe_paren(&args[1], &right, Some(name))
             );
         }
 
@@ -235,23 +224,15 @@ impl PrettyPrinter {
         match name {
             "neg" | "negate" if args.len() == 1 => {
                 let arg = self.format_at_depth(&args[0], depth);
-                return format!("-{}", self.maybe_paren(&args[0], &arg));
+                return format!("-{}", self.maybe_paren(&args[0], &arg, Some("__unary__")));
             }
             "not" | "logical_not" if args.len() == 1 => {
                 let arg = self.format_at_depth(&args[0], depth);
-                return format!("¬{}", self.maybe_paren(&args[0], &arg));
+                return format!("¬{}", self.maybe_paren(&args[0], &arg, Some("__unary__")));
             }
             "neg_rational" if args.len() == 1 => {
                 let arg = self.format_at_depth(&args[0], depth);
-                return format!("-{}", self.maybe_paren(&args[0], &arg));
-            }
-            "bvnot" if args.len() == 1 => {
-                let arg = self.format_at_depth(&args[0], depth);
-                return format!("~{}", self.maybe_paren(&args[0], &arg));
-            }
-            "bvneg" if args.len() == 1 => {
-                let arg = self.format_at_depth(&args[0], depth);
-                return format!("-{}", self.maybe_paren(&args[0], &arg));
+                return format!("-{}", self.maybe_paren(&args[0], &arg, Some("__unary__")));
             }
             _ => {}
         }
@@ -508,40 +489,85 @@ impl PrettyPrinter {
         }
     }
 
-    /// Add parentheses around complex expressions when needed
-    fn maybe_paren(&self, expr: &Expression, formatted: &str) -> String {
+    /// Add parentheses around complex expressions when needed.
+    /// `parent_op` is the name of the enclosing infix operation (if any),
+    /// used to avoid redundant parens for associative/higher-precedence children.
+    fn maybe_paren(&self, expr: &Expression, formatted: &str, parent_op: Option<&str>) -> String {
         match expr {
             Expression::Operation { name, args, .. } if args.len() == 2 => {
-                // Check if it's an infix operation that might need parens
-                let needs_parens = matches!(
+                let is_infix = matches!(
                     name.as_str(),
                     "plus"
+                        | "add"
                         | "minus"
+                        | "subtract"
                         | "times"
+                        | "multiply"
                         | "divide"
+                        | "div"
+                        | "power"
+                        | "pow"
+                        | "equals"
+                        | "eq"
+                        | "not_equals"
+                        | "neq"
+                        | "less_than"
+                        | "lt"
+                        | "greater_than"
+                        | "gt"
+                        | "leq"
+                        | "geq"
                         | "and"
                         | "or"
+                        | "logical_and"
+                        | "logical_or"
+                        | "implies"
+                        | "compose"
+                        | "bullet"
+                        | "op"
                         // Rational operations
                         | "rational_add"
                         | "rational_sub"
                         | "rational_mul"
                         | "rational_div"
+                        | "rational_lt"
+                        | "rational_le"
+                        | "rational_gt"
+                        | "rational_ge"
                         // String operations
                         | "concat"
                         | "str_concat"
-                        // BitVec operations
-                        | "bvand"
-                        | "bvor"
-                        | "bvxor"
                 );
-                if needs_parens {
-                    format!("({})", formatted)
-                } else {
+                if !is_infix {
+                    return formatted.to_string();
+                }
+                let child_prec = Self::precedence(name);
+                let parent_prec = parent_op.map(Self::precedence).unwrap_or(0);
+                if child_prec >= parent_prec {
                     formatted.to_string()
+                } else {
+                    format!("({})", formatted)
                 }
             }
             Expression::Conditional { .. } => format!("({})", formatted),
             _ => formatted.to_string(),
+        }
+    }
+
+    /// Operator precedence levels (higher = binds tighter).
+    fn precedence(op: &str) -> u8 {
+        match op {
+            "implies" => 1,
+            "or" | "logical_or" => 2,
+            "and" | "logical_and" => 3,
+            "equals" | "eq" | "not_equals" | "neq" | "less_than" | "lt" | "greater_than" | "gt"
+            | "leq" | "geq" => 4,
+            "plus" | "add" | "minus" | "subtract" | "rational_add" | "rational_sub" | "concat"
+            | "str_concat" => 5,
+            "times" | "multiply" | "divide" | "div" | "rational_mul" | "rational_div" => 6,
+            "power" | "pow" => 7,
+            "compose" | "bullet" | "op" => 8,
+            _ => 10,
         }
     }
 
@@ -1508,12 +1534,297 @@ mod tests {
         assert_eq!(pp.format_expression(&expr), "\"hello\" ++ \" world\"");
     }
 
+    // === Operator precedence / parenthesization tests ===
+
+    #[test]
+    fn test_or_inside_and_gets_parenthesized() {
+        let pp = PrettyPrinter::new();
+        // and(A, or(B, C)) must print as "A ∧ (B ∨ C)", not "A ∧ B ∨ C"
+        let expr = Expression::Operation {
+            name: "and".to_string(),
+            args: vec![
+                Expression::Object("A".to_string()),
+                Expression::Operation {
+                    name: "or".to_string(),
+                    args: vec![
+                        Expression::Object("B".to_string()),
+                        Expression::Object("C".to_string()),
+                    ],
+                    span: None,
+                },
+            ],
+            span: None,
+        };
+        assert_eq!(pp.format_expression(&expr), "A ∧ (B ∨ C)");
+    }
+
+    #[test]
+    fn test_logical_or_inside_logical_and_gets_parenthesized() {
+        let pp = PrettyPrinter::new();
+        // logical_and(A, logical_or(B, C)) must print as "A ∧ (B ∨ C)"
+        let expr = Expression::Operation {
+            name: "logical_and".to_string(),
+            args: vec![
+                Expression::Object("A".to_string()),
+                Expression::Operation {
+                    name: "logical_or".to_string(),
+                    args: vec![
+                        Expression::Object("B".to_string()),
+                        Expression::Object("C".to_string()),
+                    ],
+                    span: None,
+                },
+            ],
+            span: None,
+        };
+        assert_eq!(pp.format_expression(&expr), "A ∧ (B ∨ C)");
+    }
+
+    #[test]
+    fn test_implies_inside_and_gets_parenthesized() {
+        let pp = PrettyPrinter::new();
+        // and(A, implies(B, C)) must print as "A ∧ (B ⟹ C)"
+        let expr = Expression::Operation {
+            name: "and".to_string(),
+            args: vec![
+                Expression::Object("A".to_string()),
+                Expression::Operation {
+                    name: "implies".to_string(),
+                    args: vec![
+                        Expression::Object("B".to_string()),
+                        Expression::Object("C".to_string()),
+                    ],
+                    span: None,
+                },
+            ],
+            span: None,
+        };
+        assert_eq!(pp.format_expression(&expr), "A ∧ (B ⟹ C)");
+    }
+
+    #[test]
+    fn test_and_inside_or_no_parens_needed() {
+        let pp = PrettyPrinter::new();
+        // or(and(A, B), C) — AND binds tighter, so no extra parens needed
+        // for correct parsing (though maybe_paren adds them conservatively)
+        let expr = Expression::Operation {
+            name: "or".to_string(),
+            args: vec![
+                Expression::Operation {
+                    name: "and".to_string(),
+                    args: vec![
+                        Expression::Object("A".to_string()),
+                        Expression::Object("B".to_string()),
+                    ],
+                    span: None,
+                },
+                Expression::Object("C".to_string()),
+            ],
+            span: None,
+        };
+        let result = pp.format_expression(&expr);
+        // Conservative: parentheses around AND child are acceptable
+        assert!(
+            result == "(A ∧ B) ∨ C" || result == "A ∧ B ∨ C",
+            "Got: {}",
+            result
+        );
+    }
+
+    #[test]
+    fn test_roundtrip_or_inside_and() {
+        use crate::kleis_parser::KleisParser;
+
+        let pp = PrettyPrinter::new();
+        // logical_and(X, logical_or(Y, Z)) — the critical case from Bellman K2
+        let expr = Expression::Operation {
+            name: "logical_and".to_string(),
+            args: vec![
+                Expression::Object("legal_check".to_string()),
+                Expression::Operation {
+                    name: "logical_or".to_string(),
+                    args: vec![
+                        Expression::Object("opening_case".to_string()),
+                        Expression::Object("normal_case".to_string()),
+                    ],
+                    span: None,
+                },
+            ],
+            span: None,
+        };
+
+        let formatted = pp.format_expression(&expr);
+
+        // Parse it back
+        let mut parser = KleisParser::new(&formatted);
+        let parsed = parser.parse().expect("Should parse round-trip expression");
+
+        // The top-level must still be AND, not OR
+        match &parsed {
+            Expression::Operation { name, args, .. } => {
+                assert!(
+                    name == "logical_and" || name == "and",
+                    "Top-level should be AND, got: {}",
+                    name
+                );
+                assert_eq!(args.len(), 2);
+                // The second arg must be OR
+                match &args[1] {
+                    Expression::Operation { name, .. } => {
+                        assert!(
+                            name == "logical_or" || name == "or",
+                            "Second arg should be OR, got: {}",
+                            name
+                        );
+                    }
+                    _ => panic!("Second arg should be OR operation, got: {:?}", args[1]),
+                }
+            }
+            _ => panic!("Expected AND operation at top level, got: {:?}", parsed),
+        }
+    }
+
+    #[test]
+    fn test_roundtrip_or_with_equals_inside_and_chain() {
+        use crate::kleis_parser::KleisParser;
+
+        let pp = PrettyPrinter::new();
+        // Mimics the real egg output structure:
+        // and(and(and(bvult(t,16), bvuge(p,1)), bvule(p,4)), or(eq(p,1), and(eq(p,2), rest)))
+        let expr = Expression::Operation {
+            name: "logical_and".to_string(),
+            args: vec![
+                Expression::Operation {
+                    name: "logical_and".to_string(),
+                    args: vec![
+                        Expression::Operation {
+                            name: "logical_and".to_string(),
+                            args: vec![
+                                Expression::Operation {
+                                    name: "bvult".to_string(),
+                                    args: vec![
+                                        Expression::Object("target".to_string()),
+                                        Expression::Operation {
+                                            name: "bvconst".to_string(),
+                                            args: vec![
+                                                Expression::Const("16".to_string()),
+                                                Expression::Const("5".to_string()),
+                                            ],
+                                            span: None,
+                                        },
+                                    ],
+                                    span: None,
+                                },
+                                Expression::Operation {
+                                    name: "bvuge".to_string(),
+                                    args: vec![
+                                        Expression::Object("piece".to_string()),
+                                        Expression::Operation {
+                                            name: "bvconst".to_string(),
+                                            args: vec![
+                                                Expression::Const("1".to_string()),
+                                                Expression::Const("3".to_string()),
+                                            ],
+                                            span: None,
+                                        },
+                                    ],
+                                    span: None,
+                                },
+                            ],
+                            span: None,
+                        },
+                        Expression::Operation {
+                            name: "bvule".to_string(),
+                            args: vec![
+                                Expression::Object("piece".to_string()),
+                                Expression::Operation {
+                                    name: "bvconst".to_string(),
+                                    args: vec![
+                                        Expression::Const("4".to_string()),
+                                        Expression::Const("3".to_string()),
+                                    ],
+                                    span: None,
+                                },
+                            ],
+                            span: None,
+                        },
+                    ],
+                    span: None,
+                },
+                Expression::Operation {
+                    name: "logical_or".to_string(),
+                    args: vec![
+                        Expression::Operation {
+                            name: "equals".to_string(),
+                            args: vec![
+                                Expression::Object("piece".to_string()),
+                                Expression::Operation {
+                                    name: "bvconst".to_string(),
+                                    args: vec![
+                                        Expression::Const("1".to_string()),
+                                        Expression::Const("3".to_string()),
+                                    ],
+                                    span: None,
+                                },
+                            ],
+                            span: None,
+                        },
+                        Expression::Operation {
+                            name: "logical_and".to_string(),
+                            args: vec![
+                                Expression::Operation {
+                                    name: "equals".to_string(),
+                                    args: vec![
+                                        Expression::Object("piece".to_string()),
+                                        Expression::Operation {
+                                            name: "bvconst".to_string(),
+                                            args: vec![
+                                                Expression::Const("2".to_string()),
+                                                Expression::Const("3".to_string()),
+                                            ],
+                                            span: None,
+                                        },
+                                    ],
+                                    span: None,
+                                },
+                                Expression::Object("rest".to_string()),
+                            ],
+                            span: None,
+                        },
+                    ],
+                    span: None,
+                },
+            ],
+            span: None,
+        };
+
+        let formatted = pp.format_expression(&expr);
+        eprintln!("Formatted: {}", formatted);
+
+        // Parse it back
+        let mut parser = KleisParser::new(&formatted);
+        let parsed = parser.parse().expect("Should parse round-trip expression");
+
+        // The top-level must still be AND, not OR
+        match &parsed {
+            Expression::Operation { name, args, .. } => {
+                assert!(
+                    name == "logical_and" || name == "and",
+                    "Top-level should be AND, got: {} (formatted was: {})",
+                    name,
+                    formatted
+                );
+                assert_eq!(args.len(), 2, "Top-level AND should have 2 args");
+            }
+            _ => panic!("Expected AND operation at top level, got: {:?}", parsed),
+        }
+    }
+
     // === BitVec operation pretty printing tests ===
 
     #[test]
     fn test_format_bvand() {
         let pp = PrettyPrinter::new();
-        // bvand(x, y) should print as "x & y"
         let expr = Expression::Operation {
             name: "bvand".to_string(),
             args: vec![
@@ -1522,13 +1833,12 @@ mod tests {
             ],
             span: None,
         };
-        assert_eq!(pp.format_expression(&expr), "x & y");
+        assert_eq!(pp.format_expression(&expr), "bvand(x, y)");
     }
 
     #[test]
     fn test_format_bvor() {
         let pp = PrettyPrinter::new();
-        // bvor(x, y) should print as "x | y"
         let expr = Expression::Operation {
             name: "bvor".to_string(),
             args: vec![
@@ -1537,13 +1847,12 @@ mod tests {
             ],
             span: None,
         };
-        assert_eq!(pp.format_expression(&expr), "x | y");
+        assert_eq!(pp.format_expression(&expr), "bvor(x, y)");
     }
 
     #[test]
     fn test_format_bvxor() {
         let pp = PrettyPrinter::new();
-        // bvxor(x, y) should print as "x ⊕ y"
         let expr = Expression::Operation {
             name: "bvxor".to_string(),
             args: vec![
@@ -1552,25 +1861,23 @@ mod tests {
             ],
             span: None,
         };
-        assert_eq!(pp.format_expression(&expr), "x ⊕ y");
+        assert_eq!(pp.format_expression(&expr), "bvxor(x, y)");
     }
 
     #[test]
     fn test_format_bvnot() {
         let pp = PrettyPrinter::new();
-        // bvnot(x) should print as "~x"
         let expr = Expression::Operation {
             name: "bvnot".to_string(),
             args: vec![Expression::Object("x".to_string())],
             span: None,
         };
-        assert_eq!(pp.format_expression(&expr), "~x");
+        assert_eq!(pp.format_expression(&expr), "bvnot(x)");
     }
 
     #[test]
     fn test_format_bvshl() {
         let pp = PrettyPrinter::new();
-        // bvshl(x, n) should print as "x << n"
         let expr = Expression::Operation {
             name: "bvshl".to_string(),
             args: vec![
@@ -1579,13 +1886,12 @@ mod tests {
             ],
             span: None,
         };
-        assert_eq!(pp.format_expression(&expr), "x << 2");
+        assert_eq!(pp.format_expression(&expr), "bvshl(x, 2)");
     }
 
     #[test]
     fn test_format_bvlshr() {
         let pp = PrettyPrinter::new();
-        // bvlshr(x, n) should print as "x >> n"
         let expr = Expression::Operation {
             name: "bvlshr".to_string(),
             args: vec![
@@ -1594,7 +1900,7 @@ mod tests {
             ],
             span: None,
         };
-        assert_eq!(pp.format_expression(&expr), "x >> 1");
+        assert_eq!(pp.format_expression(&expr), "bvlshr(x, 1)");
     }
 
     // =========================================================================

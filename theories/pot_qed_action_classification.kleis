@@ -1,0 +1,245 @@
+// =============================================================================
+// QED-ACT-0: BASELINE ADMISSIBLE-ACTION SPACE
+// =============================================================================
+//
+// PURPOSE
+// -------
+// Classify what the presently earned POT kinematics do NOT eliminate before
+// adding a mass-dimension, derivative-order, polynomial-degree, parity, or
+// boundary-condition restriction.
+//
+// This file deliberately does not assume the QED Lagrangian and does not use
+// renormalizability as an input.  Its first result is an obstruction:
+//
+//   locality + Lorentz scalar + local U(1) invariance + reality
+//      does not imply a finite candidate-action basis.
+//
+// The witness is the tower (F_{mu nu} F^{mu nu})^n.  Pauli and four-fermion
+// operators also survive the baseline filter.  F dual-F survives unless a
+// separately declared boundary/topological equivalence removes it.
+//
+// EPISTEMIC LAYERS
+// ----------------
+// Layer A (earned elsewhere in the POT corpus): Lorentzian metric structure,
+// Clifford principal-symbol structure, local connection/curvature covariance.
+//
+// Layer B (external tensor algebra, stated as local premises below): the named
+// densities have the indicated covariance, reality, locality, and engineering
+// dimensions.  Kleis does not silently derive these analytic facts.
+//
+// Layer C (verified here by Kleis/Z3): survival through each declared filter,
+// explicit failure when gauge invariance is added, and the finite-basis
+// obstruction for every proposed mass-dimension ceiling.
+//
+// Run:
+//   kleis test theories/pot_qed_action_classification.kleis
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// Abstract local scalar densities.  The named elements are representatives,
+// not an assertion that the list is complete.
+operation f2 : ActionTerm                 // F_{mu nu} F^{mu nu}
+operation f_dual_f : ActionTerm           // F_{mu nu} dual(F)^{mu nu}
+operation dirac_kinetic : ActionTerm       // bar(psi) i gamma^mu D_mu psi
+operation dirac_mass : ActionTerm          // m bar(psi) psi
+operation pauli : ActionTerm               // bar(psi) sigma^{mu nu} F_{mu nu} psi
+operation four_fermion : ActionTerm        // representative (bar(psi) Gamma psi)^2
+operation naked_a2 : ActionTerm            // A_mu A^mu (false gauge witness)
+
+// Infinite gauge-sector tower.
+operation f2_power : ℤ → ActionTerm
+
+// Classification metadata.
+operation is_local : ActionTerm → Bool
+operation is_lorentz_scalar : ActionTerm → Bool
+operation is_u1_gauge_invariant : ActionTerm → Bool
+operation is_real_density : ActionTerm → Bool
+operation uses_earned_vocabulary : ActionTerm → Bool
+operation mass_dimension : ActionTerm → ℤ
+operation is_total_derivative : ActionTerm → Bool
+
+// Deliberately weak filters.  ACT-0-pre records survival before local gauge
+// invariance is imposed; ACT-0 adds it.  Neither predicate contains an EFT
+// cutoff or parity condition.
+define act0_pre_gauge(t) =
+    is_local(t)
+    ∧ is_lorentz_scalar(t)
+    ∧ is_real_density(t)
+    ∧ uses_earned_vocabulary(t)
+
+define act0_candidate(t) =
+    act0_pre_gauge(t)
+    ∧ is_u1_gauge_invariant(t)
+
+define within_dimension_cutoff(t, bound) = mass_dimension(t) ≤ bound
+
+// =============================================================================
+// ACT0-1: STANDARD KINETIC REPRESENTATIVES SURVIVE
+// =============================================================================
+// These are conditional classification statements.  Their tensor-algebra
+// premises are explicit rather than hidden in the desired conclusion.
+
+example "ACT0-1a: F^2 survives the baseline filter" {
+    assert(
+        is_local(f2)
+        ∧ is_lorentz_scalar(f2)
+        ∧ is_u1_gauge_invariant(f2)
+        ∧ is_real_density(f2)
+        ∧ uses_earned_vocabulary(f2)
+        → act0_candidate(f2))
+}
+
+example "ACT0-1b: Dirac kinetic density survives the baseline filter" {
+    assert(
+        is_local(dirac_kinetic)
+        ∧ is_lorentz_scalar(dirac_kinetic)
+        ∧ is_u1_gauge_invariant(dirac_kinetic)
+        ∧ is_real_density(dirac_kinetic)
+        ∧ uses_earned_vocabulary(dirac_kinetic)
+        → act0_candidate(dirac_kinetic))
+}
+
+example "ACT0-1c: Dirac mass density survives the baseline filter" {
+    assert(
+        is_local(dirac_mass)
+        ∧ is_lorentz_scalar(dirac_mass)
+        ∧ is_u1_gauge_invariant(dirac_mass)
+        ∧ is_real_density(dirac_mass)
+        ∧ uses_earned_vocabulary(dirac_mass)
+        → act0_candidate(dirac_mass))
+}
+
+// =============================================================================
+// ACT0-2: SURVIVAL HISTORY HAS A FALSE WITNESS
+// =============================================================================
+// A_mu A^mu passes the pre-gauge filter but fails exactly when local U(1)
+// invariance is added.  Both sides are checked so the reduction is visible.
+
+example "ACT0-2a: naked A^2 survives before gauge invariance" {
+    assert(
+        is_local(naked_a2)
+        ∧ is_lorentz_scalar(naked_a2)
+        ∧ is_real_density(naked_a2)
+        ∧ uses_earned_vocabulary(naked_a2)
+        → act0_pre_gauge(naked_a2))
+}
+
+example "ACT0-2b: local gauge invariance removes naked A^2" {
+    assert(
+        act0_pre_gauge(naked_a2)
+        ∧ ¬is_u1_gauge_invariant(naked_a2)
+        → ¬act0_candidate(naked_a2))
+}
+
+// =============================================================================
+// ACT0-3: UNEXPECTED/HIGHER-DIMENSIONAL SURVIVORS
+// =============================================================================
+// No present baseline condition eliminates these terms.  Their survival is a
+// result, not a request for a new axiom.
+
+example "ACT0-3a: Pauli term survives baseline constraints" {
+    assert(
+        is_local(pauli)
+        ∧ is_lorentz_scalar(pauli)
+        ∧ is_u1_gauge_invariant(pauli)
+        ∧ is_real_density(pauli)
+        ∧ uses_earned_vocabulary(pauli)
+        ∧ mass_dimension(pauli) = 5
+        → act0_candidate(pauli))
+}
+
+example "ACT0-3b: four-fermion term survives baseline constraints" {
+    assert(
+        is_local(four_fermion)
+        ∧ is_lorentz_scalar(four_fermion)
+        ∧ is_u1_gauge_invariant(four_fermion)
+        ∧ is_real_density(four_fermion)
+        ∧ uses_earned_vocabulary(four_fermion)
+        ∧ mass_dimension(four_fermion) = 6
+        → act0_candidate(four_fermion))
+}
+
+example "ACT0-3c: F dual-F survives before boundary quotient" {
+    assert(
+        is_local(f_dual_f)
+        ∧ is_lorentz_scalar(f_dual_f)
+        ∧ is_u1_gauge_invariant(f_dual_f)
+        ∧ is_real_density(f_dual_f)
+        ∧ uses_earned_vocabulary(f_dual_f)
+        ∧ is_total_derivative(f_dual_f)
+        → act0_candidate(f_dual_f))
+}
+
+// Total-derivative status alone is intentionally insufficient to conclude
+// observational triviality: boundaries and topological sectors are not fixed
+// at ACT-0.  This countermodel-shaped statement records that logical gap.
+example "ACT0-3d: total derivative does not enter baseline definition" {
+    assert(∀(t : ActionTerm).
+        act0_candidate(t) ∧ is_total_derivative(t)
+        → act0_candidate(t))
+}
+
+// =============================================================================
+// ACT0-4: FINITE-BASIS OBSTRUCTION
+// =============================================================================
+// External tensor-algebra premise:
+//   for every n >= 1, (F^2)^n remains local, Lorentz scalar, U(1)-invariant,
+//   real, and built from earned vocabulary, with mass dimension 4n.
+//
+// Kleis/Z3 consequence:
+//   for every proposed finite dimension ceiling B >= 0 there is an ACT-0
+//   candidate above B.  Hence the present constraints do not justify a finite
+//   complete basis.
+
+example "ACT0-4a: every positive F^2 power survives" {
+    assert(
+        (∀(n : ℤ).
+            n ≥ 1 →
+                is_local(f2_power(n))
+                ∧ is_lorentz_scalar(f2_power(n))
+                ∧ is_u1_gauge_invariant(f2_power(n))
+                ∧ is_real_density(f2_power(n))
+                ∧ uses_earned_vocabulary(f2_power(n)))
+        →
+        (∀(n : ℤ). n ≥ 1 → act0_candidate(f2_power(n))))
+}
+
+example "ACT0-4b: no finite mass-dimension ceiling contains ACT-0" {
+    assert(
+        (∀(n : ℤ). n ≥ 1 → act0_candidate(f2_power(n)))
+        ∧ (∀(n : ℤ). n ≥ 1 → mass_dimension(f2_power(n)) = 4 * n)
+        →
+        (∀(bound : ℤ).
+            bound ≥ 0 →
+            ∃(n : ℤ).
+                n ≥ 1
+                ∧ act0_candidate(f2_power(n))
+                ∧ mass_dimension(f2_power(n)) > bound))
+}
+
+example "ACT0-4c: any declared cutoff removes a genuine baseline survivor" {
+    assert(
+        (∀(n : ℤ). n ≥ 1 → act0_candidate(f2_power(n)))
+        ∧ (∀(n : ℤ). n ≥ 1 → mass_dimension(f2_power(n)) = 4 * n)
+        →
+        (∀(bound : ℤ).
+            bound ≥ 0 →
+            ∃(n : ℤ).
+                act0_candidate(f2_power(n))
+                ∧ ¬within_dimension_cutoff(f2_power(n), bound)))
+}
+
+// =============================================================================
+// QED-ACT-0 RESULT
+// =============================================================================
+//
+// 1. The presently earned weak constraints do not select textbook QED.
+// 2. They do not even select a finite-dimensional candidate space.
+// 3. Pauli, four-fermion, F dual-F, and the infinite (F^2)^n tower survive.
+// 4. Any finite candidate table must therefore declare a truncation as an
+//    additional identification condition, not disguise it as a POT result.
+// 5. The next classification layer should record a finite exploration window
+//    only after this obstruction has been retained as the baseline theorem.
+

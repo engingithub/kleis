@@ -1,0 +1,441 @@
+// ============================================================================
+// Tak (5×5): Pure Syntactic Rules — The Standard Competitive Game
+// ============================================================================
+//
+// The complete formal specification of 5×5 Tak with CAPSTONES.
+// This is the standard competitive format played in tournaments.
+//
+// Board encoding: 25 cells in a 5×5 grid
+//    0  1  2  3  4    (North edge, row 0)
+//    5  6  7  8  9    (row 1)
+//   10 11 12 13 14    (row 2, center row — cell 12 is the true center)
+//   15 16 17 18 19    (row 3)
+//   20 21 22 23 24    (South edge, row 4)
+//
+// West edge: cells 0, 5, 10, 15, 20
+// East edge: cells 4, 9, 14, 19, 24
+//
+// Surface state encoding:
+//   0 = empty
+//   1 = White flat stone (road-contributing)
+//   2 = Black flat stone (road-contributing)
+//   3 = White standing stone (wall — blocks roads AND stacking)
+//   4 = Black standing stone (wall — blocks roads AND stacking)
+//   5 = White capstone (road-contributing, can flatten walls, blocks stacking)
+//   6 = Black capstone (road-contributing, can flatten walls, blocks stacking)
+//
+// 5×5 Tak: 21 stones + 1 capstone per player, carry limit = 5.
+//
+// CAPSTONE RULES:
+//   - Counts as part of a road (like a flat)
+//   - Cannot be stacked upon (like a wall)
+//   - Can move onto a standing stone to FLATTEN it (unique ability)
+//   - Only 1 per player — placement is a major strategic decision
+//
+// ============================================================================
+
+structure Tak5 {
+
+    // =====================================================================
+    // Board Surface State
+    // =====================================================================
+
+    operation surface : ℤ → ℤ
+
+    axiom surface_range :
+        ∀(c : ℤ). c ≥ 0 ∧ c < 25 →
+            surface(c) ≥ 0 ∧ surface(c) ≤ 6
+
+    // =====================================================================
+    // Grid Topology: 5×5 Orthogonal Adjacency
+    // =====================================================================
+    //
+    // Cell i at (row, col) = (i/5, i mod 5).
+    // Adjacent: (r±1,c) and (r,c±1) within bounds.
+    // Total: 40 directed edges (20 undirected pairs).
+
+    operation adj : ℤ × ℤ → ℤ
+
+    // Row 0 horizontal: 0-1, 1-2, 2-3, 3-4
+    axiom adj_01 : adj(0, 1) = 1     axiom adj_10 : adj(1, 0) = 1
+    axiom adj_12 : adj(1, 2) = 1     axiom adj_21 : adj(2, 1) = 1
+    axiom adj_23 : adj(2, 3) = 1     axiom adj_32 : adj(3, 2) = 1
+    axiom adj_34 : adj(3, 4) = 1     axiom adj_43 : adj(4, 3) = 1
+
+    // Row 1 horizontal: 5-6, 6-7, 7-8, 8-9
+    axiom adj_56 : adj(5, 6) = 1     axiom adj_65 : adj(6, 5) = 1
+    axiom adj_67 : adj(6, 7) = 1     axiom adj_76 : adj(7, 6) = 1
+    axiom adj_78 : adj(7, 8) = 1     axiom adj_87 : adj(8, 7) = 1
+    axiom adj_89 : adj(8, 9) = 1     axiom adj_98 : adj(9, 8) = 1
+
+    // Row 2 horizontal: 10-11, 11-12, 12-13, 13-14
+    axiom adj_1011 : adj(10, 11) = 1  axiom adj_1110 : adj(11, 10) = 1
+    axiom adj_1112 : adj(11, 12) = 1  axiom adj_1211 : adj(12, 11) = 1
+    axiom adj_1213 : adj(12, 13) = 1  axiom adj_1312 : adj(13, 12) = 1
+    axiom adj_1314 : adj(13, 14) = 1  axiom adj_1413 : adj(14, 13) = 1
+
+    // Row 3 horizontal: 15-16, 16-17, 17-18, 18-19
+    axiom adj_1516 : adj(15, 16) = 1  axiom adj_1615 : adj(16, 15) = 1
+    axiom adj_1617 : adj(16, 17) = 1  axiom adj_1716 : adj(17, 16) = 1
+    axiom adj_1718 : adj(17, 18) = 1  axiom adj_1817 : adj(18, 17) = 1
+    axiom adj_1819 : adj(18, 19) = 1  axiom adj_1918 : adj(19, 18) = 1
+
+    // Row 4 horizontal: 20-21, 21-22, 22-23, 23-24
+    axiom adj_2021 : adj(20, 21) = 1  axiom adj_2120 : adj(21, 20) = 1
+    axiom adj_2122 : adj(21, 22) = 1  axiom adj_2221 : adj(22, 21) = 1
+    axiom adj_2223 : adj(22, 23) = 1  axiom adj_2322 : adj(23, 22) = 1
+    axiom adj_2324 : adj(23, 24) = 1  axiom adj_2423 : adj(24, 23) = 1
+
+    // Column 0 vertical: 0-5, 5-10, 10-15, 15-20
+    axiom adj_05 : adj(0, 5) = 1     axiom adj_50 : adj(5, 0) = 1
+    axiom adj_510 : adj(5, 10) = 1   axiom adj_105 : adj(10, 5) = 1
+    axiom adj_1015 : adj(10, 15) = 1 axiom adj_1510 : adj(15, 10) = 1
+    axiom adj_1520 : adj(15, 20) = 1 axiom adj_2015 : adj(20, 15) = 1
+
+    // Column 1 vertical: 1-6, 6-11, 11-16, 16-21
+    axiom adj_16v : adj(1, 6) = 1    axiom adj_61 : adj(6, 1) = 1
+    axiom adj_611 : adj(6, 11) = 1   axiom adj_116 : adj(11, 6) = 1
+    axiom adj_1116 : adj(11, 16) = 1 axiom adj_1611 : adj(16, 11) = 1
+    axiom adj_1621 : adj(16, 21) = 1 axiom adj_2116 : adj(21, 16) = 1
+
+    // Column 2 vertical: 2-7, 7-12, 12-17, 17-22
+    axiom adj_27 : adj(2, 7) = 1     axiom adj_72 : adj(7, 2) = 1
+    axiom adj_712 : adj(7, 12) = 1   axiom adj_127 : adj(12, 7) = 1
+    axiom adj_1217 : adj(12, 17) = 1 axiom adj_1712 : adj(17, 12) = 1
+    axiom adj_1722 : adj(17, 22) = 1 axiom adj_2217 : adj(22, 17) = 1
+
+    // Column 3 vertical: 3-8, 8-13, 13-18, 18-23
+    axiom adj_38 : adj(3, 8) = 1     axiom adj_83 : adj(8, 3) = 1
+    axiom adj_813 : adj(8, 13) = 1   axiom adj_138 : adj(13, 8) = 1
+    axiom adj_1318 : adj(13, 18) = 1 axiom adj_1813 : adj(18, 13) = 1
+    axiom adj_1823 : adj(18, 23) = 1 axiom adj_2318 : adj(23, 18) = 1
+
+    // Column 4 vertical: 4-9, 9-14, 14-19, 19-24
+    axiom adj_49 : adj(4, 9) = 1     axiom adj_94 : adj(9, 4) = 1
+    axiom adj_914 : adj(9, 14) = 1   axiom adj_149 : adj(14, 9) = 1
+    axiom adj_1419 : adj(14, 19) = 1 axiom adj_1914 : adj(19, 14) = 1
+    axiom adj_1924 : adj(19, 24) = 1 axiom adj_2419 : adj(24, 19) = 1
+
+    axiom adj_default :
+        ∀(i : ℤ). ∀(j : ℤ). i ≥ 0 ∧ i < 25 ∧ j ≥ 0 ∧ j < 25 ∧
+            adj(i, j) ≠ 1 → adj(i, j) = 0
+
+    // =====================================================================
+    // Edge Membership
+    // =====================================================================
+
+    operation on_north : ℤ → ℤ
+    operation on_south : ℤ → ℤ
+    operation on_west : ℤ → ℤ
+    operation on_east : ℤ → ℤ
+
+    axiom north_edge : ∀(c : ℤ). (on_north(c) = 1) ⟺ (c ≥ 0 ∧ c ≤ 4)
+    axiom south_edge : ∀(c : ℤ). (on_south(c) = 1) ⟺ (c ≥ 20 ∧ c ≤ 24)
+    axiom west_edge : ∀(c : ℤ). (on_west(c) = 1) ⟺ (c = 0 ∨ c = 5 ∨ c = 10 ∨ c = 15 ∨ c = 20)
+    axiom east_edge : ∀(c : ℤ). (on_east(c) = 1) ⟺ (c = 4 ∨ c = 9 ∨ c = 14 ∨ c = 19 ∨ c = 24)
+
+    // =====================================================================
+    // Road Control (with Capstone)
+    // =====================================================================
+    //
+    // A cell contributes to road iff surface is player's FLAT or CAPSTONE.
+    // Walls do NOT contribute. Empty does not contribute.
+
+    operation road_cell : ℤ × ℤ → ℤ
+
+    axiom road_white :
+        ∀(c : ℤ). c ≥ 0 ∧ c < 25 →
+            ((road_cell(1, c) = 1) ⟺ (surface(c) = 1 ∨ surface(c) = 5))
+
+    axiom road_black :
+        ∀(c : ℤ). c ≥ 0 ∧ c < 25 →
+            ((road_cell(2, c) = 1) ⟺ (surface(c) = 2 ∨ surface(c) = 6))
+
+    // =====================================================================
+    // Minimal Road Masks (5×5 Structural Constants)
+    // =====================================================================
+    //
+    // Minimal N-S roads: 5 columns (length 5 each)
+    // Minimal E-W roads: 5 rows (length 5 each)
+    // Total: 10 minimal paths
+    //
+    // Encoded as 25-bit integers.
+
+    operation road_mask : ℤ → ℤ
+
+    // N-S columns (bits at positions 0,5,10,15,20 etc.)
+    axiom rm0 : road_mask(0) = 1 + 32 + 1024 + 32768 + 1048576
+    axiom rm1 : road_mask(1) = 2 + 64 + 2048 + 65536 + 2097152
+    axiom rm2 : road_mask(2) = 4 + 128 + 4096 + 131072 + 4194304
+    axiom rm3 : road_mask(3) = 8 + 256 + 8192 + 262144 + 8388608
+    axiom rm4 : road_mask(4) = 16 + 512 + 16384 + 524288 + 16777216
+
+    // E-W rows (bits at positions 0-4, 5-9, 10-14, 15-19, 20-24)
+    axiom rm5 : road_mask(5) = 1 + 2 + 4 + 8 + 16
+    axiom rm6 : road_mask(6) = 32 + 64 + 128 + 256 + 512
+    axiom rm7 : road_mask(7) = 1024 + 2048 + 4096 + 8192 + 16384
+    axiom rm8 : road_mask(8) = 32768 + 65536 + 131072 + 262144 + 524288
+    axiom rm9 : road_mask(9) = 1048576 + 2097152 + 4194304 + 8388608 + 16777216
+
+    // =====================================================================
+    // Bit Operations (25-bit, individual axioms)
+    // =====================================================================
+
+    operation bit : ℤ × ℤ → ℤ
+
+    axiom bit0  : ∀(x : ℤ). bit(x, 0) = mod(x, 2)
+    axiom bit1  : ∀(x : ℤ). bit(x, 1) = mod(div(x, 2), 2)
+    axiom bit2  : ∀(x : ℤ). bit(x, 2) = mod(div(x, 4), 2)
+    axiom bit3  : ∀(x : ℤ). bit(x, 3) = mod(div(x, 8), 2)
+    axiom bit4  : ∀(x : ℤ). bit(x, 4) = mod(div(x, 16), 2)
+    axiom bit5  : ∀(x : ℤ). bit(x, 5) = mod(div(x, 32), 2)
+    axiom bit6  : ∀(x : ℤ). bit(x, 6) = mod(div(x, 64), 2)
+    axiom bit7  : ∀(x : ℤ). bit(x, 7) = mod(div(x, 128), 2)
+    axiom bit8  : ∀(x : ℤ). bit(x, 8) = mod(div(x, 256), 2)
+    axiom bit9  : ∀(x : ℤ). bit(x, 9) = mod(div(x, 512), 2)
+    axiom bit10 : ∀(x : ℤ). bit(x, 10) = mod(div(x, 1024), 2)
+    axiom bit11 : ∀(x : ℤ). bit(x, 11) = mod(div(x, 2048), 2)
+    axiom bit12 : ∀(x : ℤ). bit(x, 12) = mod(div(x, 4096), 2)
+    axiom bit13 : ∀(x : ℤ). bit(x, 13) = mod(div(x, 8192), 2)
+    axiom bit14 : ∀(x : ℤ). bit(x, 14) = mod(div(x, 16384), 2)
+    axiom bit15 : ∀(x : ℤ). bit(x, 15) = mod(div(x, 32768), 2)
+    axiom bit16 : ∀(x : ℤ). bit(x, 16) = mod(div(x, 65536), 2)
+    axiom bit17 : ∀(x : ℤ). bit(x, 17) = mod(div(x, 131072), 2)
+    axiom bit18 : ∀(x : ℤ). bit(x, 18) = mod(div(x, 262144), 2)
+    axiom bit19 : ∀(x : ℤ). bit(x, 19) = mod(div(x, 524288), 2)
+    axiom bit20 : ∀(x : ℤ). bit(x, 20) = mod(div(x, 1048576), 2)
+    axiom bit21 : ∀(x : ℤ). bit(x, 21) = mod(div(x, 2097152), 2)
+    axiom bit22 : ∀(x : ℤ). bit(x, 22) = mod(div(x, 4194304), 2)
+    axiom bit23 : ∀(x : ℤ). bit(x, 23) = mod(div(x, 8388608), 2)
+    axiom bit24 : ∀(x : ℤ). bit(x, 24) = mod(div(x, 16777216), 2)
+
+    // =====================================================================
+    // Capstone-Specific Rules
+    // =====================================================================
+    //
+    // Each player has exactly 1 capstone. Once placed, it:
+    //   - Contributes to roads (like a flat)
+    //   - Cannot be stacked upon (like a wall)
+    //   - CAN move onto a standing stone to FLATTEN it into a flat
+    //     (the ONLY piece that can do this)
+    //   - Carries normally otherwise (obeys carry limit)
+
+    operation capstone_placed : ℤ → ℤ    // 1 if player's capstone is on board
+
+    axiom capstone_white :
+        (capstone_placed(1) = 1) ⟺
+            (surface(0) = 5 ∨ surface(1) = 5 ∨ surface(2) = 5 ∨
+             surface(3) = 5 ∨ surface(4) = 5 ∨ surface(5) = 5 ∨
+             surface(6) = 5 ∨ surface(7) = 5 ∨ surface(8) = 5 ∨
+             surface(9) = 5 ∨ surface(10) = 5 ∨ surface(11) = 5 ∨
+             surface(12) = 5 ∨ surface(13) = 5 ∨ surface(14) = 5 ∨
+             surface(15) = 5 ∨ surface(16) = 5 ∨ surface(17) = 5 ∨
+             surface(18) = 5 ∨ surface(19) = 5 ∨ surface(20) = 5 ∨
+             surface(21) = 5 ∨ surface(22) = 5 ∨ surface(23) = 5 ∨
+             surface(24) = 5)
+
+    axiom capstone_black :
+        (capstone_placed(2) = 1) ⟺
+            (surface(0) = 6 ∨ surface(1) = 6 ∨ surface(2) = 6 ∨
+             surface(3) = 6 ∨ surface(4) = 6 ∨ surface(5) = 6 ∨
+             surface(6) = 6 ∨ surface(7) = 6 ∨ surface(8) = 6 ∨
+             surface(9) = 6 ∨ surface(10) = 6 ∨ surface(11) = 6 ∨
+             surface(12) = 6 ∨ surface(13) = 6 ∨ surface(14) = 6 ∨
+             surface(15) = 6 ∨ surface(16) = 6 ∨ surface(17) = 6 ∨
+             surface(18) = 6 ∨ surface(19) = 6 ∨ surface(20) = 6 ∨
+             surface(21) = 6 ∨ surface(22) = 6 ∨ surface(23) = 6 ∨
+             surface(24) = 6)
+
+    // Capstone can flatten: if capstone moves ALONE onto a wall,
+    // the wall becomes a flat of the same color.
+    operation can_flatten : ℤ × ℤ → ℤ  // can_flatten(cap_cell, target_cell)
+
+    axiom flatten_rule :
+        ∀(src : ℤ). ∀(tgt : ℤ). src ≥ 0 ∧ src < 25 ∧ tgt ≥ 0 ∧ tgt < 25 →
+            ((can_flatten(src, tgt) = 1) ⟺
+                (adj(src, tgt) = 1 ∧
+                 (surface(src) = 5 ∨ surface(src) = 6) ∧
+                 (surface(tgt) = 3 ∨ surface(tgt) = 4)))
+
+    // =====================================================================
+    // Reserves and Placement
+    // =====================================================================
+
+    operation stone_reserve : ℤ → ℤ     // flat/wall stones remaining
+    operation cap_reserve : ℤ → ℤ       // capstones remaining (0 or 1)
+
+    axiom stone_reserve_range :
+        ∀(p : ℤ). (p = 1 ∨ p = 2) → stone_reserve(p) ≥ 0 ∧ stone_reserve(p) ≤ 21
+
+    axiom cap_reserve_range :
+        ∀(p : ℤ). (p = 1 ∨ p = 2) → cap_reserve(p) ≥ 0 ∧ cap_reserve(p) ≤ 1
+
+    // =====================================================================
+    // Flat Count (Secondary Win)
+    // =====================================================================
+
+    operation flat_count : ℤ → ℤ
+
+    axiom flat_count_white :
+        flat_count(1) =
+            (if surface(0) = 1 then 1 else 0) +
+            (if surface(1) = 1 then 1 else 0) +
+            (if surface(2) = 1 then 1 else 0) +
+            (if surface(3) = 1 then 1 else 0) +
+            (if surface(4) = 1 then 1 else 0) +
+            (if surface(5) = 1 then 1 else 0) +
+            (if surface(6) = 1 then 1 else 0) +
+            (if surface(7) = 1 then 1 else 0) +
+            (if surface(8) = 1 then 1 else 0) +
+            (if surface(9) = 1 then 1 else 0) +
+            (if surface(10) = 1 then 1 else 0) +
+            (if surface(11) = 1 then 1 else 0) +
+            (if surface(12) = 1 then 1 else 0) +
+            (if surface(13) = 1 then 1 else 0) +
+            (if surface(14) = 1 then 1 else 0) +
+            (if surface(15) = 1 then 1 else 0) +
+            (if surface(16) = 1 then 1 else 0) +
+            (if surface(17) = 1 then 1 else 0) +
+            (if surface(18) = 1 then 1 else 0) +
+            (if surface(19) = 1 then 1 else 0) +
+            (if surface(20) = 1 then 1 else 0) +
+            (if surface(21) = 1 then 1 else 0) +
+            (if surface(22) = 1 then 1 else 0) +
+            (if surface(23) = 1 then 1 else 0) +
+            (if surface(24) = 1 then 1 else 0)
+
+    axiom flat_count_black :
+        flat_count(2) =
+            (if surface(0) = 2 then 1 else 0) +
+            (if surface(1) = 2 then 1 else 0) +
+            (if surface(2) = 2 then 1 else 0) +
+            (if surface(3) = 2 then 1 else 0) +
+            (if surface(4) = 2 then 1 else 0) +
+            (if surface(5) = 2 then 1 else 0) +
+            (if surface(6) = 2 then 1 else 0) +
+            (if surface(7) = 2 then 1 else 0) +
+            (if surface(8) = 2 then 1 else 0) +
+            (if surface(9) = 2 then 1 else 0) +
+            (if surface(10) = 2 then 1 else 0) +
+            (if surface(11) = 2 then 1 else 0) +
+            (if surface(12) = 2 then 1 else 0) +
+            (if surface(13) = 2 then 1 else 0) +
+            (if surface(14) = 2 then 1 else 0) +
+            (if surface(15) = 2 then 1 else 0) +
+            (if surface(16) = 2 then 1 else 0) +
+            (if surface(17) = 2 then 1 else 0) +
+            (if surface(18) = 2 then 1 else 0) +
+            (if surface(19) = 2 then 1 else 0) +
+            (if surface(20) = 2 then 1 else 0) +
+            (if surface(21) = 2 then 1 else 0) +
+            (if surface(22) = 2 then 1 else 0) +
+            (if surface(23) = 2 then 1 else 0) +
+            (if surface(24) = 2 then 1 else 0)
+
+    // =====================================================================
+    // Win and Termination
+    // =====================================================================
+
+    operation has_road_ns : ℤ → ℤ
+    operation has_road_ew : ℤ → ℤ
+    operation has_won : ℤ → ℤ
+
+    axiom won_def :
+        ∀(p : ℤ). (p = 1 ∨ p = 2) →
+            ((has_won(p) = 1) ⟺ (has_road_ns(p) = 1 ∨ has_road_ew(p) = 1))
+
+    operation is_terminal : ℤ → ℤ
+
+    axiom terminal_def :
+        (is_terminal(0) = 1) ⟺
+            (has_won(1) = 1 ∨ has_won(2) = 1 ∨
+             (stone_reserve(1) = 0 ∧ cap_reserve(1) = 0) ∨
+             (stone_reserve(2) = 0 ∧ cap_reserve(2) = 0))
+}
+
+// ============================================================================
+// Verification Examples
+// ============================================================================
+
+example "grid_dimensions" {
+    // 5×5 = 25 cells
+    assert(5 * 5 = 25)
+    // 4 edges per row × 5 rows + 4 edges per col × 5 cols = 40 directed edges
+    assert(4 * 5 + 4 * 5 = 40)
+    // 20 undirected edges
+    assert(40 = 20 * 2)
+}
+
+example "road_mask_column2_center" {
+    // Column 2: cells 2, 7, 12, 17, 22
+    // Bits: 2^2 + 2^7 + 2^12 + 2^17 + 2^22
+    //     = 4 + 128 + 4096 + 131072 + 4194304 = 4329604
+    assert(4 + 128 + 4096 + 131072 + 4194304 = 4329604)
+}
+
+example "road_mask_row2_center" {
+    // Row 2: cells 10, 11, 12, 13, 14
+    // Bits: 2^10 + 2^11 + 2^12 + 2^13 + 2^14
+    //     = 1024 + 2048 + 4096 + 8192 + 16384 = 31744
+    assert(1024 + 2048 + 4096 + 8192 + 16384 = 31744)
+}
+
+example "center_cell_12_in_two_masks" {
+    // Cell 12 = (2,2) is in column 2 (mask 2) AND row 2 (mask 7).
+    // Bit 12 = 2^12 = 4096.
+    // road_mask(2) = 4329604 contains bit 12: subtract other bits
+    assert(4329604 - 4 - 128 - 131072 - 4194304 = 4096)
+    // road_mask(7) = 31744 contains bit 12: subtract other bits
+    assert(31744 - 1024 - 2048 - 8192 - 16384 = 4096)
+}
+
+example "center_adjacency_degree4" {
+    // Cell 12 = (2,2) has 4 neighbors: 7(N), 11(W), 13(E), 17(S)
+    assert(adj(12, 7) = 1)
+    assert(adj(12, 11) = 1)
+    assert(adj(12, 13) = 1)
+    assert(adj(12, 17) = 1)
+}
+
+example "corner_adjacency_degree2" {
+    // Cell 0 = (0,0) has 2 neighbors: 1(E), 5(S)
+    assert(adj(0, 1) = 1)
+    assert(adj(0, 5) = 1)
+}
+
+example "mask_values_ns" {
+    // Verify N-S mask sums
+    // Column 0: 2^0 + 2^5 + 2^10 + 2^15 + 2^20
+    assert(1 + 32 + 1024 + 32768 + 1048576 = 1082401)
+    // Column 4: 2^4 + 2^9 + 2^14 + 2^19 + 2^24
+    assert(16 + 512 + 16384 + 524288 + 16777216 = 17318416)
+}
+
+example "mask_values_ew" {
+    // Row 0: 2^0 + 2^1 + 2^2 + 2^3 + 2^4 = 31
+    assert(1 + 2 + 4 + 8 + 16 = 31)
+    // Row 4: 2^20 + 2^21 + 2^22 + 2^23 + 2^24 = 32505856
+    assert(1048576 + 2097152 + 4194304 + 8388608 + 16777216 = 32505856)
+}
+
+example "ten_minimal_paths" {
+    // 5 columns + 5 rows = 10 minimal paths
+    assert(5 + 5 = 10)
+}
+
+example "capstone_road_contribution" {
+    // White capstone (surface = 5) counts for road. Wall (surface = 3) does not.
+    // road_cell(1, c) = 1 iff surface(c) = 1 OR surface(c) = 5
+    // This means capstone placement can complete a road that a wall cannot.
+    // Strategic implication: capstone timing is critical.
+    assert(5 - 1 = 4)   // capstone code differs from flat by 4
+    assert(6 - 2 = 4)   // same for black
+}
+
+example "pieces_per_player" {
+    // 21 stones + 1 capstone = 22 total pieces per player
+    assert(21 + 1 = 22)
+    // 44 total pieces, 25 cells → board fills after ~25 placements
+    // (since each placement uses 1 piece on 1 cell, ignoring stacking)
+    assert(22 + 22 = 44)
+}

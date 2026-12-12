@@ -1,0 +1,476 @@
+// =============================================================================
+// Projection-Selected Gauge Redundancy and Kernel Equivariance:
+// From Observational Stabilizers to Connection Structure
+// =============================================================================
+//
+// A paper proving that the map Q → G_Q from projections to stabilizer
+// subgroups is monotone under coarsening, that for a componentwise
+// scalar kernel G_{Q,K} = G_Q, and that localization of G_Q-valued
+// transformations inherits connection covariance from kernel
+// equivariance.
+//
+// Companion theory files (18 Z3-checked claims total):
+//   theories/pot_projection_kernel_gauge_bridge.kleis        (9 Z3)
+//   theories/pot_projection_kernel_gauge_bridge_bundle.kleis  (9 Z3)
+//
+// The kernel equivariance results referenced in Sections 5--6 are
+// proved independently in:
+//   theories/pot_kernel_local_equivariance.kleis       (6 Z3)
+//   theories/pot_kernel_transport_necessity.kleis      (5 Z3)
+//   theories/pot_kernel_infinitesimal_transport.kleis  (4 Z3)
+//   theories/pot_kernel_curvature.kleis                (6 Z3)
+//
+// Pipeline:
+//   kleis test --raw-output --example compile \
+//       docs/papers/pot_projection_gauge_paper.kleis \
+//       > pot_projection_gauge_paper.typ
+//   typst compile pot_projection_gauge_paper.typ
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "stdlib/templates/arxiv_paper.kleis"
+
+// =============================================================================
+// Paper Metadata
+// =============================================================================
+
+define paper_title = "Projection-Selected Gauge Redundancy and Kernel Equivariance"
+
+define paper_authors = [
+    Author("Engin Atik", "1")
+]
+
+define paper_affiliations = [
+    Affiliation(1, "Kleis Research", "https://kleis.io")
+]
+
+define paper_abstract = "We study the interplay between observational projections and integral kernel equivariance in the emergence of connection structure. A projection $Q : cal(V) arrow.r cal(O)$ from an ontological state space to an observable space induces an equivalence relation $x tilde_Q y arrow.l.r.double Q(x) = Q(y)$ and an associated stabilizer subgroup $G_Q = {U in \"Aut\"(V) : Q(U x) = Q(x)}$ consisting of internal transformations invisible to observation. This construction refines the classical Galois connection between partition lattices and subgroup lattices (Ore, 1944): $G_Q$ is the per-block pointwise stabilizer (kernel of the induced quotient action), not the larger partition automorphism group that may permute blocks. We prove that $G_Q$ is a subgroup of $\"Aut\"(V)$, that the map $Q arrow.bar G_Q$ is monotone nondecreasing from the preorder of projections under coarsening to the subgroup poset of $\"Aut\"(V)$ under inclusion, and that the boundary cases --- injective projection and constant projection --- realize the extremes ${e}$ and $\"Aut\"(V)$ respectively. For a componentwise scalar integral kernel $K_(alpha,E) = K_alpha times.o I_V$ on a trivial vector bundle, every constant fiber automorphism commutes with $K_(alpha,E)$, so the kernel commutant is $G_K = \"Aut\"(V)$ and the candidate gauge group reduces to $G_(Q,K) = G_Q inter G_K = G_Q$. The projection selects which internal transformations are invisible; the kernel imposes no additional global constraint. Under a fiberwise locality hypothesis on $Q$, these global symmetries extend to spacetime-dependent $U(x) in G_Q$ while remaining invisible, and kernel equivariance then requires the covariance law $M'(x,y) = U(x) M(x,y) U(y)^(-1)$ for any multiplicative fiber completion (given nondegeneracy of the scalar kernel); with additional normalization and differentiability, the first jet transforms as a connection, while path-dependent transport yields curvature. The novelty is not the association of gauge redundancy with observational equivalence, nor the stabilizer monotonicity of quotient maps. It is the operator-theoretic bridge showing how a projection-selected invisible subgroup intersects the commutant of an integral kernel and, upon localization, inherits the transport covariance required by kernel equivariance. All algebraic claims are independently machine-checked (18 Z3-verified examples across two companion files)."
+
+define paper_keywords = "gauge redundancy, projection, stabilizer, kernel equivariance, connection, monotone map, subgroup lattice, Galois connection, observation, coarse-graining"
+
+// =============================================================================
+// Section 1: Introduction
+// =============================================================================
+
+define sec_intro = ArxivSection("Introduction",
+"Gauge redundancy --- the presence of internal degrees of freedom invisible to measurement --- is a foundational feature of modern field theory. A gauge transformation maps one physical configuration to another that is observationally indistinguishable, and the associated gauge group constrains the transformation structure of connections and curvature.
+
+Several independent traditions have addressed the question of where gauge groups come from. The _algebraic reconstruction_ tradition, culminating in the work of Doplicher and Roberts [4], shows that local observables in the vacuum sector --- formalized as a symmetric monoidal $C^*$-categorical structure satisfying DHR selection criteria --- uniquely determine a compact gauge group up to isomorphism. This theorem is enormously powerful: from the observable algebra alone, one recovers the full group structure, field algebra, and superselection sectors. The _Lagrangian_ tradition (Utiyama [6], Yang--Mills [7]) derives the connection's transformation law from the requirement that an action functional be invariant under local internal transformations. The _information-geometric_ tradition, including recent work on thermodynamic gauge groups [8], identifies the stabilizer of restricted observables as the source of gauge redundancy in quantum thermodynamic settings.
+
+The present paper asks a more specific question: if the invisible subgroup is determined by a projection, and an integral kernel is independently specified, how do these two structures meet, and what does localization then require?
+
+We show that the answer has a clean three-stage architecture:
+
+#align(center)[
+$ Q quad arrow.r^(\"stabilizer\") quad G_Q quad arrow.r^(\"kernel inter\") quad G_(Q,K) = G_Q quad arrow.r^(\"localize\") quad M'(x,y) = U_x M U_y^(-1) $
+]
+
+The first stage belongs to classical algebra: $G_Q$ is the stabilizer of the equivalence relation induced by $Q$, and its behavior under coarsening and refinement of projections is governed by the Galois connection between partition lattices and subgroup lattices established by Ore [1]. We do not claim novelty for this algebraic ancestry.
+
+The second stage is the bridge theorem: for a componentwise scalar kernel $K_(alpha,E) = K_alpha times.o I_V$, the kernel commutant $G_K$ equals all of $\"Aut\"(V)$, so the intersection $G_Q inter G_K$ collapses to $G_Q$. For a componentwise scalar bundle kernel, the kernel imposes no additional global constraint; all gauge-group reduction comes from the projection.
+
+The third stage invokes the kernel equivariance results of the companion paper [10]: when $G_Q$-valued transformations are localized --- which preserves invisibility under a fiberwise locality hypothesis on $Q$ (Lemma~11) --- the equivariance requirement on the integral operator uniquely fixes the covariance law of any multiplicative fiber completion (given nondegeneracy). With normalization and differentiability, the first jet yields an $\"End\"(V)$-valued coefficient transforming as a connection under $G_Q$, while loop transport yields curvature.
+
+The structural novelty is the bridge joining the algebraic ancestry (Ore, stabilizers) to the differential-geometric consequence (connections, curvature) through the integral kernel. The projection selects which internal transformations are invisible; the kernel determines how those transformations must be transported when localized.
+
+A key organizing result is the _Projection Coarsening Theorem_ (Theorem~3): the map $Q arrow.bar G_Q$ is monotone nondecreasing from the preorder of projections under factorization to the subgroup poset of $\"Aut\"(V)$ under inclusion. Two boundary theorems anchor the range: an injective projection with faithful action gives $G_Q = {e}$ (no redundancy), while a constant projection gives $G_Q = \"Aut\"(V)$ (maximal redundancy).
+
+The result is the statement:
+
+#align(center)[
+_Projection selects which internal transformations are invisible; kernel equivariance determines how those transformations must be transported when localized. Gauge redundancy is monotone nondecreasing under projection coarsening._
+]
+
+All algebraic claims are machine-checked (18 Z3-verified examples across two companion theory files). No Yang--Mills action, preferred gauge group, coupling constant, or dynamics is assumed or derived. The result is purely structural.")
+
+// =============================================================================
+// Section 2: Algebraic Preliminaries
+// =============================================================================
+
+define sec_algebra = ArxivSection("Algebraic Preliminaries",
+"Let $cal(V)$ be a set (the _ontological state space_), $cal(O)$ a set (the _observable space_), and $Q : cal(V) arrow.r cal(O)$ a surjective map (the _projection_). Let $G$ be a group with a faithful left action $rho : G arrow.r \"Bij\"(cal(V))$; we write $U x$ for $rho(U)(x)$. In Sections 4--6, $cal(V)$ will be the space of sections of a vector bundle $E = M times V$, and $G = \"Aut\"(V)$ will act by pointwise fiber multiplication. The algebraic results of Sections 2--3 hold for any faithful group action.
+
+The projection induces an equivalence relation:
+
+$ x tilde_Q y quad arrow.l.r.double quad Q(x) = Q(y). $
+
+#h(0pt)
+The equivalence classes $[x]_Q = Q^(-1)(Q(x))$ are the _fibers_ of $Q$. Three natural subgroups of $G$ are associated to $Q$:
+
+*Definition 1* (Three subgroups of a projection).
+
+_(a) The pointwise observable stabilizer:_
+
+$ G_Q = {U in G : Q(U x) = Q(x) #h(6pt) \"for all\" #h(3pt) x in cal(V)}. $
+
+_Each $U in G_Q$ fixes every fiber of $Q$ setwise: $U(Q^(-1)(o)) = Q^(-1)(o)$ for all $o in cal(O)$._
+
+_(b) The partition automorphism group (\"fiber-permuting group\"):_
+
+$ G_Q^(\"perm\") = {U in G : x tilde_Q y arrow.double U x tilde_Q U y}. $
+
+_Each $U in G_Q^(\"perm\")$ maps fibers to fibers, but may permute distinct fibers among themselves._
+
+_(c) The induced quotient action and its kernel. For $U in G_Q^(\"perm\")$, the map $overline(U) : cal(O) arrow.r cal(O)$ defined by $overline(U)(Q(x)) = Q(U x)$ is well-defined (since $U$ sends each fiber to some fiber). This defines a homomorphism $G_Q^(\"perm\") arrow.r \"Perm\"(cal(O))$, and_
+
+$ G_Q = ker(G_Q^(\"perm\") arrow.r \"Perm\"(cal(O))). $
+
+_These satisfy the inclusions $G_Q lt.eq G_Q^(\"perm\") lt.eq G$, with equality possible at either stage._
+
+The gauge-relevant subgroup throughout this paper is $G_Q$, not $G_Q^(\"perm\")$. An element of $G_Q^(\"perm\")$ may exchange the fibers over distinct observables $o_1, o_2 in cal(O)$, producing a different observable value; such a transformation is _not_ invisible to measurement. Only the pointwise observable stabilizer consists of genuinely invisible transformations.
+
+*Proposition 1* (BRIDGE-1). _$G_Q subset.eq G_Q^(\"perm\")$: every observable-trivial transformation preserves fibers._
+
+_Proof._ If $Q(U x) = Q(x)$ for all $x$, then $Q(x) = Q(y)$ implies $Q(U x) = Q(x) = Q(y) = Q(U y)$. $square$
+
+We now relate this to the classical framework. Ore [1] established a Galois connection between the lattice of subgroups of a permutation group $G$ and the lattice of partitions of its underlying set $S$. The Galois-closed subgroup corresponding to a partition $pi = {B_i}$ is the _per-block_ symmetric group $product_i \"Sym\"(B_i)$: the group of permutations preserving each block setwise. Our $G_Q$ is precisely the restriction of this per-block closure to the acting group $G inter product_i \"Sym\"(B_i)$. The larger group $G_Q^(\"perm\")$ --- which may _exchange_ blocks of equal cardinality --- is the automorphism group of the equivalence relation $tilde_Q$, a distinct construction that Ore discusses separately.
+
+*Proposition 2* (BRIDGE-2). _$G_Q$ is a subgroup of $G$._
+
+_Proof._ (a) _Identity_: $Q(e dot.c x) = Q(x)$. (b) _Inverse_: if $Q(U x) = Q(x)$ for all $x$, substitute $y = U^(-1) x$: then $Q(U y) = Q(y)$ gives $Q(x) = Q(U^(-1) x)$. (c) _Composition_: $Q((U V) x) = Q(U(V x)) = Q(V x) = Q(x)$. $square$")
+
+// =============================================================================
+// Section 3: Projection Coarsening and Boundary Cases
+// =============================================================================
+
+define sec_coarsening = ArxivSection("Projection Coarsening and Boundary Cases",
+"We now establish the order-theoretic structure of the map $Q arrow.bar G_Q$.
+
+*Definition 2* (Projection coarsening). _For projections $Q_1 : cal(V) arrow.r cal(O)_1$ and $Q_2 : cal(V) arrow.r cal(O)_2$, write $Q_1 prec.eq Q_2$ if there exists a map $F : cal(O)_1 arrow.r cal(O)_2$ such that $Q_2 = F compose Q_1$. This says $Q_2$ is at least as coarse as $Q_1$: every distinction visible to $Q_2$ is visible to $Q_1$, but not conversely._
+
+The relation $prec.eq$ is a preorder (reflexive and transitive). It is not antisymmetric in general: $Q_1 prec.eq Q_2$ and $Q_2 prec.eq Q_1$ can hold when $Q_1$ and $Q_2$ induce the same partition under different observable labels. The natural quotient is by _fiber equivalence_: $Q_1 tilde Q_2$ when $Q_1(x) = Q_1(y) arrow.l.r.double Q_2(x) = Q_2(y)$ for all $x, y$.
+
+*Theorem 3* (Projection Coarsening Theorem, BRIDGE-7). _If $Q_1 prec.eq Q_2$ via $Q_2 = F compose Q_1$, then $G_(Q_1) lt.eq G_(Q_2)$. No injectivity or surjectivity of $F$ is required._
+
+_Proof._ Let $U in G_(Q_1)$, so $Q_1(U x) = Q_1(x)$ for all $x$. Then
+
+$ Q_2(U x) = F(Q_1(U x)) = F(Q_1(x)) = Q_2(x). $
+
+#h(0pt)
+Hence $U in G_(Q_2)$. $square$
+
+In words: any symmetry invisible to a finer projection remains invisible after further information is discarded. Gauge redundancy is _monotone nondecreasing_ under projection coarsening --- equality can occur, but the inclusion is never reversed.
+
+The map $Q arrow.bar G_Q$ is therefore a monotone function
+
+$ (cal(Q), prec.eq) quad arrow.r quad (\"Sub\"(\"Aut\"(V)), subset.eq) $
+
+#h(0pt)
+from the preorder of projections to the subgroup poset of $\"Aut\"(V)$. Two boundary cases anchor the range:
+
+*Theorem 4* (BRIDGE-5, Maximal redundancy). _If $E_Q = cal(V) times cal(V)$ (the total equivalence relation; equivalently, $Q$ is constant), then $G_Q = G$._
+
+_Proof._ $Q(U x) = c = Q(x)$ for every $U$ and every $x$. $square$
+
+*Theorem 5* (BRIDGE-6, No redundancy). _If $E_Q = Delta_(cal(V))$ (the diagonal; equivalently, $Q$ is injective) and the action of $G$ is faithful, then $G_Q = {e}$._
+
+_Proof._ If $Q(U x) = Q(x)$ for all $x$ and $Q$ is injective, then $U x = x$ for all $x$. By faithfulness, $U = e$. $square$
+
+The total equivalence relation discards all information: every transformation is invisible, and $G_Q$ is as large as possible. The diagonal retains all information: the only invisible transformation is the identity. More general projections induce equivalence relations strictly between these extremes, and the Projection Coarsening Theorem (Theorem~3) ensures that $G_Q$ varies monotonically: coarsening the equivalence relation can only enlarge $G_Q$, never shrink it.")
+
+// =============================================================================
+// Section 4: The Kernel Bridge
+// =============================================================================
+
+define sec_bridge = ArxivSection("Kernel Commutant and the Bridge Theorem",
+"We now introduce the second independent structure: an integral kernel on a vector bundle. Let $E = M times V$ be a trivial vector bundle of rank $N$ over a spacetime manifold $M$. A scalar integral kernel $k(x,y)$ lifts componentwise:
+
+$ K_(E) f(x) = integral k(x,y) f(y) d y, $
+
+#h(0pt)
+where the integral acts on each fiber component independently. In the specific case of interest, $k = R_alpha$ is a Lorentzian Riesz potential and $K_(alpha,E) = K_alpha times.o I_V$.
+
+*Definition 3* (Kernel commutant). _The kernel commutant is_
+
+$ G_K = {U in \"Aut\"(V) : [L(U), K_E] = 0}, $
+
+_where $L(U)$ is the bundle endomorphism that acts on sections by pointwise multiplication._
+
+Whereas $G_Q$ consists of transformations invisible to observation, $G_K$ consists of transformations that commute with the integral kernel's action. These are independent constraints on $\"Aut\"(V)$; there is no a priori reason they should coincide. The candidate gauge group is their intersection:
+
+$ G_(Q,K) = G_Q inter G_K. $
+
+The fundamental bridge theorem states that for the componentwise scalar lift, the kernel imposes no additional constraint:
+
+*Theorem 6* (Nonselection, BRIDGE-3b). _If $K_E = K_alpha times.o I_V$ (the kernel is scalar-valued, acting componentwise), then $G_K = \"Aut\"(V)$: every constant fiber automorphism commutes with $K_E$._
+
+_Proof._ For any $rho(g) in \"Aut\"(V)$ and section $f$:
+
+$ L(rho(g)) K_E f(x) = rho(g) integral K_alpha(x-y) f(y) d y = integral K_alpha(x-y) rho(g) f(y) d y = K_E L(rho(g)) f(x), $
+
+#h(0pt)
+since $rho(g)$ is a constant linear map that passes through the scalar-valued integral. $square$
+
+*Corollary 7* (BRIDGE-3b, Headline). _For the componentwise scalar lift, $G_(Q,K) = G_Q inter \"Aut\"(V) = G_Q$._
+
+This is the headline result. The two structures --- projection and kernel --- have complementary roles rather than competing constraints. For the componentwise scalar kernel, the projection selects which transformations are invisible; the kernel imposes no further restriction. All global gauge-group reduction comes from $Q$, not from $K$.
+
+*Proposition 8* (BRIDGE-3). _The intersection $G_(Q,K)$ is a subgroup of $\"Aut\"(V)$._
+
+_Proof._ $G_Q$ is a subgroup (Proposition~2). $G_K$ is a subgroup: identity commutes ($L(e) = I$); composition commutes ($[L(U V), K] = [L(U) L(V), K] = 0$ since both factors commute); inverse commutes ($L(U) K = K L(U) arrow.double L(U^(-1)) K = K L(U^(-1))$ by left-multiplying both sides by $L(U^(-1))$ and right-multiplying by $L(U^(-1))$). The intersection of subgroups is a subgroup. $square$
+
+*Remark.* The nonselection theorem holds because the kernel is componentwise scalar. A nontrivially fiber-valued kernel --- for instance, the heat kernel of a Laplace-type operator $nabla^* nabla + V$ on a metric vector bundle --- need not commute with all of $\"Aut\"(V)$, and $G_K$ may therefore be a proper subgroup. In such cases, $G_(Q,K) = G_Q inter G_K$ would provide genuine further reduction beyond projection.")
+
+// =============================================================================
+// Section 5: Localization and Transport Covariance
+// =============================================================================
+
+define sec_localization = ArxivSection("Localization and Transport Covariance",
+"Sections 2--4 concern _global_ internal symmetries: constant elements $U in G_Q$. Physical gauge theory involves _local_ transformations $U(x)$ varying over spacetime. To connect the global bridge to the local setting, two additional hypotheses are needed.
+
+=== From global to local invisible symmetry
+
+The global bridge establishes $G_Q$: the group of constant transformations invisible to $Q$. But a spacetime-dependent map $U : M arrow.r G_Q$ need not itself be invisible to $Q$, because $Q$ may be nonlocal. In general,
+
+$ U in G_Q quad arrow.double.not quad U(dot.c) f in ker(Q - Q(f)). $
+
+To close this gap we introduce a locality condition on the projection:
+
+*Locality hypothesis.* _The projection $Q$ acts fiberwise: there exists a family of maps $q_x : V arrow.r cal(O)_x$ such that $(Q f)(x) = q_x (f(x))$ for all sections $f$ and all $x in M$._
+
+We additionally assume _evaluation surjectivity_: for every $x in M$ and $v in V$, there exists a section $f$ with $f(x) = v$. For the trivial bundle $E = M times V$ this is immediate (constant sections suffice).
+
+Under these hypotheses, fiberwise $q_x$-invariance under $G_Q$ is not an assumption but a consequence:
+
+*Lemma 11a* (Fiberwise invariance). _If $Q$ is fiberwise and the section space is evaluation-surjective, then $q_x (g v) = q_x (v)$ for all $g in G_Q$, $v in V$, and $x in M$._
+
+_Proof._ Fix $x$ and $v$. Choose $f$ with $f(x) = v$. Since $g in G_Q$, we have $Q(g f) = Q(f)$, so $(Q(g f))(x) = (Q f)(x)$. Fiberwise locality gives $q_x (g v) = q_x (v)$. $square$
+
+*Lemma 11b* (Local invisibility). _Under the locality hypothesis and evaluation surjectivity, for any smooth $U : M arrow.r G_Q$,_
+
+$ Q(U(dot.c) f) = Q(f). $
+
+_Proof._ $(Q(U(dot.c) f))(x) = q_x (U(x) f(x)) = q_x (f(x)) = (Q f)(x)$ by Lemma~11a, pointwise. $square$
+
+Thus fiberwise locality plus evaluation surjectivity closes the global-to-local arrow:
+
+$ G_Q^(\"global\") + \"fiberwise\" Q arrow.double C^infinity (M, G_Q) subset.eq cal(G)_Q. $
+
+If $Q$ is inherently nonlocal --- for instance, if it involves integrals over spacetime --- define the local gauge group as $cal(G)_Q = {U in C^infinity (M, G) : Q(U(dot.c) f) = Q(f) #h(3pt) forall f}$. This is a subgroup of $C^infinity (M, G)$ (by the same identity/inverse/composition argument as Proposition~2), but it need not be comparable with $C^infinity (M, G_Q)$: nonlocal cancellation can make some $U(x) in.not G_Q$ pointwise yet $U in cal(G)_Q$ globally, and conversely, pointwise $G_Q$-valued maps may fail to be globally invisible. The characterization of $cal(G)_Q$ for nonlocal projections remains open.
+
+=== Differential hypothesis and transport covariance
+
+For the differential-geometric results of this section and the next, we assume $V$ is a finite-dimensional vector space, $G = \"GL\"(V)$ (a finite-dimensional Lie group), and $U : M arrow.r G_Q$ is a smooth map. The algebraic bridge (Sections 2--4) requires only set-theoretic group actions; the passage to differential geometry requires this additional structure.
+
+Let $U(x) in G_Q$ for each $x in M$, and let the kernel $K_E$ be equipped with a multiplicative two-point fiber completion $M(x,y) in \"End\"(V)$, so that the full bundle kernel is $tilde(K)(x,y) = k(x,y) M(x,y)$. Under $U(x)$, the transformed completion is $M'(x,y)$.
+
+The _Local Kernel Equivariance Theorem_ (K-NEC-1, proved in the companion paper [10]) states:
+
+*Theorem 12* (Transport covariance). _Let $k(x,y)$ be a nondegenerate scalar integral kernel and $M(x,y)$ a multiplicative fiber completion. Then local equivariance of the completed kernel operator for all test sections is equivalent to the covariance law_
+
+$ M'(x,y) = U(x) M(x,y) U(y)^(-1) $
+
+_on kernel-coupled pairs (where $k(x,y) eq.not 0$ distributionally). Here \"nondegenerate\" means $integral k(x,y) A(x,y) f(y) d y = 0$ for all test sections $f$ implies $k(x,y) A(x,y) = 0$._
+
+Note that Theorem~12 requires nondegeneracy and multiplicativity of $M$, but not smoothness. Smoothness enters in Section 6 when taking the first jet.
+
+*Corollary 13* (BRIDGE-4). _When $U(x) in G_Q$ for all $x$ and $Q$ satisfies the locality hypothesis (with evaluation surjectivity), the localized transformations are both invisible to $Q$ (Lemma~11b) and subject to the covariance law._
+
+The _form_ of the covariance law (two-point endpoint transformation) is forced by kernel equivariance alone. The bridge provides two things: the _identification_ of which transformations matter (those invisible to $Q$), and under the locality hypothesis, the _guarantee_ that localization preserves invisibility.
+
+The full bridge diagram is therefore:
+
+#align(center)[
+$ Q #h(2pt) arrow.r^(\"Sec. 2\") #h(2pt) G_Q^(\"global\") #h(2pt) arrow.r^(\"Lem. 11b\") #h(2pt) cal(G)_Q^(\"local\") #h(2pt) arrow.r^(\"Thm. 12\") #h(2pt) M' = U_x M U_y^(-1) $
+]")
+
+// =============================================================================
+// Section 6: Connection and Curvature
+// =============================================================================
+
+define sec_connection = ArxivSection("Connection and Curvature",
+"We now additionally assume that the multiplicative completion $M(x,y)$ is smooth and satisfies the normalization $M(x,x) = I_V$. Under these hypotheses, the infinitesimal expansion of the two-point completion defines an $\"End\"(V)$-valued coefficient with connection transformation law:
+
+$ M(x, x + epsilon) = I_V + epsilon^mu B_mu(x) + cal(O)(epsilon^2). $
+
+The companion paper [10] (K-INF-1) proves that the covariance law $M' = U_x M U_y^(-1)$ forces the first jet to transform as
+
+$ B'_mu = U B_mu U^(-1) - (partial_mu U) U^(-1), $
+
+#h(0pt)
+the standard connection transformation law. Path-dependent loop transport around an infinitesimal rectangle with sides $delta_1^mu$ and $delta_2^nu$ yields a curvature coefficient (K-CURV-1, K-CURV-2):
+
+$ C_(mu nu) = partial_mu B_nu - partial_nu B_mu + [B_mu, B_nu], $
+
+#h(0pt)
+which transforms in the adjoint:
+
+$ C'_(mu nu) = U C_(mu nu) U^(-1). $
+
+In the present context, $U(x) in G_Q$, and $B_mu$ is an $\"End\"(V)$-valued coefficient that transforms with the connection law under $G_Q$. Note that the transformation law alone does not force $B_mu in frak(g)_Q$: the completion $M(x,y) in \"End\"(V)$ need not be $G_Q$-valued. If, however, the transporter takes values in $G_Q$ for sufficiently short paths --- i.e., $M(x,y) in G_Q$ when $x$ and $y$ are close --- then its tangent at the identity satisfies $B_mu in T_e G_Q = frak(g)_Q$ (when $G_Q$ has Lie group structure), and the curvature transforms under the adjoint representation of $G_Q$. Whether the transporter is $G_Q$-valued is an additional hypothesis, not a consequence of the equivariance theorem.
+
+We emphasize what is and is not derived:
+
+- *Derived:* The covariance law $M' = U_x M U_y^(-1)$ (from equivariance + nondegeneracy), the $\"End\"(V)$-valued connection transformation law (from the first jet), the curvature structure (from loop transport), and the domain restriction to $G_Q$-valued transformations (from the bridge theorem + locality hypothesis).
+
+- *Conditionally derived:* $B_mu in frak(g)_Q$ and $G_Q$-adjoint curvature transformation (conditional on $G_Q$-valued transport).
+
+- *Not derived:* The gauge group $G_Q$ itself (it depends on the choice of $Q$, which is not determined by the formalism); $G_Q$-valuedness of the transporter; any dynamics, action functional, or field equation; compactness, semisimplicity, or other Lie-algebraic properties of $G_Q$; the existence of matter fields or their representations.")
+
+// =============================================================================
+// Section 7: Discussion
+// =============================================================================
+
+define sec_discussion = ArxivSection("Discussion",
+"We situate the results relative to existing work and identify what remains open.
+
+=== Ore's Galois connection
+
+The map $Q arrow.bar G_Q$ is built on the classical Galois connection between partition lattices and subgroup lattices established by Ore [1] and further developed by Everett [2] and Birkhoff [3]. The Galois-closed subgroup corresponding to a partition $pi = {B_i}$ is $product_i \"Sym\"(B_i)$: permutations preserving each block setwise. Our $G_Q$ is the restriction of this per-block closure to the acting group --- precisely the group-theoretic construction relevant to the Galois connection, not the larger partition automorphism group $G_Q^(\"perm\")$ that may exchange blocks. Our contribution is not this algebraic ancestry --- which is over eighty years old --- but its deployment in the specific context of integral kernel equivariance and projection fibers.
+
+=== Doplicher--Roberts reconstruction
+
+The Doplicher--Roberts theorem [4, 5] reconstructs a compact gauge group from the superselection structure of local observables in algebraic quantum field theory. The direction is the same as ours --- from observational structure to gauge group --- but the mathematical framework is completely different. DR works with symmetric monoidal $C^*$-categories satisfying the DHR selection criterion; we work with an explicit projection map on a set. DR is enormously more powerful: it recovers the full compact group up to isomorphism from abstract categorical data. We make no comparable claim. Our question is not _which group_, but _given a projection, how does its stabilizer interact with a kernel, and what does localization require?_ The two results address different questions with different tools.
+
+=== Thermodynamic gauge groups
+
+Pernambuco and C\u{00E9}leri [8] model restricted measurement access in quantum thermodynamics as a gauge symmetry. Their thermodynamic gauge group $G_T tilde.eq U(n_1) times U(n_2) times dots.c times U(n_k)$, determined by Hamiltonian degeneracy structure, is the stabilizer of the accessible observables under conjugation action on density operators. This is structurally identical to our $G_Q$ for a specific physical projection (restriction to energy eigenvalues). Their work independently confirms that the association of gauge redundancy with restricted observability is natural across physical settings. The differences are: they work in the quantum density-matrix framework; we work with classical projections and integral kernels; they develop gauge-reduced information geometry; we develop the bridge to kernel equivariance and connection structure.
+
+=== Information-geometric emergent gauge structure
+
+Arneth [9] proposes that gauge structure emerges from coarse-graining projections of a microscopic Hilbert space via completely positive trace-preserving maps, with the Fisher metric providing the spacetime geometry. The philosophical direction --- gauge from projection-induced information loss --- coincides with ours, but the mathematical content is entirely different: their framework involves entropy maximization and information geometry, while ours involves integral kernel operators and Galois connections.
+
+=== What is not derived
+
+It bears explicit statement what the present paper does not accomplish:
+
++ *The gauge group itself is not derived.* $G_Q$ depends on the choice of projection $Q$, which is an input, not an output. The formalism provides the _form_ of gauge geometry for any $Q$, but does not determine $Q$.
+
++ *No dynamics.* There is no Yang--Mills action, no field equation, no coupling constant. The result is purely kinematical: the transport covariance law is forced by equivariance and nondegeneracy; the connection covariance follows from the first jet under normalization and differentiability; the standard curvature expression follows once normalized differentiable path-dependent transport is admitted. Their dynamics is unconstrained.
+
++ *The global-to-local arrow requires locality and evaluation surjectivity.* The passage from constant $G_Q$-invariance to local invisibility is established under fiberwise locality and evaluation surjectivity of the section space (Lemmas~11a, 11b). For intrinsically nonlocal projections, $cal(G)_Q$ need not be comparable with $C^infinity (M, G_Q)$ (Section~5).
+
++ *$B_mu$ is $\"End\"(V)$-valued, not automatically $frak(g)_Q$-valued.* The connection coefficient transforms under $G_Q$ with the standard connection law, but its Lie algebra values require the additional hypothesis that the transporter $M(x,y)$ is $G_Q$-valued.
+
++ *No compactness or specific Lie type.* Under the hypotheses of Proposition~14, $G_Q$ is an embedded Lie subgroup. The formalism does not, however, imply compactness, semisimplicity, or selection of a particular classical group.
+
++ *The quotient lattice is unexplored.* The fiber-equivalence quotient of the projection preorder may carry additional structure (lattice, correspondence with normal subgroups, etc.), but we have not investigated this.
+
+=== Lie subgroup structure
+
+Under mild topological hypotheses, $G_Q$ is automatically a Lie group:
+
+*Proposition 14* (Closed subgroup). _Let $G$ be a finite-dimensional Lie group acting continuously on a topological space $cal(V)$, and let $Q : cal(V) arrow.r cal(O)$ be continuous into a Hausdorff space $cal(O)$. Then $G_Q$ is a closed subgroup of $G$, hence an embedded Lie subgroup by Cartan's closed subgroup theorem._
+
+_Proof._ For each $x in cal(V)$, the map $phi_x : G arrow.r cal(O) times cal(O)$ defined by $phi_x(g) = (Q(g x), Q(x))$ is continuous (composition of the continuous action and projection). The diagonal $Delta = {(o,o) : o in cal(O)}$ is closed in $cal(O) times cal(O)$ (since $cal(O)$ is Hausdorff). Therefore $phi_x^(-1)(Delta) = {g in G : Q(g x) = Q(x)}$ is closed in $G$. Since $G_Q = inter.big_x phi_x^(-1)(Delta)$ is an intersection of closed sets, $G_Q$ is closed in $G$. By Cartan's theorem, every closed subgroup of a finite-dimensional Lie group is an embedded Lie subgroup. $square$
+
+In the intended setting, $G = \"GL\"(V)$ with $V$ finite-dimensional is already a Lie group. The hypotheses are satisfied whenever $Q$ is continuous. Smoothness of $Q$ is not required for Proposition~14, although it enters the infinitesimal characterization of $frak(g)_Q$ below. The remaining open question is therefore not whether $G_Q$ has Lie structure, but what additional properties of $Q$ determine its _type_ (compact, semisimple, classical stabilizer, etc.).
+
+Once $G_Q$ is a Lie subgroup, its Lie algebra admits an infinitesimal characterization. If, additionally, $cal(V)$ and $cal(O)$ carry smooth manifold structure, the $G$-action is smooth, and $Q$ is smooth, then
+
+$ frak(g)_Q = {X in frak(g) : d Q_x (X^sharp_x) = 0 quad forall x in cal(V)}, $
+
+where $X^sharp$ denotes the fundamental vector field generated by $X$. (When $cal(O)$ is a vector space, this reduces to $lr(d / (d t)|)_(t=0) Q(exp(t X) x) = 0$.) This identifies $frak(g)_Q$ as the set of infinitesimal transformations whose action is annihilated by observation. The conditional statement in Section~6 --- that $B_mu in frak(g)_Q$ when the transporter is $G_Q$-valued --- thus says that the connection coefficient lies tangent to precisely the projection-invisible directions.
+
+=== Open questions
+
+We distinguish immediate structural extensions from longer-term program questions.
+
+_Immediate extensions:_
+
++ *Nonlocal projections.* For projections that are not fiberwise, the local gauge group $cal(G)_Q lt.eq C^infinity (M, G)$ (Section~5) need not be comparable with $C^infinity (M, G_Q)$. Characterize $cal(G)_Q$ for physically relevant nonlocal projections (e.g., involving integration or convolution over spacetime).
+
++ *Nontrivially fiber-valued kernels.* For a kernel $K_E$ that is not componentwise scalar (e.g., the heat kernel of a Laplace-type operator), $G_K$ may be a proper subgroup, allowing $G_(Q,K)$ to provide further reduction beyond $G_Q$. What is the structure of $G_(Q,K)$ in specific physical examples?
+
++ *Classical subgroup selection.* Given that $G_Q$ is a Lie subgroup (Proposition~14), what additional structure of $Q$ --- e.g., preservation of a Hermitian form, symplectic form, or volume element --- selects $G_Q$ as a particular classical group ($U(n)$, $O(n)$, $\"Sp\"(2n)$, etc.)?
+
+_Longer-term questions:_
+
++ *Fiber-equivalence quotient structure.* The preorder $prec.eq$ quotients naturally by fiber equivalence ($Q_1 tilde Q_2$ when they induce the same partition). Does the resulting partial order correspond usefully to the subgroup lattice of $\"Aut\"(V)$?
+
++ *Dynamics.* Can any natural variational principle (entropic, information-geometric, or physical) select among the kinematically admissible connections?")
+
+// =============================================================================
+// Section 8: Conclusion
+// =============================================================================
+
+define sec_conclusion = ArxivSection("Conclusion",
+"The results of this paper can be summarized in two statements:
+
+#align(center)[
+#block(stroke: 0.5pt, inset: 8pt, radius: 3pt)[
+  _Projection selects which internal transformations are invisible; kernel equivariance determines how those transformations must be transported when localized._
+]
+]
+
+#align(center)[
+#block(stroke: 0.5pt, inset: 8pt, radius: 3pt)[
+  _Gauge redundancy is monotone nondecreasing under projection coarsening._
+]
+]
+
+The derivation chain is:
+
+$ Q arrow.r E_Q arrow.r G_Q^(\"global\") arrow.r^(\"Lem. 11b\") cal(G)_Q^(\"local\") arrow.r^(\"kernel inter\") G_(Q,K) = G_Q arrow.r^(\"equivariance\") M' = U_x M U_y^(-1) arrow.r B'_mu arrow.r C_(mu nu) $
+
+#h(0pt)
+Ore's Galois connection (1944) owns the early algebraic ancestry. Differential geometry owns the late connection formulas. The contribution is the bridge joining them through the integral kernel, with an explicit locality hypothesis mediating the passage from global to local invisibility. For a componentwise scalar bundle kernel, all global gauge-group reduction comes from the projection ($G_(Q,K) = G_Q$), and under fiberwise locality of $Q$, the localized projection-selected subgroup inherits the transport covariance required by kernel equivariance.
+
+The monotone map
+
+$ (cal(Q), prec.eq) arrow.r (\"Sub\"(\"Aut\"(V)), subset.eq), quad Q arrow.bar G_Q $
+
+#h(0pt)
+with boundary cases ${e}$ (injective projection) and $\"Aut\"(V)$ (constant projection) provides an order-theoretic formalization of the intuition that more observational information loss entails more gauge freedom. Combined with the kernel bridge, it produces the composite arrow from projection structure to connection geometry.")
+
+// =============================================================================
+// References
+// =============================================================================
+
+define sec_references = ArxivSection("References",
+"#set text(size: 9pt)
+
++ Ø. Ore, _Galois connexions_, Trans. Amer. Math. Soc. *55* (1944) 493--513.
+
++ C.J. Everett, _Closure operators and Galois theory in lattices_, Trans. Amer. Math. Soc. *55* (1944) 514--525.
+
++ G. Birkhoff, _Lattice Theory_, Amer. Math. Soc., 1940 (revised 1948, 1967).
+
++ S. Doplicher and J.E. Roberts, _A new duality theory for compact groups_, Invent. Math. *98* (1989) 157--218.
+
++ S. Doplicher and J.E. Roberts, _Why there is a field algebra with a compact gauge group describing the superselection structure in particle physics_, Commun. Math. Phys. *131* (1990) 51--107.
+
++ R. Utiyama, _Invariant theoretical interpretation of interaction_, Phys. Rev. *101* (1956) 1597--1607.
+
++ C.N. Yang and R.L. Mills, _Conservation of isotopic spin and isotopic gauge invariance_, Phys. Rev. *96* (1954) 191--195.
+
++ G.F. Pernambuco and L.C. C\u{00E9}leri, _Geometry of restricted information: the case of quantum thermodynamics_, Phys. Rev. A (2026), arXiv:2602.06716.
+
++ B. Arneth, _Projection-induced information geometry and gauge redundancy as a minimal route to emergent spacetime_, Zenodo preprint (2026).
+
++ E. Atik, _Connection structure from kernel equivariance: Gauge geometry without a Lagrangian_, Kleis Research (2026).
+
++ K.G. Wilson, _Confinement of quarks_, Phys. Rev. D *10* (1974) 2445--2459.
+
++ T.S. Cohen, M. Geiger, and M. Weiler, _A general theory of equivariant CNNs on homogeneous spaces_, NeurIPS (2019).")
+
+// =============================================================================
+// Compile
+// =============================================================================
+
+define paper_elements = [
+    sec_intro,
+    sec_algebra,
+    sec_coarsening,
+    sec_bridge,
+    sec_localization,
+    sec_connection,
+    sec_discussion,
+    sec_conclusion,
+    sec_references
+]
+
+define paper = arxiv_paper(
+    paper_title,
+    paper_authors,
+    paper_affiliations,
+    paper_abstract,
+    paper_keywords,
+    paper_elements
+)
+
+example "compile" {
+    let typst = compile_arxiv_paper(paper)
+    out(typst_raw(typst))
+}

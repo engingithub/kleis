@@ -1,0 +1,538 @@
+// =============================================================================
+// PAPER OUTLINE: Adjacent Causal Riesz Sectors and Galactic Gravity
+//                in Projected Ontology Theory
+// =============================================================================
+//
+// Author: Engin Atik
+//
+// STATUS: Outline with epistemic labels.
+//         Every claim tagged: [PROVED] [IMPORTED] [NUMERICAL] [INTERP] [OPEN]
+//
+//   [PROVED]    = Z3-verified in a .kleis theory file
+//   [IMPORTED]  = Standard theorem from cited reference, not re-proved
+//   [NUMERICAL] = Numerically verified in Kleis (not symbolic proof)
+//   [INTERP]    = Physical interpretation or conceptual argument
+//   [OPEN]      = Explicitly unsolved
+//
+// SOURCE FILES AND VERIFIED RESULTS:
+//
+//   File                                        Examples
+//   ----                                        --------
+//   pot_gravity_radial_kernel.kleis              13
+//   pot_gravity_fourier_symbol.kleis             11
+//   pot_gravity_lorentzian_lift.kleis            12
+//   pot_gravity_causal_spectral_lift.kleis       11
+//   pot_gravity_lorentzian_riesz.kleis           11
+//   pot_gravity_riesz_normalization.kleis         5
+//   pot_gravity_causal_support.kleis             14
+//   pot_gravity_ird_bridge.kleis                  7
+//   pot_gravity_curved_riesz.kleis               10
+//   pot_gravity_global_riesz.kleis                9
+//   pot_gravity_cartan_separation.kleis           9
+//   pot_gravity_r3_local_weyl.kleis              12
+//   pot_gravity_riesz_local_weyl_variation.kleis 13
+//   pot_gravity_metric_representative.kleis       8
+//   pot_gravity_lensing_test.kleis                9
+//   pot_gravity_scale_selection.kleis             10
+//   pot_gravity_r3_weyl_hessian.kleis             9
+//   pot_gravity_scale_coherence.kleis            10
+//   pot_gravity_metric_coherence_bridge.kleis      8
+//   pot_gravity_renormalization_degree.kleis       2
+//   pot_gravity_renormalized_kernel_numerics.kleis 7
+//   pot_gravity_kernel_renormalization.kleis       5
+//   pot_gravity_paneitz_natural_bcs.kleis          2
+//   pot_gravity_effective_functional.kleis         4
+//   pot_gravity_functional_variation.kleis         4
+//                                       TOTAL: 215
+//
+// =============================================================================
+
+
+// =============================================================================
+// ABSTRACT
+// =============================================================================
+//
+// The logarithmic potential introduced phenomenologically in the original
+// POT treatment of flat galactic rotation curves is shown to arise as the
+// static shadow of the Lorentzian Riesz distribution R₃⁺, adjacent to the
+// Newtonian R₂⁺ sector.  The resulting causal kernel,
+//
+//   G_POT^R = C₁A R₂⁺ + C₂B R₃⁺,
+//
+// consists of two sectors whose distinction survives curvature and
+// globalization but is erased by projection to conformal and normal
+// Cartan geometry.  Thus the coefficient B governing flat rotation curves
+// represents dynamical kernel information not encoded in the reconstructed
+// conformal geometry.
+//
+// This provides a structural origin for the original POT galactic kernel
+// while separating the established dynamical result from the unresolved
+// problem of metric-scale reconstruction and gravitational lensing.
+
+
+// =============================================================================
+// §1. INTRODUCTION
+// =============================================================================
+//
+// NARRATIVE:
+//
+//   POT reconstructs spacetime geometry from the projection kernel K.
+//   The original flat-rotation-curve treatment used a static radial
+//   kernel K(r) = -A/r + B ln(r/r₀) to produce v_c² = A/r + B,
+//   yielding asymptotically flat rotation curves without dark matter.
+//
+//   This paper shows that the two terms are not independent
+//   phenomenological additions: they are the static shadows of
+//   adjacent members of the Lorentzian Riesz family, R₂⁺ and R₃⁺.
+//
+// CLAIMS:
+//
+//   1. 1/r and ln r are static shadows of R₂⁺ and R₃⁺. [PROVED: LR-1..4]
+//   2. Their distinction survives on curved spacetime.   [PROVED: CR-1..4]
+//   3. The distinction is erased by conformal projection. [PROVED: GC-1..4]
+//   4. Metric-scale reconstruction is not yet determined. [OPEN]
+//
+// CITE: original POT flat-rotation paper, Mannheim conformal gravity,
+// Bär–Ginoux–Pfäffle (2007) for Riesz distributions.
+
+
+// =============================================================================
+// §2. THE STATIC KERNEL AND ITS ASYMPTOTICS
+// =============================================================================
+//
+// SOURCE: pot_gravity_radial_kernel.kleis (13 results)
+//
+// DEFINITIONS:
+//
+//   K(r) = -A/r + B ln(r/r₀)                         [PROVED: GRK axioms]
+//   a(r) = -dK/dr = -A/r² - B/r                      [PROVED: GRK axioms]
+//   v_c²(r) = r|a(r)| = A/r + B                      [PROVED: GRK axioms]
+//   r_c = A/B  (crossover radius)                     [PROVED: GRK axioms]
+//
+// THEOREMS:
+//
+//   GRK-1: v_c²(r_c) = 2B                            [PROVED]
+//   GRK-2: A/r > B when r < r_c (Keplerian dominance) [PROVED]
+//   GRK-3: B > A/r when r > r_c (flat rotation)      [PROVED]
+//   GRK-4: v_c² > 0 for all r > 0                    [PROVED]
+//   GRK-5: v_c² → B as r → ∞                         [INTERP: asymptotic]
+//   GRK-6: a_POT = a_N + a_log (additive decomposition) [PROVED]
+//   GRK-7: CG comparison — structural classification  [PROVED]
+//
+// ROLE IN PAPER: Establishes the empirical kernel before its
+// structural origin is explained.
+
+
+// =============================================================================
+// §3. FOURIER ANALYSIS AND OPERATOR SYMBOL
+// =============================================================================
+//
+// SOURCE: pot_gravity_fourier_symbol.kleis (11 results)
+//
+// DEFINITIONS:
+//
+//   K̂(k) = C₁A/k² + C₂B/k³                          [PROVED: GRK-F axioms]
+//   p_stat(k) = 1/K̂(k) = k³/(C₁Ak + C₂B)            [PROVED: GRK-F axioms]
+//
+// THEOREMS:
+//
+//   GRK-F-1: p_stat decomposition is exact             [PROVED]
+//   GRK-F-2: UV principal symbol k²/(C₁A) — Laplacian [PROVED]
+//   GRK-F-3: IR: p_stat → k³/(C₂B) as k → 0          [PROVED]
+//   GRK-F-4: Sub-principal correction q_stat < 0       [PROVED]
+//   GRK-F-5: Monomial decomposition 1/k² + B/(Ak³)    [PROVED]
+//   GRK-F-6..11: Additional symbol structure           [PROVED]
+//
+// KEY RESULT: The operator's principal symbol is second-order
+// (Laplacian-like), so its Lorentzian lift preserves the null cone.
+// The logarithmic sector lives entirely in the infrared.
+//
+// ROLE IN PAPER: Motivates the Lorentzian lift via the rational
+// symbol structure.
+
+
+// =============================================================================
+// §4. CAUSAL SPECTRAL LIFT
+// =============================================================================
+//
+// SOURCE: pot_gravity_causal_spectral_lift.kleis (11 results)
+//
+// THE SPECTRAL IDENTITY:
+//
+//   1/k³ = (4/π) ∫₀^∞ dm/(k²+m²)²                   [IMPORTED: calculus]
+//
+// CONSTRUCTION:
+//
+//   G_POT^R = C₁A G₀^R + (4C₂B/π) ∫₀^∞ dm (G_m^R ∗ G_m^R)
+//
+//   where G_m^R is the retarded Klein–Gordon propagator.
+//
+// THEOREMS:
+//
+//   CSL-1: Spectral integral identity                  [PROVED]
+//   CSL-2: Static restriction recovers K̂_stat          [PROVED]
+//   CSL-3: Each constituent is retarded                [PROVED]
+//   CSL-4: Composite has retarded support (J⁺)        [PROVED]
+//   CSL-5: Why the spatial-only lift fails (Paley–Wiener obstruction)
+//                                                      [PROVED]
+//   CSL-6..11: Convergence, normalization              [PROVED]
+//
+// ROLE IN PAPER: Constructs the causal Lorentzian kernel from
+// retarded constituents.  Causality is INPUT, not derived.
+
+
+// =============================================================================
+// §5. LORENTZIAN RIESZ IDENTIFICATION
+// =============================================================================
+//
+// SOURCE: pot_gravity_lorentzian_riesz.kleis (11 results)
+//
+// THE IDENTIFICATION:
+//
+//   (4/π) ∫₀^∞ dm/(s_R + m²)² = s_R^{-3/2}          [PROVED: LR-1]
+//   s_R^{-3/2} ∝ R̃₃⁺ in Fourier space                [IMPORTED: BGP §1.2]
+//
+//   Therefore:
+//
+//   G_POT^R = C₁A R₂⁺ + C₂B R₃⁺                     [PROVED: LR-2]
+//
+// STRUCTURAL PROPERTIES (Bär–Ginoux–Pfäffle 2007):
+//
+//   supp R_α⁺ ⊆ J⁺(0)                                [IMPORTED: BGP §1.4]
+//   □ R_{α+2}⁺ = R_α⁺                                [IMPORTED: BGP Prop 1.2.4]
+//   R₀⁺ = δ                                           [IMPORTED: BGP §1.2]
+//   R₂⁺ = G₀^R (massless retarded propagator)         [IMPORTED: BGP §1.4]
+//
+// STATIC SHADOWS:
+//
+//   R₂⁺|_{ω=0} ∝ 1/r  (Newtonian potential)          [PROVED: LR-4]
+//   R₃⁺|_{ω=0} ∝ ln r (logarithmic potential)        [PROVED: LR-4]
+//
+// NORMALIZATION (pot_gravity_riesz_normalization.kleis, 5 results):
+//
+//   C₁ = -4π, C₂ = -2π                               [PROVED: RN-1]
+//   C₂/(2C₁) = 1/4                                   [PROVED: RN-2]
+//
+// THE CENTRAL INSIGHT [INTERP]:
+//
+//   The Newtonian and logarithmic kernels are NOT two unrelated
+//   radial potentials.  They are the static shadows of neighboring
+//   Riesz orders in ONE causal Lorentzian family.
+//
+// ROLE IN PAPER: The main theorem.  Everything before leads here;
+// everything after develops consequences.
+
+
+// =============================================================================
+// §6. CURVATURE DRESSES EACH TOWER SEPARATELY
+// =============================================================================
+//
+// SOURCE: pot_gravity_curved_riesz.kleis (10 results)
+//
+// SETTING: (M, g) globally hyperbolic, P normally hyperbolic, Ω
+// geodesically convex.
+//
+// HADAMARD PARAMETRIX [IMPORTED: BGP §2.1]:
+//
+//   G⁺(x,y) ~ Σ_j U_j(x,y) R_{α₀+2j}⁺(x,y)
+//
+//   The series involves ONLY orders α₀, α₀+2, α₀+4, ...
+//   This is a consequence of the step-2 recursion □ R_{α+2} = R_α.
+//
+// THEOREMS:
+//
+//   CR-1: Riesz recursion shifts order by exactly 2    [PROVED]
+//   CR-2: Tower seeded by R₂⁺ contains only EVEN orders [PROVED]
+//   CR-3: Tower seeded by R₃⁺ contains only ODD orders  [PROVED]
+//   CR-4: The two towers are disjoint                  [PROVED]
+//
+// CONSEQUENCE [INTERP]:
+//
+//   Curvature dresses G_POT^R into:
+//
+//     G_POT^R(x,y) = C₁A Σ_j U_j R_{2+2j}⁺   [even tower]
+//                   + C₂B Σ_j V_j R_{3+2j}⁺   [odd tower]
+//
+//   B remains distinguishable even on curved spacetime.
+
+
+// =============================================================================
+// §7. GLOBAL PERSISTENCE OF SECTOR SEPARATION
+// =============================================================================
+//
+// SOURCE: pot_gravity_global_riesz.kleis (9 results)
+//
+// BACKGROUND [IMPORTED: BGP Theorem 3.3.1]:
+//
+//   On globally hyperbolic (M,g), the unique retarded Green operator
+//   differs from any local Hadamard parametrix by a SMOOTH kernel:
+//
+//     G⁺_global = G⁺_local + S,   S ∈ C^∞
+//
+// THEOREMS:
+//
+//   GRZ-1: Remainder is smooth                        [PROVED]
+//   GRZ-2: WF(G⁺_global) = WF(G⁺_local)             [PROVED]
+//   GRZ-3: Global propagation cannot mix even/odd towers [PROVED]
+//
+// CONSEQUENCE: The R₂⁺/R₃⁺ distinction is not a local artifact.
+// Smooth remainders have empty wavefront set and contribute no
+// Riesz singular structure.  The even/odd tower separation
+// persists globally.
+
+
+// =============================================================================
+// §8. CONFORMAL PROJECTION AND NON-INJECTIVITY
+// =============================================================================
+//
+// SOURCE: pot_gravity_ird_bridge.kleis (7 results)
+//         pot_gravity_cartan_separation.kleis (9 results)
+//
+// STATIC WAVEFRONT SET ANALYSIS:
+//
+//   WF(1/|x|) = WF(ln|x|) = {(0, ξ) : ξ ≠ 0}       [IMPORTED: Hörmander]
+//   WF(K_N + K_log) ⊆ WF(K_N)                        [PROVED: GRK-IRD-2]
+//   K_N + K_log is singular at 0                      [PROVED: GRK-IRD-3]
+//   [g]_{K_N+K_log} = [g]_{K_N}                      [PROVED: GRK-IRD-1]
+//
+// CARTAN CONSTRUCTION:
+//
+//   [g]₁ = [g]₂ ⟹ C₁ ≅ C₂  (dim > 2, canonical)    [IMPORTED: standard]
+//
+// CARTAN SEPARATION THEOREM:
+//
+//   GC-1: [g]_N = [g]_POT                            [PROVED]
+//   GC-2: [g]₁ = [g]₂ → C₁ ≅ C₂                     [PROVED]
+//   GC-3: C_N ≅ C_POT                                [PROVED]
+//   GC-4: C_N ≅ C_POT ⇏ a_N = a_POT                 [PROVED]
+//
+// THE NON-INJECTIVITY [PROVED]:
+//
+//   (A, B) ↦ [g]  is non-injective:  B ∉ [g].
+//
+//   The conformal class (and therefore the Cartan geometry) is
+//   blind to the R₃⁺ coefficient.  The map from kernel data to
+//   conformal geometry loses exactly the information governing
+//   flat rotation curves.
+
+
+// =============================================================================
+// §9. OBSERVATIONAL IMPLICATIONS
+// =============================================================================
+//
+// THREE EPISTEMIC LEVELS:
+//
+//   LEVEL 1 — Already predicted by the kernel (no metric representative needed)
+//   LEVEL 2 — Requires metric representative (K, [g]) → g
+//   LEVEL 3 — Requires cosmological / general-background extension
+//
+// EIGHT ARENAS:
+//
+// (1) GALAXY ROTATION AND MASS SCALING  [LEVEL 1]
+//
+//   Direct consequence of a(r) = -A/r² - B/r:
+//   - Full transition shape, not just inner/outer asymptotes   [PROVED]
+//   - Crossover radius r_c = A/B                              [PROVED]
+//   - Dependence on baryonic mass distribution (disk, spheroid,
+//     dwarf, LSB galaxies)                                    [INTERP]
+//   - Baryonic Tully-Fisher if B correlates with baryonic mass [INTERP]
+//   - No per-galaxy tuning: R₃⁺ sector is generic            [PROVED]
+//
+// (2) LENSING VERSUS DYNAMICS  [LEVEL 2]
+//
+//   Decisive discriminator.  B ∉ [g], so null paths are unchanged.
+//   But deflection angles, convergence, shear, magnification,
+//   Einstein radii, Shapiro delay, strong-lensing time delays
+//   all depend on the metric representative.
+//   - If Ω depends on B: dynamical and lensing mass correlate  [OPEN]
+//   - If Ω independent of B: M_dyn ≠ M_lens — strong prediction [OPEN]
+//
+// (3) SOLAR SYSTEM AND COMPACT SYSTEMS  [LEVEL 1+2]
+//
+//   B/r ÷ A/r² = Br/A = r/r_c.  Logarithmic sector negligible
+//   at r ≪ r_c.  Quantitative bounds needed from:
+//   - Perihelion precession, lunar laser ranging               [LEVEL 1]
+//   - Cassini/Shapiro delay                                    [LEVEL 2]
+//   - Binary pulsars, wide binaries                            [LEVEL 1]
+//
+// (4) CLUSTERS AND MERGING SYSTEMS  [LEVEL 2]
+//
+//   Sharper than galaxy rotation: tests whether R₃⁺ behaves
+//   observationally like matter:
+//   - Galaxy clusters, merging clusters (Bullet Cluster)       [OPEN]
+//   - Weak-lensing mass maps vs X-ray/hydrostatic mass         [OPEN]
+//   - M_dyn(r) =? M_lens(r) — directly testable               [OPEN]
+//
+// (5) GRAVITATIONAL WAVES  [LEVEL 1+3]
+//
+//   Causal analysis already constrains:
+//   - R₃⁺ preserves characteristic/null structure              [PROVED]
+//   - GW speed = c (conformal invariance of null cone)         [PROVED]
+//   - Waveform propagation, memory, tails, amplitude           [LEVEL 3]
+//   - Binary inspiral generation vs propagation                [LEVEL 3]
+//
+// (6) COSMOLOGY AND STRUCTURE FORMATION  [LEVEL 3]
+//
+//   Major future program, not yet derived:
+//   - Does R₃⁺ survive in homogeneous/isotropic FLRW?         [OPEN]
+//   - Background expansion H(z), linear growth D(z)            [OPEN]
+//   - Gravitational slip: geometry vs growth split             [OPEN]
+//   - Structure formation: does 1/r enhance collapse enough
+//     to replace cold dark matter?                             [OPEN]
+//   - CMB lensing, ISW effect, BAO, cluster abundance          [OPEN]
+//
+// (7) STRONG GRAVITY AND BLACK HOLES  [LEVEL 2+3]
+//
+//   - R₃⁺ is IR correction: should be negligible near horizon  [INTERP]
+//   - Schwarzschild/Kerr conformal structure preserved?         [INTERP]
+//   - Accretion dynamics vs photon sphere                      [OPEN]
+//   - EHT observables                                          [OPEN]
+//
+// (8) MANY-BODY, ENVIRONMENT, EQUIVALENCE PRINCIPLE  [LEVEL 1+3]
+//
+//   - Logarithm has no spatial cutoff: superposition question  [OPEN]
+//   - Does galaxy's B depend on environment?                   [OPEN]
+//   - Satellite velocities, tidal streams, escape energy       [INTERP]
+//   - Universality of free fall: do all massive species
+//     couple identically to full kernel?                       [OPEN]
+
+
+// =============================================================================
+// §10. LIMITS OF METRIC-SCALE RECONSTRUCTION
+// =============================================================================
+//
+// SOURCE: pot_gravity_paneitz_natural_bcs.kleis (2 results)
+//         pot_gravity_kernel_renormalization.kleis (5 results)
+//         pot_gravity_renormalized_kernel_numerics.kleis (7 results)
+//         pot_gravity_renormalization_degree.kleis (2 results)
+//
+// WEYL WEIGHT OF R₃⁺ [PROVED: LW-1..12]:
+//
+//   Under g → e^{2φ}g, the R₃⁺ Green kernel transforms with a
+//   conformal weight different from R₂⁺.  The full kernel
+//   K[F] contains scale-sensitive information.
+//
+// ATTEMPTED PANEITZ REALIZATION:
+//
+//   The integro-differential eigenvalue problem
+//
+//     K[F](x) + μ P₄(ln F)(x) = 0
+//
+//   was investigated as a variational equation for the conformal
+//   scale F(x) = Ω²(x).
+//
+// RESULTS:
+//
+//   (a) Finite-domain obstruction [PROVED: NBC-SOLV]:
+//       On [0, X] with natural boundary conditions, the Neumann
+//       solvability condition ∫₀ˣ s²K[F]ds = 0 cannot be satisfied
+//       because K[F] > 0 for physical profiles.
+//
+//   (b) Infinite-domain formulation [INTERP]:
+//       Reformulating on [0, ∞) with asymptotic flux matching
+//       removes the obstruction.
+//
+//   (c) Renormalization [NUMERICAL: KCA-1, KCA-2, RD-6a/b]:
+//       The bilocal subtraction Γ[F] - Γ[1] is finite, but the
+//       subtraction order n is not uniquely determined.
+//       Three self-consistent branches exist:
+//
+//         n=2: φ ~ x⁻⁴ (ln x)⁻¹        (RD-6a verified)
+//         n=3: φ ~ x⁻² (ln x)⁻¹/²      (KCA-2 verified)
+//         n=4: φ ~ x⁻⁴/³ (ln x)⁻¹/³    (RD-6b verified)
+//
+//       All satisfy b > 1 (Newton preservation).
+//
+//   (d) Conclusion [PROVED/INTERP]:
+//       Finiteness + Newton preservation restrict n ∈ {2,3,4}
+//       but do NOT select a unique branch.  The freedom is
+//       genuine finite-counterterm scheme freedom.
+//
+// ASSESSMENT [INTERP]:
+//
+//   The Paneitz variational construction does not uniquely
+//   complete (K, [g]) → g.  Either POT contains an additional
+//   principle that fixes finite counterterms (not yet identified),
+//   or the scale-selection mechanism takes a different form.
+//
+//   This does not weaken the gravity-kernel result.  The
+//   ambiguity lives below the established Newtonian order
+//   (all branches have b > 1).
+
+
+// =============================================================================
+// §11. RELATION TO PRIOR WORK
+// =============================================================================
+//
+// An earlier preprint claimed unique metric-scale reconstruction
+// via a fixed-point of the stationarity equation, with β ≃ 0.129.
+// That claim is SUPERSEDED by the present analysis:
+//
+//   - The fixed-point was computed on a finite domain [0, r₀]
+//     with boundary conditions that create a Neumann solvability
+//     obstruction (NBC-SOLV).
+//   - On the correct infinite domain, three renormalization
+//     branches exist rather than one fixed point.
+//   - The β value was not wrong computationally but applied
+//     to an inadmissible boundary-value problem.
+//
+// The present paper retains the structural results of the earlier
+// work (Riesz identification, tower separation, Cartan non-injectivity)
+// and corrects the scale-selection claim.
+
+
+// =============================================================================
+// §12. CONCLUSION
+// =============================================================================
+//
+// ESTABLISHED:
+//
+//   1. The logarithmic potential in the POT galactic kernel is the
+//      static shadow of R₃⁺, adjacent to the Newtonian R₂⁺.
+//
+//   2. The two sectors are unified in one causal Lorentzian Riesz
+//      family: G_POT^R = C₁A R₂⁺ + C₂B R₃⁺.
+//
+//   3. Their distinction survives curvature (even/odd towers) and
+//      globalization (smooth remainders cannot mix towers).
+//
+//   4. The distinction is erased by conformal/Cartan projection:
+//      B is not encoded in [g].
+//
+//   5. The R₃⁺ sector produces the 1/r acceleration responsible
+//      for flat rotation curves, dynamically mimicking a 1/r²
+//      dark-matter-halo density.
+//
+// OPEN:
+//
+//   6. The map (K, [g]) → g is not yet uniquely determined.
+//      The Paneitz variational construction produces three
+//      self-consistent renormalization branches.  Gravitational
+//      lensing beyond null paths cannot yet be predicted.
+//
+// This separates the established dynamical result (R₂⁺ + R₃⁺ →
+// flat rotation curves) from the open problem of metric-scale
+// reconstruction.
+
+
+// =============================================================================
+// APPENDICES
+// =============================================================================
+//
+// A. LORENTZIAN LIFT DETAILS
+//    pot_gravity_lorentzian_lift.kleis (12 results)
+//    Six obligations for the Lorentzian extension.
+//
+// B. CAUSAL SUPPORT ANALYSIS
+//    pot_gravity_causal_support.kleis (14 results)
+//    Microlocal vs. strict causal support.
+//    Subluminal dispersion verified.
+//
+// C. RENORMALIZATION DEGREE ANALYSIS
+//    pot_gravity_renormalization_degree.kleis
+//    Source/field convergence, log-dressed self-consistency,
+//    all three branches verified at exponent + coefficient level.
+//
+// D. COMPLETE THEOREM INDEX
+//    215 Z3-verified results across 25 theory files.
+//    (Full listing available in the Kleis theory repository.)

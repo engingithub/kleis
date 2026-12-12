@@ -22,7 +22,7 @@ human nor the agent could have produced as efficiently alone.
 ## The kleis-theory MCP
 
 The theory-building workflow is powered by a Model Context Protocol server that
-exposes nine tools:
+exposes eleven tools:
 
 | Tool | Purpose |
 |------|---------|
@@ -31,6 +31,8 @@ exposes nine tools:
 | `submit_data` | Add algebraic data types |
 | `try_structure` | Dry-run a submission without modifying the theory |
 | `evaluate` | Evaluate an expression or verify a proposition via Z3 |
+| `simplify` | Simplify an expression via equality saturation (e-graphs) |
+| `simplify_deep` | Deep branch-aware simplification with interleaved expansion |
 | `describe_schema` | List everything currently loaded |
 | `list_session` | Show the history of agent submissions |
 | `load_theory` | Reset and load a saved theory |
@@ -188,18 +190,11 @@ The nullspace of a kernel is the set of flows it kills:
 
 ```kleis
 structure Nullspace {
-    operation in_null : GreenKernel -> Flow -> Bool
-    axiom null_def : ∀(G : GreenKernel, a : Flow).
-        implies(in_null(G, a), apply_kernel(G, a) = field_zero)
-    axiom null_intro : ∀(G : GreenKernel, a : Flow).
-        implies(apply_kernel(G, a) = field_zero, in_null(G, a))
-    axiom null_closed_add : ∀(G : GreenKernel, a b : Flow).
-        implies(is_admissible(G),
-            implies(and(in_null(G, a), in_null(G, b)),
-                in_null(G, flow_add(a, b))))
-    axiom null_closed_smul : ∀(G : GreenKernel, c : ℂ, a : Flow).
-        implies(is_admissible(G),
-            implies(in_null(G, a), in_null(G, flow_smul(c, a))))
+    operation in_nullspace : GreenKernel -> Flow -> Bool
+    axiom nullspace_intro : ∀(G : GreenKernel, a : Flow).
+        implies(apply_kernel(G, a) = field_zero, in_nullspace(G, a))
+    axiom nullspace_elim : ∀(G : GreenKernel, a : Flow).
+        implies(in_nullspace(G, a), apply_kernel(G, a) = field_zero)
 }
 ```
 
@@ -207,11 +202,11 @@ More derived theorems:
 
 ```
 evaluate: ∀(G : GreenKernel, a b : Flow).
-    implies(and(is_admissible(G), and(in_null(G, a), in_null(G, b))),
+    implies(and(is_admissible(G), and(in_nullspace(G, a), in_nullspace(G, b))),
         equiv(G, a, b))
 → ✅ VERIFIED (nullspace elements are projectively equivalent)
 
-evaluate: ∀(G : GreenKernel). in_null(G, flow_zero)
+evaluate: ∀(G : GreenKernel). in_nullspace(G, flow_zero)
 → ❌ UNKNOWN
 ```
 
@@ -220,7 +215,7 @@ to **admissible** kernels. The correct formulation is:
 
 ```
 evaluate: ∀(G : GreenKernel).
-    implies(is_admissible(G), in_null(G, flow_zero))
+    implies(is_admissible(G), in_nullspace(G, flow_zero))
 → ✅ VERIFIED
 ```
 
@@ -244,7 +239,7 @@ structure KernelComposition {
 ```
 evaluate: ∀(G1 G2 : GreenKernel).
     implies(and(is_admissible(G1), is_admissible(G2)),
-        in_null(compose_kernel(G1, G2), flow_zero))
+        in_nullspace(compose_kernel(G1, G2), flow_zero))
 → ✅ VERIFIED
 ```
 
@@ -499,6 +494,98 @@ walkthrough now performs legal reasoning. The substrate is the same:
 structures, axioms, Z3 verification. The domain changed; the method
 did not.
 
+## Simplification
+
+Large formulas — especially those produced by iterative Bellman pre-image
+calculations — can grow to hundreds of thousands of AST nodes. Passing them
+directly to Z3 can be expensive: Kleis definition expansion and subsequent
+solver reasoning can both contribute. An uninterpreted function does not itself
+have a body for Z3 to expand. The kleis-theory
+MCP provides two simplification tools that reduce formula size before
+verification.
+
+### `simplify` — Equality Saturation
+
+The basic simplifier sends an expression through an e-graph (equality
+saturation via the `egg` library). It applies rewrite rules for:
+
+- Boolean algebra (`true ∧ x → x`, `false ∨ x → x`, double negation)
+- Arithmetic identities (`x + 0 → x`, `x * 1 → x`)
+- Bitvector constant folding (`bvand(bvconst(5, 8), bvconst(3, 8)) → bvconst(1, 8)`)
+- Conditional elimination (`if true then a else b → a`)
+
+```
+simplify: logical_and(true, logical_or(false, x))
+→ x (6 → 1 nodes, saturated)
+```
+
+Parameters:
+
+| Parameter | Default | Purpose |
+|-----------|---------|---------|
+| `expression` | (required) | The Kleis expression to simplify |
+| `node_limit` | 100000 | Node limit per saturation run |
+| `iter_limit` | 10 | Maximum rewrite iterations |
+| `time_limit_secs` | 30 | Time limit per saturation run; not a whole-call deadline |
+
+The MCP handler expands registered `define` bodies before invoking the e-graph
+simplifier. Uninterpreted operations remain symbolic. It also accepts a
+`keep_opaque` array of definition names to preserve during expansion.
+
+**Schema discrepancy (2026-12-11):** the advertised MCP schema still describes
+10,000 nodes and 5 seconds and omits `keep_opaque`. The table above describes
+actual handler defaults. Source/schema reconciliation remains outstanding.
+
+The pipeline also removes vacuous quantifiers, can introduce Skolem witnesses,
+and recovers shared expressions as `let` bindings. Its result is a transformed
+expression, not a proof certificate. Quantifier scope and witness dependencies
+require review; Skolemization is not ordinary logical equivalence.
+The tools require `egg-simplify`, currently enabled by default.
+
+### `simplify_deep` — Branch-Aware Simplification
+
+When `simplify` is not enough — because the formula contains deeply nested
+function calls that hide arithmetic under layers of composition — use
+`simplify_deep`. This tool implements a fused expand-decompose-simplify
+walker (ADR-038):
+
+1. **Walk** the expression tree depth-first, post-order
+2. **Decompose** at logical boundaries (∧, ∨, ¬, →, quantifiers, conditionals, let-bindings)
+3. **Expand** function calls on demand (substitute parameters into the body)
+4. **Simplify** arithmetic leaf chunks via `egg`
+5. **Reassemble** the simplified branches
+
+Functions in the `opaque` set are never expanded — they represent
+domain-specific state that should remain symbolic (e.g., board state
+accessors in a game theory formalization).
+
+```
+simplify_deep: k2_place_bv(bvconst(1, 3))
+  opaque: ["depth_bv", "stack_bv", "surface_bv", "reserve_bv", "ply_count_bv", "to_move_bv"]
+→ 4 → 189357 nodes (489 egg calls, 246 expansions, depth 47)
+```
+
+Branch-wise processing avoids submitting the entire expansion to one e-graph,
+but it does **not** establish a global memory bound. Expanded output, retained
+branches and cache entries still consume memory, and output can grow. The
+example above records an earlier run, not a benchmark rerun for this revision.
+
+Parameters:
+
+| Parameter | Default | Purpose |
+|-----------|---------|---------|
+| `expression` | (required) | The Kleis expression to simplify |
+| `opaque` | `[]` | Functions that should never be expanded |
+| `node_limit` | 10000 | Maximum e-graph nodes per leaf chunk |
+| `iter_limit` | 10 | Maximum rewrite iterations per leaf chunk |
+| `time_limit_secs` | 5 | Time limit per saturation run within a leaf chunk |
+
+Limits apply to individual e-graph runs, not the entire traversal. A chunk can
+run saturation again after Skolemization. For large formulas, `simplify_deep`
+may take minutes or hours. When running
+via the MCP, use the shell-pipe technique to avoid client-side timeouts
+(see the long-running MCP operations skill).
+
 ## What Makes This Different
 
 ### From a Chat About Math
@@ -506,7 +593,7 @@ did not.
 A language model can talk about admissible kernels all day. It can generate
 plausible-sounding theorems. But it cannot **verify** them. With kleis-theory,
 every claim the agent makes passes through Z3. When the agent proposed
-`in_null(G, flow_zero)` without the admissibility precondition, Z3 said no.
+`in_nullspace(G, flow_zero)` without the admissibility precondition, Z3 said no.
 The agent had to correct its reasoning.
 
 ### From a Traditional Proof Assistant
@@ -588,10 +675,10 @@ From the axioms of admissible kernels, Z3 derived:
 | 1 | `equiv(G, a, a)` — reflexivity | ✅ Verified |
 | 2 | `equiv(G, a, b) → equiv(G, b, a)` — symmetry | ✅ Verified |
 | 3 | `equiv(G, a, b) ∧ equiv(G, b, c) → equiv(G, a, c)` — transitivity | ✅ Verified |
-| 4 | `in_null(G, a) ∧ in_null(G, b) → equiv(G, a, b)` — null equivalence | ✅ Verified |
-| 5 | `is_admissible(G) → in_null(G, flow_zero)` — zero in nullspace | ✅ Verified |
+| 4 | `in_nullspace(G, a) ∧ in_nullspace(G, b) → equiv(G, a, b)` — null equivalence | ✅ Verified |
+| 5 | `is_admissible(G) → in_nullspace(G, flow_zero)` — zero in nullspace | ✅ Verified |
 | 6 | Composed admissible kernels preserve nullspace of zero | ✅ Verified |
-| 7 | `in_null(G, flow_zero)` without admissibility precondition | ❌ Unknown |
+| 7 | `in_nullspace(G, flow_zero)` without admissibility precondition | ❌ Unknown |
 
 The "Unknown" in row 7 is not a bug — it's Z3 correctly identifying that the
 axioms don't support the claim as stated. This kind of feedback is what makes
@@ -607,7 +694,7 @@ scripts/theory.sh off     # Disable
 scripts/theory.sh status  # Check
 ```
 
-When enabled, the nine tools become available to the AI agent in Cursor.
+When enabled, the eleven tools become available to any MCP client.
 
 ## What's Next
 

@@ -1,0 +1,813 @@
+// =============================================================================
+// Sector Dynamics and Causal Realization:
+// Lorentzian--Riesz Factorization in Maxwell Theory and QED
+// =============================================================================
+//
+// DRAFT PAPER SOURCE
+//
+// Formal source ledgers (frozen):
+//   theories/riesz_factorization.kleis            110/110 Z3-verified
+//   theories/qed_projection.kleis                   7/7 Z3-verified
+//   theories/pot_virtual_work_stability.kleis      83/83 Z3-verified
+//   docs/papers/pot_abstract_kq_framework_paper.kleis 24 structural examples
+//
+// Authoring order followed deliberately:
+//   PASS 1: Sections 3--6 (mathematical middle) were drafted first.
+//   PASS 2: Sections 1--2 and 7--8 were then written around the earned results.
+//
+// The paper does NOT duplicate the 193 examples in the frozen ledgers.
+// It extracts their paper-level claims and records provenance explicitly:
+//   [STD/QFT]    standard QFT or PDE input
+//   [POT]        claim specific to the POT / K--Q interpretation
+//   [KLEIS/Z3]   structural consequence verified in the frozen ledger
+//   [SCOPE]      explicit limitation / non-claim
+//
+// Organizing equation:
+//
+//     O_phys = Q ∘ R^± ∘ A_sector
+//
+// The main thesis is a separation of roles, not a universal factorization
+// theorem for all physical theories.
+//
+// Pipeline:
+//   kleis test --raw-output --example compile \
+//       docs/papers/pot_causal_realization_paper.kleis \
+//       > docs/papers/pot_causal_realization_paper.typ
+//   typst compile docs/papers/pot_causal_realization_paper.typ \
+//       docs/papers/pot_causal_realization_paper.pdf
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "stdlib/templates/arxiv_paper.kleis"
+
+// =============================================================================
+// Metadata
+// =============================================================================
+
+define paper_authors = [Author("Engin Atik", "1")]
+
+define paper_affiliations = [
+    Affiliation(1, "Kleis Research", "https://kleis.io")
+]
+
+define paper_abstract = "We study the role of Lorentzian--Riesz kernels inside the Projected Ontology Theory (POT) $K$--$Q$ architecture. The investigation began by asking whether the Lorentzian--Riesz layer itself performs the observable filtering assigned to $Q$. It does not: the Riesz factor and the observable projection are distinct operations. Instead, the analysis yields an explicit QED realization of the $K$--$Q$ architecture. Earlier stability and objecthood analysis showed that universal POT structure does not supply the invariant content that identifies a persistent object; the physical sector supplies that content while POT supplies admissible transport. Here we establish the dynamical analogue. Bare Lorentzian--Riesz coherence does not uniquely select a physical sector law. Instead, physical response kernels factor into sector content followed by causal realization. For Maxwell theory in flat Minkowski spacetime we recover $K_(J arrow.r A)^plus.minus = R_(2,Lambda^1)^plus.minus compose I$ and, using differential Green intertwining, $K_(J arrow.r F)^plus.minus = R_(2,Lambda^2)^plus.minus compose d$. QED provides the stress test. We separate the static regulator family $R_(-2s)^(\"stat\")$, the Feynman propagator, and the causal Riesz propagators $R_2^plus.minus$; prove same-order rigidity of the Ward-reduced radial operator; show that the regulator factor collapses to $R_0 = I$ as $s arrow.r 0$ while its tangent carries the logarithmic structure; and derive, in the transverse causal-response sector, $D_R = R_2^+ compose A_Pi^R$ and $D_A = R_2^- compose A_Pi^A$, conditional only on existence of the standard retarded/advanced Dyson solutions. For the Ward-reduced transverse sector we then construct the explicit observable projection $Q_(\"QED\") pi(q^2) = pi(q^2) - pi(0)$ (on-shell/Thomson subtraction), prove it is idempotent, and show that its transport through the Dyson map produces an idempotent induced projection on propagators. The resulting operator anatomy is $cal(O)_(\"phys\") = Q compose R^plus.minus compose A_(\"sector\")$: sector dynamics, causal realization, and observable projection are three distinct and independently necessary operations that compose. QED provides one of the clearest concrete realizations of the $K$--$Q$ framework."
+
+define paper_keywords = "Projected Ontology Theory, K-Q framework, Lorentzian Riesz distributions, causal Green operators, Maxwell theory, quantum electrodynamics, Dyson equation, microcausality, kernel factorization, formal verification"
+
+// =============================================================================
+// PASS 1 — MATHEMATICAL MIDDLE
+// Sections 3--6 are defined before the interpretive sections by design.
+// =============================================================================
+
+// =============================================================================
+// §3. Abstract Lorentzian--Riesz Factorization
+// =============================================================================
+
+define sec_factorization = ArxivSection("Abstract Lorentzian--Riesz Factorization",
+"We first isolate the operator algebra needed by the physical applications. The purpose of this section is deliberately modest. It does not claim that every physical response kernel factors through a Riesz operator. It states the consequences that follow _if_ such a factorization exists and distinguishes algebraic factorability from physical admissibility.
+
+Let
+
+$ A : X arrow.r Z, quad R : Z arrow.r Y, quad K : X arrow.r Y. $
+
+A right Riesz factorization has the ordered form
+
+$ K = R compose A. $
+
+The order matters: $A$ acts first and $R$ acts last. In the intended physical reading, $A$ carries sector-specific structure and $R$ supplies the causal realization. The reversed composition $A compose R$ is a different operator problem.
+
+=== Proposition 3.1: range necessity
+
+*[KLEIS/Z3; RF1/RF4.]* If $K = R compose A$, then every value of $K$ lies in the image of $R$:
+
+$ K = R compose A quad arrow.r quad op(\"im\")(K) subset.eq op(\"im\")(R). $
+
+This is necessary, not sufficient. Image inclusion can produce a set-theoretic choice of preimages, but it does not guarantee an admissible operator $A$ with the required continuity, support, covariance, bundle typing, or regularity. A right inverse on $op(\"im\")(R)$ gives a constructive factorization when that right inverse belongs to the admissible class; a parametrix gives only an approximate factorization with a controlled remainder.
+
+=== Proposition 3.2: lift nonuniqueness
+
+*[KLEIS/Z3; RF3.]* Define
+
+$ A tilde.op_R A' quad <==> quad R compose A = R compose A'. $
+
+This is an equivalence relation. If $R$ is linear and $N$ is a null perturbation with $R compose N = 0$, then $A' = A + N$ produces the same total kernel. The physically meaningful right factor is therefore generally an equivalence class of lifts rather than a unique operator representative. This observation will matter in QED, where reduced representatives and Lorentzian lifts need not be unique.
+
+=== Proposition 3.3: admissible factorization is stronger than algebraic factorization
+
+*[KLEIS/Z3; RF1.4, RF5.]* The implication
+
+$ op(\"im\")(K) subset.eq op(\"im\")(R) quad arrow.r quad \"admissible\" A \" with \" K = R compose A $
+
+is false without additional hypotheses. The obstruction harness used in the frozen ledger separates six gates: domain/type compatibility, range, causal support, covariance, bundle/interface structure, and the analytic Riesz class. This distinction prevents a formally correct factorization from being promoted automatically to a physically meaningful one.
+
+#block(stroke: 0.5pt, inset: 8pt, width: 100%)[
+*Factorability principle.* Set-theoretic factorability is not admissible operator factorability. The latter is the notion used throughout the Maxwell and QED applications.
+]
+
+=== Proposition 3.4: causal support inheritance
+
+Now specialize $R$ to a retarded or advanced Lorentzian--Riesz operator $R_alpha^plus.minus$. The genuine Riesz support statement is an inclusion:
+
+$ op(\"supp\")(R_alpha^plus.minus z) subset.eq J^plus.minus(op(\"supp\")(z)). $
+
+Therefore, if
+
+$ K^plus.minus = R_alpha^plus.minus compose A, $
+
+then
+
+$ op(\"supp\")(K^plus.minus f) subset.eq J^plus.minus(op(\"supp\")(A f)). $
+
+This is the support statement supplied by factorization alone. It does _not_ imply $op(\"supp\")(K f) subset.eq J^plus.minus(op(\"supp\") f)$ for an arbitrary nonlocal $A$. If the sector factor is support-nonincreasing,
+
+$ op(\"supp\")(A f) subset.eq op(\"supp\")(f), $
+
+or more generally if it is itself causal in the same orientation, then monotonicity and transitivity of $J^plus.minus$ give
+
+$ op(\"supp\")(K^plus.minus f) subset.eq J^plus.minus(op(\"supp\")(f)). $
+
+*[KLEIS/Z3; RF4.7--RF4.9.]* The frozen ledger represents every occurrence of $subset.eq$ by the explicit predicate `Sub`; an earlier equality-for-inclusion shortcut was rejected by the adversarial support audit.
+
+The abstract results above are intentionally representation-neutral. They tell us what a Riesz factorization would mean, what can obstruct it, and what causal support can be inherited. They do not yet tell us whether any nontrivial physical sector actually realizes the architecture, and they do not address the observable projection $Q$: factorization resolves the internal structure of $K$, not yet $Q$. Maxwell supplies the positive calibration for $K = R compose A$; QED will allow both the production factorization and the observable projection to be solved separately.")
+
+// =============================================================================
+// §4. Maxwell: The Positive Calibration
+// =============================================================================
+
+define sec_maxwell = ArxivSection("Maxwell Theory: The Positive Calibration",
+"Maxwell theory is the first calibration because the causal Green problem is already explicit. The result is simple enough to expose the division of labor without additional representation changes.
+
+=== 4.1 Gauge-fixed potential response
+
+Let $J$ and $A$ be compactly supported/source and potential 1-forms as appropriate. In Lorenz gauge $delta A = 0$, Maxwell's equation becomes
+
+$ square_1 A = J, $
+
+where $square_1 = d delta + delta d$ is the Hodge wave operator on 1-forms. On flat Minkowski spacetime, $square_1$ acts componentwise as the scalar d'Alembertian and its retarded/advanced Green operators coincide with the order-two causal Riesz operators on $Lambda^1$:
+
+$ G_1^plus.minus = R_(2,Lambda^1)^plus.minus. $
+
+*[STD/PDE.]* The Green-operator existence and causal support statements are standard on globally hyperbolic spacetimes; the explicit identification with the flat Riesz family is the Minkowski specialization.
+
+The current-to-potential response therefore has the factorization
+
+$ K_(J arrow.r A)^plus.minus = R_(2,Lambda^1)^plus.minus compose I. $
+
+*[KLEIS/Z3; MX2--MX4.]* This is the identity-factor positive control. It should not be read as saying that all electromagnetic content is contained in $R_2^plus.minus$. The sector still supplies the 1-form bundle, source conservation, gauge structure, the exterior derivative, and the physical identification of $A$ and $F$.
+
+=== 4.2 Field-strength response and differential intertwining
+
+The field strength is
+
+$ F = d A = d G_1^plus.minus J. $
+
+Abstract operator algebra alone does not permit us to commute $d$ past an arbitrary Green operator. Here the required relation is a genuine differential intertwining theorem. The Hodge wave operators satisfy
+
+$ d square_k = square_(k+1) d $
+
+by $d^2 = 0$. Uniqueness of retarded/advanced Green solutions then gives, on the appropriate globally hyperbolic domain,
+
+$ d G_k^plus.minus = G_(k+1)^plus.minus d. $
+
+*[STD/PDE.]* This is imported Green-hyperbolic theory, not a Z3-generated PDE theorem. In flat Minkowski spacetime $G_k^plus.minus = R_(2,Lambda^k)^plus.minus$, and hence
+
+$ d R_(2,Lambda^1)^plus.minus = R_(2,Lambda^2)^plus.minus d. $
+
+It follows that
+
+$ K_(J arrow.r F)^plus.minus = R_(2,Lambda^2)^plus.minus compose d. $
+
+*[KLEIS/Z3; MX5b.]* This is the first nontrivial physical factorization: the sector factor is the local differential operator $d$, while the Riesz factor is the causal Green realization.
+
+Because local differential operators do not enlarge support,
+
+$ op(\"supp\")(d omega) subset.eq op(\"supp\")(omega), $
+
+Proposition 3.4 yields
+
+$ op(\"supp\")(K_(J arrow.r F)^plus.minus J) subset.eq J^plus.minus(op(\"supp\")(J)). $
+
+*[KLEIS/Z3; MX7.]* Gauge invariance remains a distinct statement: $F[A+d chi]=F[A]$ follows from $d^2=0$, whereas residual gauge freedom _inside_ the Lorenz/Green sector additionally requires the homogeneous wave condition on $chi$. The theory ledger keeps these two equivalence notions separate.
+
+The Maxwell calibration can therefore be summarized as
+
+$ d_(\"sector\") + R_2^plus.minus{}_(\"causal\") quad arrow.r quad \"Maxwell field realization\". $
+
+This is already the dynamical analogue of the objecthood architecture developed in Section 1: the physical sector supplies characteristic content, while the universal causal structure constrains how that content is realized. Maxwell calibrates the production-kernel resolution $K = R compose A$. It does not yet address the observable projection $Q$, because Maxwell's classical linear response does not require a nontrivial counterterm quotient. QED will close the full $Q compose K$ structure.")
+
+// =============================================================================
+// §5. QED: The Stress Test
+// =============================================================================
+
+define sec_qed = ArxivSection("QED: The Stress Test",
+"QED is the decisive test for two reasons. First, several mathematically different objects can look superficially like the same Riesz structure, and the causal factorization emerges only after separating representation category, regulator structure, spectral dressing, Feynman boundary conditions, and retarded/advanced response. Second, QED is the sector where the observable projection $Q$ can be constructed explicitly, completing the full $K$--$Q$ anatomy that Maxwell left open. The section therefore has two goals: identify the correct Lorentzian causal factorization $K = R compose A$ (Sections 5.1--5.4), then construct the observable projection $Q_(\"QED\")$ and combine them into the complete $Q compose R compose A$ realization (Section 5.5). The failed identifications along the way are part of the result.
+
+=== 5.1 Three superficially similar Riesz appearances
+
+The initial QED audit did _not_ assume a factorization. It began from the existing ITCM/QFT composite representation
+
+$ K_(\"QFT\") = \"FP\" compose K_(\"ren\") compose K_(\"path\") $
+
+and asked whether it could lie in the image of a single Lorentzian causal $R_alpha^plus.minus$. The first answer was a category mismatch. The explicit ITCM operator acts on radial/Hankel variables after Dirac trace, Ward reduction, angular integration, and static reduction. It is therefore not the same kind of object as a spacetime retarded/advanced Green map. In particular, the reduction erases causal orientation:
+
+$ Pi_(\"red\")(R_alpha^+) = Pi_(\"red\")(R_alpha^-) = R_alpha^(\"stat\"). $
+
+*[KLEIS/Z3; QED1--QED2.]* The ITCM inner/outer regions are radial orderings, not retarded/advanced sectors. Reduced factorization can descend from a Lorentzian factorization under explicit composition compatibility, but the reverse lift is neither unique nor guaranteed by reduced data alone.
+
+This forces a distinction among three objects:
+
+$ R_(-2s)^(\"stat\"), quad D_F, quad R_2^plus.minus. $
+
+The first is a static/spectral Riesz family appearing in analytic regularization and ITCM representation. The second is the time-ordered Feynman propagator. The third pair are the retarded/advanced causal Green operators. The remainder of the QED section is largely the story of refusing to identify these three objects merely because they contain related quadratic denominators or boundary-value structures.
+
+=== 5.2 Reduced QED: static Riesz structure, same-order rigidity, and regulator collapse
+
+The ITCM multiplier contains the power $(-t^2)^s$. With the branch convention used in the bridge calculation,
+
+$ (-t^2)^s = (-1)^s t^(2s) = (-1)^s accent(R, tilde)_(-2s)^(\"stat\")(t). $
+
+Consequently the explicit ITCM transmutation operator has the Hankel-sandwiched form
+
+$ K_(\"QED\")^(\"ITCM\") = (-1)^s H_nu compose R_(-2s)^(\"stat\") compose H_mu. $
+
+Where $H_nu^(-1)$ is admissible, an output representation change exposes a literal right-Riesz form. This is a representation theorem at the reduced/static level; it is not yet a Lorentzian causal factorization.
+
+The next audit corrected an earlier interpretation of the Hankel orders. Standard Ward-reduced vacuum polarization has
+
+$ Pi_(mu nu)(q) = (q_mu q_nu - q^2 g_(mu nu)) Pi(q^2). $
+
+After radial reduction the interaction dependence is spectral multiplication:
+
+$ K_nu = H_nu^(-1) M_(Pi(k^2)) H_nu. $
+
+Since $H_nu$ diagonalizes the fixed Bessel operator $B_nu$ and multiplication operators commute,
+
+$ K_nu B_nu = B_nu K_nu. $
+
+*[KLEIS/Z3; QED6.3b.]* A nontrivial $Pi(k^2)$ therefore changes the spectral multiplier without changing Bessel order. The stronger rigidity statement uses the classical differential identity
+
+$ (B_mu-B_nu)f = ((mu-nu)/y) f', quad y > 0. $
+
+If an operator with nonconstant range intertwined both $B_nu$ and $B_mu$, then $mu=nu$. Thus $delta = mu-nu = 0$ is not merely a convenient baseline; under the stated nondegeneracy condition it is forced. The dimensional shift $nu(d)=d/2-1$ in $d=4-2 epsilon$ is a regulator effect and must not be reinterpreted as an interaction-induced order shift.
+
+Equal order eliminates the index-shift factor, but it does not eliminate QED spectral dressing. The pure ITCM power weight is
+
+$ T_s = H_nu^(-1) M_(k^(2s)) H_nu = R_(-2s)^(\"stat\"), $
+
+whereas the Ward-reduced QED operator is
+
+$ K_Pi = H_nu^(-1) M_(Pi(k^2)) H_nu. $
+
+If
+
+$ Pi(k^2) = k^(2s) a_s(k^2), $
+
+then
+
+$ K_Pi = R_(-2s)^(\"stat\") compose A_(Pi,s), quad
+  A_(Pi,s) = H_nu^(-1) M_(a_s) H_nu. $
+
+*[KLEIS/Z3; QED6.4.]* The implication $delta=0 arrow.r A_(Pi,s)=I$ is false. Pure-Riesz collapse requires the additional identity-factor premise.
+
+The QED-specific admissibility audit then produces an important endpoint result. For the on-shell/Thomson representative,
+
+$ F_(\"QED\")(rho) = integral_0^1 x(1-x) ln(1+rho x(1-x)) dif x, $
+
+with $F_(\"QED\")(0)=0$ and $F'_(\"QED\")(0)=1/30$. Hence $Pi_R(k^2)=C k^2+O(k^4)$ near zero and
+
+$ a_s(k^2) tilde.op C k^(2-2s). $
+
+The quotient is regular in the dimensional-regulator neighborhood $s arrow.r 0$. But the Riesz factor itself satisfies
+
+$ R_(-2s)^(\"stat\") arrow.r R_0 = I quad \"as\" quad s arrow.r 0. $
+
+*[KLEIS/Z3; QED6.5d.]* The factorization remains formally true at the endpoint but the Riesz staging factor has collapsed to the identity. What survives nontrivially from the regulator family is its tangent:
+
+$ k^(2s) = 1 + 2s ln k + O(s^2), quad
+  (partial / partial s) k^(2s)|_(s=0) = 2 ln k. $
+
+Equivalently, $partial_alpha R_alpha^(\"stat\")|_(alpha=0) = -ln k$. Thus the regulator family organizes the logarithmic one-loop analytic structure, but it is not the physical causal photon propagator.
+
+A further distinction reinforces the $K$--$Q$ anatomy. The Ward identity gives transversality but does not by itself impose $Pi(0)=0$. A constant scalar shift remains transverse. The clean quotient $Pi_R/k^(2s)$ depends on choosing the on-shell representative; adding a $Q$-null constant produces a $C_0 k^(-2s)$ term that is singular for $Re(s)>0$. Hence $Q$-equivalence of representatives and admissibility of a particular spectral quotient are different relations.
+
+=== 5.3 Boxed warning: Feynman is not a single causal Riesz member
+
+#block(stroke: 0.8pt, inset: 10pt, width: 100%)[
+*Feynman $eq.not$ retarded/advanced Riesz.* The free Feynman propagator uses the time-ordered $i epsilon$ prescription and is not equal to either single causal member: $D_0^F != R_2^+$ and $D_0^F != R_2^-$. Therefore the standard Dyson factorization $D_(\"eff\")^F = D_0^F compose A_Pi^F$ is physically meaningful QED but is not, by itself, a Lorentzian causal Riesz factorization.
+]
+
+*[KLEIS/Z3; QED6.6b-1/b-2.]* This distinction is essential. The positive causal theorem must be proved in the retarded/advanced response category rather than inferred from the Feynman representation.
+
+=== 5.4 Retarded and advanced QED: the principal application theorem
+
+Let the local electromagnetic current be $j^mu(x) = e bar(psi)(x) gamma^mu psi(x)$. The retarded polarization response is, up to sign convention,
+
+$ Pi_R^(mu nu)(x-y) = -i theta(x^0-y^0) lr(chevron.l [j^mu(x),j^nu(y)] chevron.r). $
+
+*[STD/QFT.]* Microcausality of local observables gives vanishing commutators at spacelike separation. Together with the step function this implies
+
+$ op(\"supp\")(Pi_R) subset.eq J^+(0), quad op(\"supp\")(Pi_A) subset.eq J^-(0). $
+
+Assume the standard retarded/advanced Dyson solutions exist. The retarded equation is
+
+$ D_R = D_(0R) + D_(0R) compose Pi_R compose D_R. $
+
+Factor the free response on the left and define
+
+$ A_Pi^R = I + Pi_R compose D_R. $
+
+Then
+
+$ D_R = D_(0R) compose A_Pi^R. $
+
+The advanced branch is identical with orientation reversed:
+
+$ A_Pi^A = I + Pi_A compose D_A, quad D_A = D_(0A) compose A_Pi^A. $
+
+Because the identity is local and $Pi_R,D_R$ are retarded, the support-of-composition and support-of-sum rules give
+
+$ op(\"supp\")(A_Pi^R f) subset.eq J^+(op(\"supp\") f). $
+
+Likewise,
+
+$ op(\"supp\")(A_Pi^A f) subset.eq J^-(op(\"supp\") f). $
+
+*[KLEIS/Z3; QED6.6c-1--c-4A.]* The support ledger uses an explicit inclusion predicate and verifies both orientations independently.
+
+In the transverse massless sector of flat Minkowski spacetime,
+
+$ D_(0R) = R_2^+, quad D_(0A) = R_2^-. $
+
+Therefore
+
+#block(stroke: 0.8pt, inset: 10pt, width: 100%)[
+*QED causal Riesz factorization.*
+$ D_R = R_2^+ compose A_Pi^R, quad D_A = R_2^- compose A_Pi^A. $
+]
+
+This is the positive Lorentzian result. It comes from standard QED microcausality plus causal Dyson response, not from interpreting the ITCM radial split as a causal decomposition.
+
+*[SCOPE.]* We do not claim a new proof of nonperturbative existence of the exact $D_R$ or $D_A$. The theorem is a factorization and support statement conditional on existence of the standard causal Dyson solution. We also do not identify the Feynman propagator with either causal Riesz member.
+
+=== 5.5 The explicit QED observable projection
+
+Having resolved the production kernel as $K_(\"QED\")^plus.minus = R_2^plus.minus compose A_Pi^plus.minus$, we now construct the observable projection $Q_(\"QED\")$ that completes the $K$--$Q$ anatomy.
+
+*Ward-reduced null directions.* Ward reduction gives the transverse form
+
+$ Pi_(mu nu)(q) = P_(mu nu)(q) pi(q^2), quad P_(mu nu)(q) := q_mu q_nu - q^2 g_(mu nu). $
+
+The existing QED bridge identifies the observationally null directions in this sector: a constant scalar shift $pi(q^2) arrow.bar pi(q^2)+C$ produces a local transverse counterterm $C P_(mu nu)$ that is invisible to physical observables. Thus
+
+$ cal(C)_T := { C P_(mu nu) : C in CC } $
+
+and
+
+$ ker Q_(\"QED\") = cal(C)_T. $
+
+The fundamental POT projection is the quotient map
+
+$ Q_(\"QED\") : pi(q^2) arrow.bar [pi(q^2)] quad mod CC. $
+
+*On-shell section.* Define evaluation at zero $E_0 pi := pi(0)$ and the on-shell subtraction operator
+
+$ S_(\"OS\") := I - E_0. $
+
+The following algebraic properties are verified by Z3:
+
++ *Idempotence (QED-Q1).* $S_(\"OS\")^2 = S_(\"OS\")$, because $S_(\"OS\") compose S_(\"OS\")(pi) = (pi - pi(0)) - E_0(pi - pi(0)) = (pi-pi(0)) - 0 = S_(\"OS\") pi$.
+
++ *Kernel (QED-Q2/Q2b).* $ker S_(\"OS\") = CC$: $S_(\"OS\") pi = 0$ if and only if $pi = E_0 pi$, i.e. $pi$ is constant.
+
++ *Image (QED-Q3a/Q3b).* $op(\"im\") S_(\"OS\") = {pi : pi(0) = 0}$: $E_0(S_(\"OS\") pi) = 0$ for all $pi$, and conversely $pi(0)=0$ implies $S_(\"OS\") pi = pi$.
+
+*[KLEIS/Z3; QED-Q1--Q3b.]* All five algebraic properties verified in `theories/qed_projection.kleis`.
+
+The canonical representative map is therefore
+
+#block(stroke: 0.8pt, inset: 10pt, width: 100%)[
+$ (Q_(\"QED\") pi)(q^2) = pi(q^2) - pi(0). $
+]
+
+This is Thomson/on-shell subtraction. Strictly, $S_(\"OS\")$ is a section of the quotient $cal(F)_T slash cal(C)_T arrow.r cal(F)_T$, not the quotient map itself. The distinction matters when comparing on-shell, $overline(\"MS\")$, or other renormalization schemes.
+
+*Induced projection on propagators.* Define the Dyson/Riesz map
+
+$ Phi^plus.minus(pi) := R_2^plus.minus compose (I - pi^plus.minus R_2^plus.minus)^(-1). $
+
+The induced projection is
+
+$ Q_D^plus.minus(Phi^plus.minus(pi)) := Phi^plus.minus(S_(\"OS\") pi). $
+
+If $Phi^plus.minus$ is invertible on its domain,
+
+$ Q_D^plus.minus = Phi^plus.minus compose S_(\"OS\") compose (Phi^plus.minus)^(-1), $
+
+and idempotence follows immediately from $S_(\"OS\")^2 = S_(\"OS\")$.
+
+*[KLEIS/Z3; QED-Q4.]* $Q_D^2 = Q_D$ verified.
+
+*[KLEIS/Z3; QED-Q5.]* If $pi(0)=0$ (already on-shell), then $Q_D(Phi(pi))=Phi(pi)$: the on-shell representative is a fixed point.
+
+The full QED observable architecture is therefore
+
+#block(stroke: 0.9pt, inset: 12pt, width: 100%)[
+$ cal(O)_(\"QED\")^plus.minus = Q_D^plus.minus compose R_2^plus.minus compose A_Pi^plus.minus. $
+]
+
+This is not a stipulated decomposition. Each layer is independently necessary: removing $A_Pi$ loses interaction dressing; removing $R_2^plus.minus$ loses causal propagation; removing $Q_D$ loses the distinction between formal representatives and observable content.")
+
+// =============================================================================
+// §6. Main theorem / synthesis
+// =============================================================================
+
+define sec_synthesis = ArxivSection("Two Theorems: Causal Realization and the $K$--$Q$ Anatomy",
+"The Maxwell and QED analyses support two nested results. The first resolves the production kernel. The second completes the full observable pipeline. Neither is a universal theorem that every physical theory must factor in this way. Both are positive realization theorems for the response sectors actually analyzed here.
+
+=== Theorem 6.1: Causal realization of production kernels
+
+*[POT synthesis from STD/QFT/PDE + KLEIS/Z3 consequences.]* In flat Minkowski spacetime:
+
+- the Lorenz-gauge Maxwell potential response satisfies $K_(J arrow.r A)^plus.minus = R_(2,Lambda^1)^plus.minus compose I$;
+- the Maxwell field-strength response satisfies $K_(J arrow.r F)^plus.minus = R_(2,Lambda^2)^plus.minus compose d$;
+- conditional on existence of the standard transverse retarded/advanced Dyson solutions, QED satisfies $D_R = R_2^+ compose A_Pi^R$ and $D_A = R_2^- compose A_Pi^A$, with $A_Pi^R$ retarded and $A_Pi^A$ advanced.
+
+Thus each analyzed physical response kernel has the form
+
+$ K_(\"phys\")^plus.minus = R_2^plus.minus compose A_(\"sector\")^plus.minus $
+
+with the appropriate bundle typing and causal orientation. This resolves the production side of the $K$--$Q$ framework.
+
+=== Theorem 6.2: QED $K$--$Q$ realization
+
+*[KLEIS/Z3; QED-Q1--Q5.]* In the Ward-reduced transverse QED sector, the observable projection is realized explicitly. Define the on-shell subtraction operator
+
+$ S_(\"OS\") = I - E_0, quad (S_(\"OS\") pi)(q^2) = pi(q^2) - pi(0). $
+
+Then $S_(\"OS\")$ is idempotent, $ker S_(\"OS\") = CC$ (constants), and $op(\"im\") S_(\"OS\") = {pi : pi(0)=0}$. Transport through the Dyson map $Phi^plus.minus$ gives the induced projection
+
+$ Q_D^plus.minus = Phi^plus.minus compose S_(\"OS\") compose (Phi^plus.minus)^(-1), $
+
+which is idempotent on the propagator space. Therefore
+
+#block(stroke: 0.9pt, inset: 12pt, width: 100%)[
+*QED $K$--$Q$ realization.*
+$ cal(O)_(\"QED\")^plus.minus = Q_D^plus.minus compose R_2^plus.minus compose A_Pi^plus.minus. $
+]
+
+This is the principal theorem of the paper. Each layer is independently necessary and plays a distinct role:
+
+$ A_Pi^plus.minus : \"interaction/self-energy dressing (sector content)\", $
+
+$ R_2^plus.minus : \"Lorentzian causal propagation (causal realization)\", $
+
+$ Q_D^plus.minus : \"quotient by local transverse counterterm directions (observable projection)\". $
+
+The strict separation
+
+$ A_Pi^plus.minus eq.not R_2^plus.minus eq.not Q_D^plus.minus $
+
+is not an axiom but an output: removing any layer changes the mathematical task. Removing $A_Pi$ loses interaction dressing. Removing $R_2^plus.minus$ loses causal propagation. Removing $Q_D$ loses the distinction between formal representatives and observable content.
+
+=== Instantiation table
+
+#table(
+  columns: (1.1fr, 1.0fr, 1.0fr, 0.9fr),
+  inset: 6pt,
+  [*Response*], [*$A_(\"sector\")$*], [*$R^plus.minus$*], [*$Q$*],
+  [$J arrow.r A$ (Maxwell)], [$I$], [$R_(2,Lambda^1)^plus.minus$], [---],
+  [$J arrow.r F$ (Maxwell)], [$d$], [$R_(2,Lambda^2)^plus.minus$], [---],
+  [$D_R$ (QED)], [$A_Pi^R$], [$R_2^+$], [$Q_D^+$],
+  [$D_A$ (QED)], [$A_Pi^A$], [$R_2^-$], [$Q_D^-$],
+)
+
+Maxwell calibrates Result I. QED realizes both Result I and Result II.
+
+=== Four jobs that QED forces apart
+
+QED makes the separation especially sharp because four operations that can look similar in formulas perform different jobs:
+
+$ R_(-2s)^(\"stat\") : \"analytic-regulator family\", $
+
+$ partial_s R_(-2s)|_0 : \"logarithmic one-loop tangent\", $
+
+$ R_2^plus.minus : \"physical causal photon propagation\", $
+
+$ Q_D^plus.minus : \"observable equivalence / projection\". $
+
+The first collapses to $R_0=I$ at the physical regulator endpoint; the second retains the logarithmic analytic information; the third carries retarded/advanced propagation; the fourth identifies formal representatives that yield the same observable content. None can be substituted for another without changing the mathematical task.
+
+The production kernel $K$ need not be primitive; the sectors studied here resolve it into a sector factor and a causal Riesz factor, $K = R^plus.minus compose A_(\"sector\")$. The abstract framework already distinguished $ker(K)$ from $ker(Q)$: the former contains theory inputs the production kernel does not activate, while the latter contains formal expressions erased by observable projection. The present factorization goes one level deeper without collapsing that distinction. Riesz causal realization belongs to the production side of the pipeline; it does not replace the observable projection.")
+
+// Figure/Table elements for the mathematical middle
+
+define table_realizations = ArxivTable(
+    "tab:realizations",
+    "Instantiations of the sector-factor plus Riesz-realization architecture in the two physical theories analyzed here.",
+    "table(\n  columns: (1.15fr, 1.0fr, 1.15fr, 0.9fr),\n  inset: 6pt,\n  [*Response*], [*Sector factor*], [*Riesz factor*], [*Status*],\n  [$J arrow.r A$ (Maxwell)], [$I$], [$R_(2,Lambda^1)^plus.minus$], [derived],\n  [$J arrow.r F$ (Maxwell)], [$d$], [$R_(2,Lambda^2)^plus.minus$], [derived],\n  [$D_R$ (QED)], [$A_Pi^R$], [$R_2^+$], [derived#super[\*]],\n  [$D_A$ (QED)], [$A_Pi^A$], [$R_2^-$], [derived#super[\*]],\n)"
+)
+
+// =============================================================================
+// PASS 2 — INTERPRETIVE / MOTIVATIONAL LAYER
+// =============================================================================
+
+// =============================================================================
+// §1. Introduction
+// =============================================================================
+
+define sec_intro = ArxivSection("Introduction: From \"Stability of What?\" to \"Dynamics from Where?\"",
+"This paper grew out of two failed attempts to make universal structure do more work than the mathematics allowed.
+
+The first began as a stability program. Starting from the POT action and Green-operator structure, one can formulate legitimate notions of spectral, variational, finite-energy, and forced-response stability. But those predicates do not answer a logically prior question: _stability of what?_ The frozen virtual-work/objecthood ledger resolved that question by separating invariant content from admissible transport. The physical sector supplies an invariant $I$ capable of identifying the persistent class; POT supplies admissible transport $T$; persistence is the statement
+
+$ I(T m) = I(m). $
+
+Thus the objecthood result is
+
+$ I_(\"sector\") + T_(\"POT\") arrow.r \"persistent identity\". $
+
+Stability then asks whether manifestations of an already identified class remain viable under perturbation. Identity is not manufactured by the stability predicate itself.
+
+The second attempt concerned dynamics. Lorentzian--Riesz kernels carry striking causal and analytic structure: light-cone support, retarded/advanced orientation, recursion through the wave operator, homogeneity, and analytic continuation. It was natural to ask whether sufficiently strong coherence of this universal family might generate the physical field dynamics. The direct route closed negatively. The universal principal/causal structure does not uniquely fix lower-order sector physics, and free Riesz coherence by itself does not select a Maxwell, QED, scalar-potential, or other sector law.
+
+These two negative results suggested a parallel architecture:
+
+$ I_(\"sector\") + T_(\"POT\") arrow.r \"persistent identity\", $
+
+$ A_(\"sector\") + R_(\"POT\")^plus.minus arrow.r \"causal physical realization\". $
+
+The present paper asks whether that second line can be made mathematically precise in actual field theories.
+
+A separate motivation was even more direct. In earlier $K$--$Q$ work, $K$ denotes a production kernel and $Q$ an observable projection. In perturbative QFT, $Q$ is responsible for identifying formal representatives that differ only by unobservable local or scheme-dependent content. Because Riesz analytic continuation can reorganize singular expressions into well-defined distributions, we asked whether the Lorentzian--Riesz layer might itself be doing some of the filtering attributed to $Q$.
+
+The answer is *no*. Riesz structure and observable projection perform different operations. But pursuing that possibility forced us to identify what the Riesz layer _is_ doing. The answer is causal realization. The production kernel can then be resolved further as
+
+$ K_(\"phys\") = R^plus.minus compose A_(\"sector\"), $
+
+so that the full observable pipeline becomes
+
+$ cal(O)_(\"phys\") = Q compose R^plus.minus compose A_(\"sector\"). $
+
+The contribution of this paper is therefore not merely an operator factorization. We do not merely resolve the QED production kernel into sector and causal factors. In the Ward-reduced transverse sector we also construct the observable projection explicitly:
+
+$ Q_(\"QED\") pi(q^2) = pi(q^2) - pi(0), $
+
+obtaining a complete realization of the POT $K$--$Q$ pipeline. Maxwell provides the clean calibration of the production side $K = R compose A$. QED closes both problems: it identifies the causal sector factorization _and_ the observable projection, yielding the full architecture
+
+$ cal(O)_(\"QED\")^plus.minus = Q_D^plus.minus compose R_2^plus.minus compose A_Pi^plus.minus $
+
+with all three layers given explicit mathematical content.
+
+The paper is organized accordingly. Section 2 states the kinematical non-generation result that motivates factorization. Section 3 develops the abstract factorization and causal-support consequences. Section 4 treats Maxwell as a calibration of the production-kernel resolution $K = R compose A$. Section 5 treats QED: it derives the retarded/advanced Riesz factorization, then constructs the explicit observable projection $Q_(\"QED\")$ and its induced propagator projection $Q_D^plus.minus$. Section 6 assembles the resulting two-level theorem structure. Sections 7--8 return to the original infinity question, representation versus ontology, explicit non-claims, and the limited outlook.")
+
+// Figure 1: objecthood/dynamics parallel
+
+define fig_parallel = ArxivFigure(
+    "fig:parallel",
+    "Parallel division of labor obtained independently from the objecthood and causal-realization programs. Sector content supplies what is preserved or propagated; POT supplies admissible transport or causal realization.",
+    "table(\n  columns: (1fr, 1fr),\n  inset: 9pt,\n  align: center,\n  [*Objecthood*], [*Dynamics*],\n  [$I_(\"sector\")$], [$A_(\"sector\")$],\n  [+], [+],\n  [$T_(\"POT\")$], [$R_(\"POT\")^plus.minus$],\n  [$arrow.b$], [$arrow.b$],\n  [persistent identity], [causal physical realization],\n)"
+)
+
+// =============================================================================
+// §2. Negative result
+// =============================================================================
+
+define sec_negative = ArxivSection("The Negative Result: Riesz Is Not a Sector-Law Generator",
+"The factorization program is motivated by a negative theorem, not by an initial philosophical stipulation.
+
+=== 2.1 Lower-order freedom and the stability obstruction
+
+In the real linear scalar sector, the POT action analysis yields a normally hyperbolic operator whose principal causal structure is fixed while a lower-order term remains sector-dependent. In a static splitting one may write schematically
+
+$ P = square_g - U quad arrow.r quad accent(u, dot.double) + A u = 0, $
+
+with $A=A^dagger$ on the spatial Hilbert space. The stability ledger classifies homogeneous behavior by $op(\"inf\") sigma(A)$: a positive gap gives coercive bounded evolution, zero modes or gapless spectrum give marginal behavior, and negative spectrum produces exponential instability. Yet the same POT-derived principal symbol is compatible with different lower-order choices $U$ and hence with all of these spectral classes.
+
+*[POT + KLEIS/Z3; frozen virtual-work ledger.]* Therefore
+
+$ \"universal POT kinematics\" quad !=> quad \"sign\"(op(\"inf\") sigma(A)). $
+
+The result is a sector-freedom obstruction: universal causal geometry does not select the lower-order physics that determines the spectral class.
+
+=== 2.2 Kinematical Non-Generation Principle
+
+The Riesz-dynamics investigation reached the same boundary from another direction. Preserving the free Lorentzian--Riesz recursion and its universal coefficient identities does not generate an additional equation for an arbitrary connection or sector field. The lesson is not that Riesz kernels are physically irrelevant. It is that their universal coherence is kinematical.
+
+#block(stroke: 0.7pt, inset: 10pt, width: 100%)[
+*Kinematical Non-Generation Principle.* Bare Lorentzian--Riesz geometry and universal Riesz-family coherence do not, by themselves, uniquely determine the physical sector operator that supplies a field law or interaction dressing.
+]
+
+The distinction that drives the rest of the paper is therefore
+
+$ \"not the source of the law\" quad != quad \"not part of physical propagation\". $
+
+Once a normally hyperbolic physical operator is specified, its retarded/advanced Green operators can be precisely the Riesz members $R_2^plus.minus$ in flat Minkowski spacetime. The Riesz factor is then dynamically indispensable as the causal response kernel even though it did not uniquely generate the sector law.
+
+This is why the next question is factorization rather than further recursion. If the universal Riesz family does not manufacture Maxwell or QED dynamics, can a physical sector operator $A_(\"sector\")$ feed a Riesz causal stage so that the total response has the form
+
+$ K_(\"phys\")^plus.minus = R^plus.minus compose A_(\"sector\")? $
+
+And if so, can the observable projection $Q$ also be exhibited explicitly, yielding the complete $K$--$Q$ anatomy
+
+$ cal(O)_(\"phys\") = Q compose R^plus.minus compose A_(\"sector\")? $
+
+Maxwell answers the first question positively. QED answers both: it provides the causal sector factorization _and_ the explicit observable projection, with the exact admissibility and provenance qualifications stated in Sections 3--5.")
+
+// =============================================================================
+// §7. Discussion
+// =============================================================================
+
+define sec_discussion = ArxivSection("Discussion",
+"=== 7.1 From the infinity question to an explicit observable projection
+
+The project began with the possibility that Lorentzian--Riesz kernels might themselves perform some of the observable filtering attributed to $Q$. The factorization analysis rejects that identification.
+
+Riesz analytic continuation can make singular geometric and spectral structure mathematically well-defined. In the QED regulator family it also explains why logarithms appear as tangent directions at the identity member. But none of these operations is the same as identifying two formal representatives as observationally equivalent. That latter role belongs to $Q$.
+
+The distinction is visible directly in QED. A $Q$-null constant shift of the scalar vacuum polarization can leave the observable class unchanged while changing the regularity of the quotient $Pi/k^(2s)$. Thus the operation used to expose a particular Riesz factor is not invariant under all $Q$-equivalent representative changes. Conversely, the endpoint $R_(-2s)^(\"stat\") arrow.r R_0=I$ shows that the regulator Riesz member can become trivial while nontrivial observable projection remains necessary.
+
+The earlier $K$--$Q$ framework distinguished $ker(K)$, $ker(Q)$, and $ker(Q compose K)$ as different spaces. The present paper strengthens rather than weakens that distinction. Riesz causal realization is internal to the production side $K=R compose A$; $Q$ acts afterward on formal output. The architecture is therefore not $R approx Q$ but
+
+$ cal(O) = Q compose (R compose A). $
+
+Moreover, in the Ward-reduced transverse QED sector, the present work supplies an explicit formula for $Q$:
+
+$ Q_(\"QED\") pi(q^2) = pi(q^2) - pi(0), $
+
+with $ker Q_(\"QED\") = {C P_(mu nu) : C in CC}$, the local transverse counterterm directions. This transforms the original question from a merely negative answer into a constructive one. The Riesz layer does not do $Q$'s job --- but we can now say precisely what $Q$'s job is, and write it down as an idempotent projector whose kernel, image, and transport through the Dyson map are all Z3-verified. The answer to the original motivation can be stated formulaically:
+
+$ R_(-2s)^(\"stat\") : \"organizes analytic continuation\", $
+
+$ R_2^plus.minus : \"provides causal propagation\", $
+
+$ Q_(\"QED\") = I - E_0 : \"removes the local transverse null direction\". $
+
+These are three different operations. The original question asked whether the first or third might be the same as the second. They are not, and the paper's architecture is richer for having established why.
+
+This resolves the motivating question without requiring the stronger claim that every divergence is merely a Riesz singularity or that every renormalization operation can be replaced by Riesz continuation.
+
+=== 7.2 Representation versus ontology: Feynman and Picard--Lefschetz
+
+The present factorization also clarifies where representation-dependent QFT machinery can enter. A sector factor $A_(\"sector\")$, or more generally the production side of $K$, may admit a Feynman/path-integral representation. In previous POT work the path-integral kernel was further decomposed by Picard--Lefschetz theory into thimble contributions, schematically $K_(\"PI\") = sum_sigma n_sigma K_sigma$, with physical content associated with the total kernel rather than a particular decomposition. The present paper does *not* prove that this entire structure equals the $A_(\"sector\")$ appearing in the Maxwell/QED causal factorizations, nor does it identify a unique ontological status for the Feynman representation. Establishing representation-class invariance of the present Riesz factorization is the deferred RF10 problem. For current purposes the safe conclusion is narrower: path-integral and thimble machinery can belong to a representation of sector/production content without becoming the universal causal Riesz factor or the observable projection $Q$.
+
+=== 7.3 Explicit non-claims
+
+#block(stroke: 0.7pt, inset: 10pt, width: 100%)[
+*What this paper does not claim.*
+
+- *Verified factorization $eq.not$ universal factorization theorem.* Maxwell and transverse causal QED are positive sectors, not a classification of all physical theories.
+- *Causal realization $eq.not$ generation of sector dynamics.* $R_2^plus.minus$ can be the physical Green response without uniquely selecting the operator it inverts.
+- *Analytic continuation $eq.not$ observable projection.* $R_(-2s)$ and $Q$ perform different mathematical jobs.
+- *Feynman representation $eq.not$ retarded/advanced response.* $D_F$ is not a single $R_2^+$ or $R_2^-$ member.
+- *Empirical adequacy or representational usefulness $eq.not$ ontological primacy.* Path-integral, ITCM, Hankel, and Dyson representations are mathematical descriptions whose ontological interpretation requires additional argument.
+- *Explicit $Q_(\"QED\")$ here $eq.not$ universal projection for all QED observables.* The projector $Q_(\"QED\") = I - E_0$ is established for the Ward-reduced transverse vacuum-polarization sector. It is not claimed to be the universal observable projection for every QED $n$-point function or scattering observable.
+]
+
+These distinctions are not editorial cautions added after the fact. Each was forced by a concrete failed implication or category mismatch in the formal development. The division of labor in $Q compose R compose A$ is therefore an output of the investigation, not an axiom with which it began.")
+
+// =============================================================================
+// §8. Scope and outlook
+// =============================================================================
+
+define sec_outlook = ArxivSection("Scope and Outlook",
+"The immediate result is deliberately narrow but constructive. Maxwell and the transverse retarded/advanced QED photon response realize the sector-factor plus Lorentzian--Riesz architecture. In QED, the observable projection is additionally constructed explicitly, yielding a complete realization of the $K$--$Q$ pipeline:
+
+$ cal(O)_(\"QED\")^plus.minus = Q_D^plus.minus compose R_2^plus.minus compose A_Pi^plus.minus, quad Q_(\"QED\") = I - E_0. $
+
+The galactic-gravity Riesz sector is not analyzed here. Its multi-order kernel, semigroup reduction, and possible staging multiplicity raise a distinct problem and should be treated separately rather than mixed into the Maxwell/QED response theorem.
+
+Three extensions are natural.
+
+First, the representation-invariance problem should be completed. The QED analysis already distinguishes invertible representation changes from noninvertible static reduction; RF10 should determine precisely when a Riesz-factorability statement descends to an admissible representation class, including Feynman/path-integral and Picard--Lefschetz descriptions.
+
+Second, the non-abelian case should be tested. Maxwell's local factor $d$ and QED's abelian current response are unusually clean. Yang--Mills introduces self-coupling, ghosts, gauge fixing, and nontrivial causal response kernels. The question is not whether the same formulas can be copied, but whether an admissible $A_(\"sector\")$ can be isolated without erasing the nonlinear content that makes the theory non-abelian. Additionally, it is not clear whether the simple on-shell subtraction that realizes $Q$ in the abelian two-point sector extends to non-abelian or higher-point observable projections; those require their own construction.
+
+Third, multi-order gravitational staging should be developed as its own factorization problem. The static Riesz semigroup suggests that apparently separate orders can algebraically collapse through lower-order factors, while admissibility may prevent such collapse from being physically legal. That question belongs to a future gravitational paper.
+
+The present paper closes with the two structural results that survived all of the audits:
+
+#block(stroke: 0.9pt, inset: 12pt, width: 100%)[
+*Result I (causal realization).* In both Maxwell theory and causal QED, the production kernel factors as
+$ K_(\"phys\")^plus.minus = R_2^plus.minus compose A_(\"sector\")^plus.minus. $
+
+*Result II (QED $K$--$Q$ realization).* In the Ward-reduced transverse QED sector, the observable projection is
+$ Q_(\"QED\") pi = pi - pi(0), $
+and the full observable pipeline is
+$ cal(O)_(\"QED\")^plus.minus = Q_D^plus.minus compose R_2^plus.minus compose A_Pi^plus.minus. $
+]
+
+The paper began by asking whether Riesz structure could replace $Q$. It ends by showing why it cannot --- and by constructing the $Q$ that completes the QED realization.")
+
+// =============================================================================
+// Appendix A — RF6 material kept out of the main spine
+// =============================================================================
+
+define app_rf6 = ArxivAppendix("A", "Riesz Semigroup, Image Order, and Eligible Staging",
+"The main text uses only one consequence of RF6 directly: allowing the identity member $R_0$ as a staging factor trivializes factorization. For completeness we record the surrounding algebra without importing it into the paper's central theorem.
+
+In the static/Fourier representation,
+
+$ accent(R, tilde)_alpha(k) = k^(-alpha), $
+
+so multiplication gives the semigroup law
+
+$ accent(R, tilde)_alpha accent(R, tilde)_beta = accent(R, tilde)_(alpha+beta). $
+
+In particular,
+
+$ R_3 = R_2 compose R_1 $
+
+at the static spectral level, and therefore $op(\"im\")(R_(alpha+beta)) subset.eq op(\"im\")(R_alpha)$. This means that recursion-tower separation is not the same as factorization-channel separation. An odd-order term can be algebraically absorbed into an even-order staging factor if the required precomposition is admitted.
+
+*[SCOPE.]* The exact full Lorentzian causal convolution theorem $R_alpha^plus.minus * R_beta^plus.minus = R_(alpha+beta)^plus.minus$ requires its distributional domain, normalization, support, and analytic-continuation hypotheses. In the frozen ledger the static/Fourier semigroup is established while the unrestricted full Lorentzian version remains conditional.
+
+The identity member is decisive:
+
+$ R_0 = delta_0, quad R_0 compose K = K. $
+
+If every Riesz member is allowed as an eligible stage, every kernel factors trivially through $R_0$. A physically meaningful staging class must therefore encode nontrivial causal action, admissible domain/codomain, correct support, and compatibility with the sector factor. QED6.5 makes this abstract warning concrete: the analytic-regulator factor $R_(-2s)^(\"stat\")$ collapses to $R_0=I$ as $s arrow.r 0$, so that particular factor ceases to carry a nontrivial staging separation at the physical endpoint.")
+
+// =============================================================================
+// References
+// =============================================================================
+
+define ref_riesz = ArxivReference("Riesz1949", "Riesz, M. (1949). L'intégrale de Riemann--Liouville et le problème de Cauchy. Acta Mathematica, 81, 1--223.")
+
+define ref_bgp = ArxivReference("BGP2007", "Bär, C., Ginoux, N., & Pfäffle, F. (2007). Wave Equations on Lorentzian Manifolds and Quantization. ESI Lectures in Mathematics and Physics, European Mathematical Society.")
+
+define ref_peskin = ArxivReference("PS1995", "Peskin, M. E. & Schroeder, D. V. (1995). An Introduction to Quantum Field Theory. Addison--Wesley.")
+
+define ref_kubo = ArxivReference("Kubo1957", "Kubo, R. (1957). Statistical-mechanical theory of irreversible processes I: General theory and simple applications to magnetic and conduction problems. Journal of the Physical Society of Japan, 12, 570--586.")
+
+define ref_streater = ArxivReference("SW2000", "Streater, R. F. & Wightman, A. S. (2000). PCT, Spin and Statistics, and All That. Princeton University Press, corrected edition.")
+
+define ref_itcm = ArxivReference("Fitouhi2018", "Fitouhi, A., Jebabli, I., Shishkina, E., & Sitnik, S. (2018). Applications of Integral Transforms Composition Method to Wave-Type Singular Differential Equations and Index Shift Transmutations. arXiv:1805.06925.")
+
+define ref_kq = ArxivReference("AtikKQ2026", "Atik, E. (2026). The Abstract K--Q Framework: Kernels, Projections, and Null-Space Structure Across Domains. Kleis Research preprint.")
+
+define ref_em = ArxivReference("AtikEM2026", "Atik, E. (2026). Electrodynamics as a Theorem of Projected Ontology. Kleis Research preprint.")
+
+define ref_riesz_geom = ArxivReference("AtikRiesz2026", "Atik, E. (2026). The Analytic Geometry of the Causal Riesz Hierarchy: Bernstein--Sato Singularities, Tube Boundary Values, and Petrovsky Cycles. Kleis Research preprint.")
+
+define ref_riesz_kq = ArxivReference("AtikRieszKQ2026", "Atik, E. (2026). Riesz Homogeneity, Logarithmic Resonance, and the K--Q Structure of One-Loop Amplitudes. Kleis Research preprint.")
+
+define ref_kq_ren = ArxivReference("AtikKQRen2026", "Atik, E. (2026). Renormalization in the K--Q Framework: Critical Homogeneity, Locality, and Observable Projection. Kleis Research preprint.")
+
+define ref_path = ArxivReference("AtikPL2026", "Atik, E. (2026). The Path Integral as Kernel Decomposition: Picard--Lefschetz Theory in the K--Q Framework. Kleis Research preprint.")
+
+define ref_virtual = ArxivReference("AtikVirtual2026", "Atik, E. (2026). Virtual Work and Stability in Projected Ontology Theory. Formal Kleis theory ledger, Kleis Research.")
+
+// =============================================================================
+// Acknowledgments / formal provenance
+// =============================================================================
+
+define acknowledgments = ArxivAcknowledgments("The formal claim ledger behind this draft is `theories/riesz_factorization.kleis` (110/110 Z3-verified examples), `theories/qed_projection.kleis` (7/7 Z3-verified examples for the QED observable projection), `theories/pot_virtual_work_stability.kleis` (83/83), and the earlier abstract K--Q framework (24 examples). Z3 verification checks the algebraic and logical consequences of explicitly encoded premises; imported PDE and QFT results remain identified as such in the text.")
+
+// =============================================================================
+// Paper assembly — final reading order is 1,2,3,4,5,6,7,8, Appendix.
+// =============================================================================
+
+define causal_realization_paper = arxiv_paper(
+    "Sector Dynamics and Causal Realization: Lorentzian--Riesz Factorization in Maxwell Theory and QED",
+    paper_authors,
+    paper_affiliations,
+    paper_abstract,
+    paper_keywords,
+    [
+        sec_intro,
+        fig_parallel,
+        sec_negative,
+        sec_factorization,
+        sec_maxwell,
+        sec_qed,
+        sec_synthesis,
+        table_realizations,
+        sec_discussion,
+        sec_outlook,
+        acknowledgments,
+        ref_riesz,
+        ref_bgp,
+        ref_peskin,
+        ref_kubo,
+        ref_streater,
+        ref_itcm,
+        ref_kq,
+        ref_em,
+        ref_riesz_geom,
+        ref_riesz_kq,
+        ref_kq_ren,
+        ref_path,
+        ref_virtual,
+        app_rf6
+    ]
+)
+
+// =============================================================================
+// Compilation
+// =============================================================================
+
+example "compile" {
+    let typst_output = compile_arxiv_paper(causal_realization_paper) in
+    out(typst_raw(typst_output))
+}

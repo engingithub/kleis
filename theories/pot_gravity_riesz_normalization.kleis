@@ -1,0 +1,329 @@
+// =============================================================================
+// Riesz Normalization Constants and Dimensional Trace
+// =============================================================================
+//
+// Fixes C₁, C₂ from the Riesz static shadows and traces the dimensional
+// conversion through r → x = Br/A to determine the correct dimensionless
+// eigenparameter of the fixed-point equation.
+//
+// PREREQUISITES:
+//   - pot_gravity_lorentzian_riesz.kleis: G_POT^R = C₁A R₂⁺ + C₂B R₃⁺
+//   - pot_gravity_radial_kernel.kleis:    K(r) = -A/r + B ln(r/r₀)
+//   - pot_gravity_radial_fixed_point.kleis: I₂, I₃, K₃ definitions
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. RN-1: SIGN-AWARE COEFFICIENT MATCHING
+// -------------------------------------------------------
+//
+// Static Riesz shadows (Bär–Ginoux–Pfäffle §1.2, Minkowski ℝ³⁺¹):
+//
+//   R₂_stat(r) =  1/(4πr)       [Green function of -Δ in ℝ³]
+//   R₃_stat(r) = -(1/(2π)) ln r [static restriction of R₃⁺]
+//
+// The desired position-space kernel:
+//
+//   K(r) = -A/r + B ln(r/r₀)
+//
+// Matching G_POT = C₁A R₂⁺ + C₂B R₃⁺ at ω = 0:
+//
+//   C₁A · 1/(4πr)           = -A/r    ⟹  C₁/(4π) = -1  ⟹  C₁ = -4π
+//   C₂B · (-(1/(2π))) ln r  = +B ln r ⟹  -C₂/(2π) = +1 ⟹  C₂ = -2π
+//
+// (The ln r₀ term shifts the constant part of the kernel;
+//  it does not affect the coefficient of ln r.)
+
+operation C1 : ℝ
+operation C2 : ℝ
+
+structure RieszCoefficients {
+    axiom C1_def : C1 = -4 * pi
+    axiom C2_def : C2 = -2 * pi
+}
+
+// Verify: C₁ < 0, C₂ < 0
+example "RN-1a: C₁ is negative" {
+    verify C1 < 0
+}
+
+example "RN-1b: C₂ is negative" {
+    verify C2 < 0
+}
+
+// -------------------------------------------------------
+// 2. RN-2: THE RATIO C₂/(2C₁)
+// -------------------------------------------------------
+//
+// β = C₂B/(2C₁A) is the ratio appearing in the stationarity
+// equation. The constant part is:
+//
+//   C₂/(2C₁) = (-2π) / (2·(-4π)) = (-2π) / (-8π) = 1/4
+//
+// This is a positive, dimensionless pure number.
+
+example "RN-2a: C₂/(2C₁) = 1/4" {
+    verify C2 / (2 * C1) = 1 / 4
+}
+
+// The ratio C₂/C₁ (without the factor of 2):
+example "RN-2b: C₂/C₁ = 1/2" {
+    verify C2 / C1 = 1 / 2
+}
+
+// -------------------------------------------------------
+// 3. RN-3: DIMENSIONAL ANALYSIS
+// -------------------------------------------------------
+//
+// Dimensions (in c = G = 1 natural units):
+//
+//   A ~ GM        → [length]
+//   B ~ v_c²      → [dimensionless]   (velocity² with c=1)
+//   C₁, C₂        → [dimensionless]   (pure numbers)
+//   r              → [length]
+//   x = Br/A       → [dimensionless]
+//
+// Therefore:
+//
+//   C₁A            → [length]
+//   C₂B            → [dimensionless]
+//   β = C₂B/(2C₁A) → [1/length]       ← NOT dimensionless!
+//
+// But the fixed-point equation
+//
+//   F(x) = I₂[F](x)² / (β² I₃[F](x)²)
+//
+// requires β to be dimensionless (I₂, I₃ are dimensionless
+// integrals over the dimensionless variable x).
+//
+// CONCLUSION: the β appearing in the solver CANNOT be C₂B/(2C₁A).
+// A dimensional conversion factor was absorbed during the change
+// of variable r → x = Br/A.
+
+// -------------------------------------------------------
+// 4. RN-4: TRACING THE RESCALING
+// -------------------------------------------------------
+//
+// The original stationarity equation (in r-space):
+//
+//   C₁A F⁻¹ [G_R₂ * F⁻³](r)
+//   + (C₂B/2) F⁻¹/² [G_R₃ * F⁻⁷/²](r) = 0            (*)
+//
+// STEP 4a: R₂ convolution in x-coordinates
+// ─────────────────────────────────────────
+//
+// [G_R₂ * f](r) = ∫₀^∞ [1/max(r,r')] f(r') r'² dr'
+//
+// With r = Ax/B, r' = Ax'/B:
+//   r'² dr' = (A/B)³ x'² dx'
+//   1/max(r,r') = B/(A·max(x,x'))
+//
+// [G_R₂ * f](r) = (A/B)² · I₂[f](x)
+//
+// where I₂[f](x) = (1/x)∫₀ˣ x'²f(x')dx' + ∫ₓ^∞ x'f(x')dx'
+//
+// STEP 4b: R₃ convolution in x-coordinates
+// ─────────────────────────────────────────
+//
+// [G_R₃ * f](r) = -2 ∫₀^∞ K_R₃(r,r') f(r') r'² dr'
+//
+// The factor -2 arises from:
+//   G_R₃(s) = -(1/(2π)) ln s        [Riesz shadow]
+//   × 4π from ∫ dΩ'                  [angular integral]
+//   = -(4π/(2π)) · ⟨ln|x-x'|⟩_{S²}
+//   = -2 · K_R₃(r,r')
+//
+// K_R₃(r,r') in x-coordinates:
+//
+//   The kernel involves ln(r/r₀) = ln(r_c·x/r₀) = ln x + ln(A/(Br₀)).
+//   The angular average of ln|r-r'| at r = r_c·x, r' = r_c·x' gives:
+//
+//   K_R₃(r_c·x, r_c·x') = ln(r_c) + K₃(x,x')
+//
+//   But the original kernel has ln(r/r₀), so the full term is:
+//
+//   ln(r/r₀) part → K₃(x,x') + ln(A/(Br₀))
+//                  = K₃(x,x') + Λ
+//
+//   where Λ = ln(A/(Br₀)) = -ln(X_max) with X_max = Br₀/A.
+//
+// With r'² dr' = (A/B)³ x'² dx':
+//
+// [G_R₃ * f](r) = -2(A/B)³ ∫₀^∞ [Λ + K₃(x,x')] f(x') x'² dx'
+//               = -2(A/B)³ [Λ · J[f] + I₃[f](x)]
+//
+// where J[f] = ∫₀^Xmax f(x') x'² dx'  (x-independent)
+//
+// STEP 4c: Full dimensionless equation
+// ─────────────────────────────────────
+//
+// Substituting into (*):
+//
+//   C₁A · (A/B)² · F⁻¹ · I₂
+//   + (C₂B/2) · (-2)(A/B)³ · F⁻¹/² · [Λ·J + I₃] = 0
+//
+// The coefficient (C₂B/2)·(-2) = -C₂B:
+//
+//   C₁A(A/B)² F⁻¹ I₂ = C₂B(A/B)³ F⁻¹/² [Λ·J + I₃]
+//
+// Divide both sides by A(A/B)²:
+//
+//   C₁ F⁻¹ I₂ = C₂ · (B/A) · (A/B) · F⁻¹/² [Λ·J + I₃]
+//              = C₂ F⁻¹/² [Λ·J + I₃]
+//
+// ┌─────────────────────────────────────────────────────────────┐
+// │                                                             │
+// │   F⁻¹ I₂ = γ F⁻¹/² [Λ·J + I₃]                           │
+// │                                                             │
+// │   where Λ = -ln(X_max) and γ = C₂/C₁ = 1/2                │
+// │                                                             │
+// │   Equivalently, with D(x) = I₃(x) - ln(X_max)·J:          │
+// │                                                             │
+// │   F(x) = I₂(x)² / (γ² D(x)²)  =  4 I₂(x)² / D(x)²      │
+// │                                                             │
+// │   γ is DIMENSIONLESS and INDEPENDENT of A, B.              │
+// │   Λ = -ln(X_max) is dimensionless (X_max = Br₀/A).        │
+// │                                                             │
+// └─────────────────────────────────────────────────────────────┘
+//
+// The dimensional [1/length] factors from C₁A and C₂B(A/B) cancel
+// exactly, leaving γ = C₂/C₁ = 1/2 as the sole coupling constant
+// and X_max as the sole free parameter (to be determined as an
+// eigenvalue by the boundary condition F(0) = 1).
+
+example "RN-4a: γ = C₂/C₁ = 1/2" {
+    verify C2 / C1 = 1 / 2
+}
+
+// -------------------------------------------------------
+// 5. RN-5: THE REFERENCE-SCALE TERM
+// -------------------------------------------------------
+//
+// The kernel is K(r) = -A/r + B ln(r/r₀).
+// After r = (A/B)x = r_c · x:
+//
+//   ln(r/r₀) = ln(r_c · x / r₀) = ln x + ln(r_c/r₀)
+//            = ln x + ln(A/(Br₀))
+//
+// Define:
+//   Λ = ln(A/(Br₀)) = ln(r_c/r₀)         [dimensionless]
+//   X_max = Br₀/A = r₀/r_c                [dimensionless]
+//
+// Then Λ = -ln(X_max).
+//
+// The angular average in x-coordinates:
+//   K_R₃(r,r') = K₃(x,x') + Λ
+//
+// The corrected fixed-point equation:
+//
+//   Define D[F](x) = I₃[F](x) - ln(X_max) · J[F]
+//                  = I₃[F](x) + Λ · J[F]
+//
+//   where J[F] = ∫₀^Xmax F(x')⁻⁷/² x'² dx'
+//
+//   Then:
+//     F(x) = 4 I₂(x)² / D(x)²
+//
+// CRITICAL: Λ = -ln(X_max) is NOT a second independent parameter.
+// It is determined by X_max, which is the ratio r₀/r_c. So X_max
+// is the single dimensionless eigenparameter of the problem.
+//
+// The normalization T̃[F] = T[F]/T[F](0) does NOT cancel Λ
+// because Λ·J is x-independent while I₃(x) is x-dependent.
+// The normalized shape depends on X_max.
+//
+// The unnormalized consistency condition F(0) = 1 with γ = 1/2:
+//
+//   1 = 4 I₂(0)² / D(0)²
+//   |I₂(0) / D(0)| = 1/2
+//
+// Define the error functional:
+//
+//   E(X_max) = |I₂(0) / D(0)| - 1/2
+//            = |I₂(0) / (I₃(0) - ln(X_max)·J)| - 1/2
+//
+// The theory selects X*_max such that E(X*_max) = 0.
+//
+// Then r₀ = X*_max · r_c = X*_max · A/B.
+//
+// The old solver with Λ = 0 (i.e. X_max = 1, or equivalently
+// r₀ = r_c) found β*_solver = |I₂(0)/I₃(0)| ≈ 0.129, which
+// disagrees with γ = 1/2. This means the Λ = 0 gauge is not
+// self-consistent, and the physical X*_max ≠ 1.
+//
+// -------------------------------------------------------
+// 6. RN-6: WHAT THE SOLVER ACTUALLY COMPUTED
+// -------------------------------------------------------
+//
+// AUDITED: The solver's I₃ does NOT include the -2 factor.
+// It evaluates ∫ K₃(x,x') f(x') x'² dx' directly (k3 × weight
+// inside the quadrature loop). The -2 from -(1/(2π))·4π was
+// correctly absorbed into the derivation of γ = C₂/C₁ = 1/2
+// in step 4c (the (C₂B/2)·(-2) = -C₂B cancellation).
+//
+// The solver's equation F = I₂²/(β²I₃²) with Λ = 0 is
+// structurally the equation F = 4I₂²/I₃² (since γ = 1/2,
+// γ² = 1/4, and F = I₂²/(γ²I₃²) = 4I₂²/I₃²).
+//
+// The normalized map T̃ cancels the overall coefficient,
+// so the converged SHAPE is the same for all β (and for
+// γ = 1/2). The diagnostic β*_solver = |I₂(0)/I₃(0)| ≈ 0.129
+// tells us that 0.129 ≠ 1/2 = γ, confirming that the Λ = 0
+// equation is NOT self-consistent: the boundary condition
+// F(0) = 1 is not satisfied by the unnormalized equation
+// with Λ = 0. This is expected — the correct equation
+// includes the Λ·J term.
+//
+// -------------------------------------------------------
+// 7. RN-7: STATUS
+// -------------------------------------------------------
+//
+// RESOLVED:
+//   RN-1: C₁ = -4π, C₂ = -2π                              ✓
+//   RN-2: C₂/(2C₁) = 1/4                                   ✓
+//   RN-4: γ = C₂/C₁ = 1/2 is the correct dimensionless
+//          coupling constant                                 ✓
+//   RN-5: Λ = -ln(X_max) = ln(r_c/r₀), not a second
+//          free parameter                                    ✓
+//   RN-6: Solver's I₃ excludes -2 (correct); γ = 1/2        ✓
+//
+// NEXT:
+//   Update the solver to use the corrected equation:
+//
+//     D[F](x) = I₃[F](x) - ln(X_max) · J[F]
+//     F(x) = 4 I₂(x)² / D(x)²           (unnormalized)
+//     T̃[F](x) = T[F](x)/T[F](0)         (normalized, for iteration)
+//
+//   Then scan X_max to find X*_max such that E(X*_max) = 0,
+//   where E(X_max) = |I₂(0)/D(0)| - 1/2.
+//
+//   If X*_max exists and is unique, the theory predicts
+//   the dimensionless reference-scale ratio r₀/r_c.
+//
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+//   ┌─────────────────────────────────────────────────────────────┐
+//   │  C₁ = -4π,  C₂ = -2π                                      │
+//   │  γ = C₂/C₁ = 1/2    (dimensionless, A-independent)        │
+//   │  Λ = -ln(X_max) = ln(r_c/r₀)  (not a free parameter)     │
+//   │                                                             │
+//   │  Correct dimensionless stationarity equation:               │
+//   │                                                             │
+//   │  D(x) = I₃(x) - ln(X_max)·J                               │
+//   │  F(x) = 4 I₂(x)² / D(x)²                                  │
+//   │                                                             │
+//   │  Eigenvalue problem: find X*_max such that                  │
+//   │  E(X_max) = |I₂(0)/D(0)| - 1/2 = 0                       │
+//   │                                                             │
+//   │  Physical interpretation: X*_max = r₀/r_c selects the     │
+//   │  ratio of reference scale to crossover scale.               │
+//   │                                                             │
+//   │  The old β* = 0.129 is a diagnostic of the Λ = 0           │
+//   │  (incomplete) equation, not a physical prediction.          │
+//   └─────────────────────────────────────────────────────────────┘
+//
+// =============================================================================

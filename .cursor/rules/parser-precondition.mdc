@@ -5,3 +5,8 @@ globs: src/parser*.rs,src/kleis_parser*.rs
 
 Before editing parser files, run `cargo test parser` to establish a baseline.
 After editing, run `cargo test parser` again to verify nothing broke.
+
+After editing the parser, verify the grammar files still match (or update them):
+- `docs/grammar/kleis_grammar_v100.ebnf` — formal EBNF
+- `docs/manual/src/appendix/grammar.md` — annotated reference
+- `vscode-kleis/syntaxes/kleis.tmLanguage.json` — TextMate grammar (if new tokens/operators)

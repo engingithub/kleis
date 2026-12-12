@@ -22,22 +22,22 @@ implements Addable(ℤ) {
 
 ```kleis
 // Declare the structure
-structure Complex {
+structure Complex(T) {
     re : ℝ
     im : ℝ
     
-    operation add : Complex → Complex
-    operation mul : Complex → Complex
-    operation conj : Complex
+    operation add : Complex(T) → Complex(T)
+    operation mul : Complex(T) → Complex(T)
+    operation conj : Complex(T)
     operation mag : ℝ
 }
 
-// Implement the operations
-implements Complex {
+// Implement the operations (parenthesized type argument required)
+implements Complex(ℝ) {
     operation add(z, w) = builtin_complex_add
     operation mul(z, w) = builtin_complex_mul
     operation conj(z) = builtin_complex_conj
-    operation mag(z) = sqrt(z.re^2 + z.im^2)
+    operation mag(z) = sqrt(re(z)^2 + im(z)^2)
 }
 ```
 
@@ -112,12 +112,11 @@ implements Matrix(m, n, ℝ) {
 
 ### How Builtins Work
 
-When Kleis sees `builtin_foo`, it:
-1. Looks up `foo` in the native runtime
-2. Calls the Rust/C/hardware implementation
-3. Returns the result to Kleis
+When Kleis sees `operation add = builtin_add`, the `builtin_add` name is stored as metadata in the type registry. At runtime, operations are dispatched by their **semantic names** (e.g., `plus`, `add`, `abs`) in the evaluator's builtin table, not by stripping the `builtin_` prefix. The `builtin_*` names serve as an implementation marker connecting structure declarations to native Rust code.
 
-This enables:
+For Z3 verification, operations are translated using their structure operation names (e.g., `plus` maps to Z3's `+`). The builtin name is not involved in the Z3 path.
+
+This architecture enables:
 - **Performance**: Native BLAS for matrix operations
 - **Hardware access**: GPUs, network cards, sensors
 - **System calls**: File I/O, networking, threading

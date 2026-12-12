@@ -281,7 +281,7 @@ structure CommonFractions {
 | Construction | `rational(p, q)` |
 | Arithmetic | `+`, `-`, `*`, `/`, `-` (negation) |
 | Comparison | `<`, `≤`, `>`, `≥`, `=`, `≠` |
-| Derived ops | `sign`, `abs`, `min`, `max`, `midpoint` |
+| Derived ops | `sign_rational`, `abs_rational`, `min_rational`, `max_rational`, `midpoint` |
 | Integer ops | `floor`, `ceil`, `int_div`, `int_mod`, `gcd` |
 | Z3 backend | Native Real sort (exact arithmetic) |
 

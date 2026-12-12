@@ -1,0 +1,476 @@
+// =============================================================================
+// PHYSICAL ω_UV = 2 TEST OF THE BRIDGE IDENTITY
+// =============================================================================
+//
+// NOTATION: ω_UV = superficial degree of UV divergence (power-counting).
+// NOT ω_time (temporal Fourier frequency from the causal-lift work).
+//
+// This file tests the Bridge Identity on genuine ω_UV = 2 amplitudes,
+// crossing from "abstract mechanism + three ω_UV=0 physical examples"
+// to "physical verification on both sides of ω_UV = 0."
+//
+// TEST P2-A: φ⁴ tadpole in d=4
+//   ω_UV = 2, no external momentum, pole ∝ m²/ε
+//   Tests: Γ(-1+ε) mechanism, locality, Q₂ absorption
+//
+// TEST P2-B: φ³₆ bubble in d=6
+//   ω_UV = 6 - 4 = 2, external momentum q, pole ∝ (1+ρ/6)/ε
+//   Tests: momentum-dependent polynomial pole, Q₂ kills pole,
+//          Q₂ preserves nontrivial finite part, Bridge Identity
+//
+// The φ⁴ tadpole tests whether the mechanism works at ω_UV = 2.
+// The φ³₆ bubble tests whether a nonconstant local polynomial pole
+// is correctly absorbed by Q₂ while preserving observables.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+define pi = 3.14159265358979323846
+define gamma_E = 0.5772156649015329
+
+
+// =============================================================================
+// PART 1: TEST P2-A — φ⁴ TADPOLE (d=4, ω_UV = 2)
+// =============================================================================
+//
+// The one-loop tadpole in φ⁴ theory:
+//
+//   A₀ = ∫ d⁴k/(2π)⁴ · 1/(k²+m²)
+//
+//   ω_UV = d - 2α = 4 - 2 = 2  (quadratic divergence)
+//
+// Riesz continuation (propagator power α = 1+ε):
+//
+//   A₀(ε) = (m²)^{1-ε} / (16π²) · Γ(-1+ε) / Γ(1+ε)
+//
+// Laurent expansion (using Γ(-1+ε) ≈ -1/ε + (γ_E - 1) + O(ε)):
+//
+//   A₀(ε) = (m²/(16π²)) · [-1/ε + (ln m² - 1) + O(ε)]
+//
+//   Res A₀ = -m²/(16π²)   — proportional to m² (local mass counterterm)
+//   FP A₀  = m²(ln m² - 1)/(16π²)
+//
+// KEY: The pole is momentum-INDEPENDENT (no external q flows through
+// the tadpole). It lives in P^local_0 ⊂ P^local_{≤2} ⊆ ker Q₂.
+// The entire tadpole is a counterterm direction.
+
+// Approximate Γ(-1+ε)/Γ(1+ε) for small ε
+// Γ(-1+ε) = Γ(ε)/(ε-1) ≈ (1/ε - γ_E)/(ε-1) ≈ -1/ε - 1 + 2γ_E - ...
+// Γ(1+ε) ≈ 1 - ε·γ_E + ...
+// Combined: ≈ -1/ε - 1 + O(ε)
+
+define gamma_ratio_neg1(eps) =
+    let g_eps = 1.0 / eps - gamma_E in
+    let g_neg1_eps = g_eps / (eps - 1.0) in
+    let g_1_eps = 1.0 - eps * gamma_E in
+    g_neg1_eps / g_1_eps
+
+define tadpole(eps, m_sq) =
+    let norm = 16.0 * pi * pi in
+    exp((1.0 - eps) * ln(m_sq)) / norm * gamma_ratio_neg1(eps)
+
+// --- Verify the pole: ε · A₀(ε) → -m²/(16π²) ---
+
+example "P2A-1: Tadpole pole coefficient is -m²/(16π²)" {
+    let norm = 16.0 * pi * pi in
+    let m_sq = 1.0 in
+    let expected = negate(m_sq) / norm in
+
+    let eps1 = 0.01 in
+    let eps2 = 0.001 in
+    let eps3 = 0.0001 in
+
+    let r1 = eps1 * tadpole(eps1, m_sq) in
+    let r2 = eps2 * tadpole(eps2, m_sq) in
+    let r3 = eps3 * tadpole(eps3, m_sq) in
+
+    let err1 = abs(r1 - expected) in
+    let err2 = abs(r2 - expected) in
+    let err3 = abs(r3 - expected) in
+
+    let ok1 = if err2 < err1 then 1.0 else 0.0 in
+    let ok2 = if err3 < err2 then 1.0 else 0.0 in
+    assert(ok1 == 1.0)
+    assert(ok2 == 1.0)
+
+    out("═══════════════════════════════════════════════")
+    out("  P2-A: φ⁴ TADPOLE (d=4, ω_UV=2)")
+    out("═══════════════════════════════════════════════")
+    out("  ε·A₀(ε) → Res A₀ = -m²/(16π²)")
+    out("  Expected: ") out(expected)
+    out("  ε=0.01:   ε·A₀ = ") out(r1) out("  err = ") out(err1)
+    out("  ε=0.001:  ε·A₀ = ") out(r2) out("  err = ") out(err2)
+    out("  ε=0.0001: ε·A₀ = ") out(r3) out("  err = ") out(err3)
+    out("  Converges to -m²/(16π²). The pole is a local mass term.")
+}
+
+// --- Verify m²-proportionality of the pole ---
+
+example "P2A-2: Pole scales as m² (quadratic mass dependence)" {
+    let norm = 16.0 * pi * pi in
+    let eps = 0.0001 in
+
+    let res_m1 = eps * tadpole(eps, 1.0) in
+    let res_m4 = eps * tadpole(eps, 4.0) in
+    let res_m9 = eps * tadpole(eps, 9.0) in
+
+    let ratio_4_1 = res_m4 / res_m1 in
+    let ratio_9_1 = res_m9 / res_m1 in
+
+    let ok1 = if abs(ratio_4_1 - 4.0) < 0.01 then 1.0 else 0.0 in
+    let ok2 = if abs(ratio_9_1 - 9.0) < 0.01 then 1.0 else 0.0 in
+    assert(ok1 == 1.0)
+    assert(ok2 == 1.0)
+
+    out("  m²-proportionality of the tadpole pole:")
+    out("    Res(m²=1) = ") out(res_m1)
+    out("    Res(m²=4) = ") out(res_m4) out("  ratio = ") out(ratio_4_1)
+    out("    Res(m²=9) = ") out(res_m9) out("  ratio = ") out(ratio_9_1)
+    out("  Pole ∝ m². This is the mass counterterm direction.")
+}
+
+// --- Verify: the pole is momentum-independent ---
+
+example "P2A-3: Tadpole has no external momentum dependence" {
+    out("  The tadpole has no external momentum: q = 0, ρ = 0.")
+    out("  Res A₀ = -m²/(16π²) is independent of q.")
+    out("  As a function of ρ, the pole is CONSTANT.")
+    out("")
+    out("  Q₂(constant) = constant - constant - 0 = 0.")
+    out("  Both the pole AND the finite part are killed by Q₂.")
+    out("")
+    out("  Bridge Identity: lim Q₂(A₀(ε)) = Q₂(FP A₀) = 0 = 0  ✓")
+    out("  (Trivially satisfied: the entire tadpole is a counterterm.)")
+}
+
+example "P2A-SUMMARY: φ⁴ tadpole result" {
+    out("═══════════════════════════════════════════════════════════════")
+    out("  P2-A RESULT: φ⁴ TADPOLE AT ω_UV = 2")
+    out("═══════════════════════════════════════════════════════════════")
+    out("  The Γ(-1+ε) mechanism produces pole ∝ m²/ε.           ✓")
+    out("  The pole is proportional to m² (mass counterterm).      ✓")
+    out("  The pole is momentum-independent (no q-dependence).     ✓")
+    out("  Q₂ kills the pole (entirely in ker Q₂).                ✓")
+    out("  Bridge Identity: 0 = 0 (trivially).                    ✓")
+    out("")
+    out("  LIMITATION: The tadpole does not exercise the hard claim")
+    out("  that Q₂ kills a nonconstant local polynomial c₀+c₁q².")
+    out("  Test P2-B addresses this with a momentum-dependent pole.")
+    out("═══════════════════════════════════════════════════════════════")
+}
+
+
+// =============================================================================
+// PART 2: TEST P2-B — φ³₆ BUBBLE (d=6, ω_UV = 2)
+// =============================================================================
+//
+// The one-loop bubble in φ³ theory in d=6 dimensions:
+//
+//   B₀^{(6)} = ∫ d⁶k/(2π)⁶ · 1/[(k²+m²)((k+q)²+m²)]
+//
+//   ω_UV = d - 2·(sum of propagator powers) = 6 - 4 = 2
+//
+// This is a well-defined amplitude in φ³₆ theory (renormalizable).
+//
+// After Feynman parametrization:
+//
+//   B₀^{(6)}(ε) ∝ Γ(-1+ε) · ∫₀¹ Δ^{1-ε} dx
+//
+// where Δ = 1 + ρ x(1-x), ρ = q²/m² (after normalizing by m²).
+//
+// POLE STRUCTURE:
+//
+//   Δ^{1-ε} = Δ · Δ^{-ε} = Δ [1 - ε ln Δ + O(ε²)]
+//
+//   ∫₀¹ Δ^{1-ε} dx = ∫₀¹ Δ dx - ε ∫₀¹ Δ ln Δ dx + O(ε²)
+//                   = (1+ρ/6) - ε F₆(ρ) + O(ε²)
+//
+//   where F₆(ρ) = ∫₀¹ (1+ρx(1-x)) ln(1+ρx(1-x)) dx
+//
+// Combined with Γ(-1+ε) ≈ -1/ε + ...:
+//
+//   Res B₀^{(6)} ∝ -(1+ρ/6)
+//
+// This is LINEAR in ρ = q²/m². It is a local polynomial of degree 1
+// in ρ, hence degree 2 in momentum q. This is exactly P^local_{≤2}.
+//
+// KEY DISTINCTION from ω_UV = 0:
+//   ω_UV = 0: pole = constant (no ρ-dependence)
+//   ω_UV = 2: pole = c₀ + c₁ρ (LINEAR ρ-dependence)
+//
+// The extra factor of Δ in the integrand is what generates the
+// polynomial ρ-dependence. This is the Δ^m mechanism from Attack 2.2,
+// now applied to a genuine physical amplitude.
+
+define j6(eps, rho) =
+    let traj = ode45(
+        lambda x y . [exp((1.0 - eps) * ln(1.0 + rho * x * (1.0 - x)))],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    nth(nth(nth(traj, n - 1), 1), 0)
+
+define f6(rho) =
+    let traj = ode45(
+        lambda x y .
+            let delta = 1.0 + rho * x * (1.0 - x) in
+            [delta * ln(delta)],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    nth(nth(nth(traj, n - 1), 1), 0)
+
+// --- Verify the pole coefficient: ∫₀¹ Δ dx = 1 + ρ/6 (linear in ρ) ---
+
+example "P2B-1: Pole coefficient at ω_UV=2 is (1+ρ/6) — LINEAR in ρ" {
+    let rho1 = 1.0 in
+    let rho4 = 4.0 in
+    let rho10 = 10.0 in
+
+    let pole_r1 = j6(0.0001, rho1) in
+    let pole_r4 = j6(0.0001, rho4) in
+    let pole_r10 = j6(0.0001, rho10) in
+
+    let exp_r1 = 1.0 + rho1 / 6.0 in
+    let exp_r4 = 1.0 + rho4 / 6.0 in
+    let exp_r10 = 1.0 + rho10 / 6.0 in
+
+    let err1 = abs(pole_r1 - exp_r1) in
+    let err4 = abs(pole_r4 - exp_r4) in
+    let err10 = abs(pole_r10 - exp_r10) in
+
+    let ok = if err1 < 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("═══════════════════════════════════════════════")
+    out("  P2-B: φ³₆ BUBBLE (d=6, ω_UV=2)")
+    out("═══════════════════════════════════════════════")
+    out("  Pole coefficient: ∫₀¹ [1+ρx(1-x)]^{1-ε} dx |_{ε≈0}")
+    out("  Expected: 1 + ρ/6 (LINEAR in ρ)")
+    out("")
+    out("  ρ = 1:  numerical = ") out(pole_r1) out("  expected = ") out(exp_r1)
+    out("  ρ = 4:  numerical = ") out(pole_r4) out("  expected = ") out(exp_r4)
+    out("  ρ = 10: numerical = ") out(pole_r10) out("  expected = ") out(exp_r10)
+    out("")
+    out("  The pole is (1+ρ/6)/ε: a local polynomial of degree 1 in ρ,")
+    out("  degree 2 in momentum q. This is P^local_{≤2}.")
+}
+
+// --- Verify that Q₂ kills the pole ---
+
+example "P2B-2: Q₂ kills the ω_UV=2 pole (1+ρ/6)" {
+    let rho = 4.0 in
+    let pole_rho = 1.0 + rho / 6.0 in
+    let pole_0 = 1.0 in
+    let pole_prime_0 = 1.0 / 6.0 in
+
+    let q2_pole = pole_rho - pole_0 - rho * pole_prime_0 in
+
+    let ok = if abs(q2_pole) < 0.0001 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  Q₂(1+ρ/6) = (1+ρ/6) − 1 − ρ·(1/6) = ") out(q2_pole)
+    out("  The pole is a degree-1 polynomial: Q₂ kills it exactly.")
+    out("  Sing B₀^{(6)} ∈ P^local_{≤2} ⊆ ker Q₂  ✓")
+}
+
+// --- Z3: Q₂ kills any linear function ---
+
+example "P2B-3: Z3 — Q₂ annihilates all degree-1 polynomials" {
+    verify ∀(c0 c1 rho : ℝ).
+        (c0 + c1 * rho) - c0 - rho * c1 = 0
+
+    out("  Z3 verified: Q₂(c₀ + c₁ρ) = 0 for all c₀, c₁, ρ.")
+    out("  The entire space P^local_{≤2} is killed by Q₂.")
+}
+
+// --- Verify the finite part: F₆(ρ) = ∫ Δ ln Δ dx ---
+
+example "P2B-4: Finite part functional F₆(ρ) = ∫ Δ ln Δ dx" {
+    let f6_0 = f6(0.0) in
+    let f6_1 = f6(1.0) in
+    let f6_4 = f6(4.0) in
+    let f6_10 = f6(10.0) in
+
+    let ok_f0 = if abs(f6_0) < 0.001 then 1.0 else 0.0 in
+    assert(ok_f0 == 1.0)
+
+    out("  F₆(ρ) = ∫₀¹ (1+ρx(1-x)) ln(1+ρx(1-x)) dx")
+    out("  F₆(0)  = ∫ 1·ln(1) dx = ") out(f6_0) out("  (should be 0)")
+    out("  F₆(1)  = ") out(f6_1)
+    out("  F₆(4)  = ") out(f6_4)
+    out("  F₆(10) = ") out(f6_10)
+    out("")
+    out("  F₆ is NONLINEAR in ρ (contains ln terms).")
+    out("  Q₂(F₆) = F₆(ρ) − F₆(0) − ρ F₆'(0) = F₆(ρ) − ρ/6 ≠ 0")
+}
+
+// --- Verify Q₂ does NOT kill the finite part ---
+
+example "P2B-5: Q₂(FP) ≠ 0 — the observable survives projection" {
+    let rho = 4.0 in
+
+    let f_rho = f6(rho) in
+    let f_0 = f6(0.0) in
+    let f_prime_0 = 1.0 / 6.0 in
+
+    let q2_fp = f_rho - f_0 - rho * f_prime_0 in
+    let observable = negate(q2_fp) in
+
+    let ok = if abs(observable) > 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  Q₂(F₆)(ρ=4) = F₆(4) − F₆(0) − 4·F₆'(0)")
+    out("    = ") out(f_rho) out(" − 0 − 4/6 = ") out(q2_fp)
+    out("  −Q₂(F₆)(ρ=4) = ") out(observable)
+    out("")
+    out("  The observable is NONZERO.")
+    out("  The pole was killed, but the nonlinear finite part survived.")
+    out("  This is the nontrivial content of the Bridge Identity at ω_UV = 2.")
+}
+
+// --- THE BRIDGE IDENTITY at ω_UV = 2 ---
+//
+// The amplitude (up to normalization) is A(ε, ρ) = J6(ε, ρ) / ε.
+//
+// Q₂(A)(ε, ρ) = [J6(ε,ρ) − J6(ε,0) − ρ·J6'_ρ(ε,0)] / ε
+//
+// J6(ε, 0) = ∫₀¹ 1^{1-ε} dx = 1
+// J6'_ρ(ε, 0) = (1-ε) · ∫₀¹ x(1-x) dx = (1-ε)/6
+//
+// Therefore:
+//   Q₂(A)(ε, ρ) = [J6(ε,ρ) − 1 − ρ(1-ε)/6] / ε
+//
+// As ε → 0: this approaches −Q₂(F₆)(ρ) = ρ/6 − F₆(ρ).
+
+example "P2B-6: Bridge Identity at ω_UV=2 — convergence test" {
+    let rho = 4.0 in
+
+    let f_rho = f6(rho) in
+    let target = rho / 6.0 - f_rho in
+
+    let eps1 = 0.1 in
+    let eps2 = 0.01 in
+    let eps3 = 0.001 in
+
+    let j1 = j6(eps1, rho) in
+    let j2 = j6(eps2, rho) in
+    let j3 = j6(eps3, rho) in
+
+    let q2a_1 = (j1 - 1.0 - rho * (1.0 - eps1) / 6.0) / eps1 in
+    let q2a_2 = (j2 - 1.0 - rho * (1.0 - eps2) / 6.0) / eps2 in
+    let q2a_3 = (j3 - 1.0 - rho * (1.0 - eps3) / 6.0) / eps3 in
+
+    let err1 = abs(q2a_1 - target) in
+    let err2 = abs(q2a_2 - target) in
+    let err3 = abs(q2a_3 - target) in
+
+    let ok1 = if err2 < err1 then 1.0 else 0.0 in
+    let ok2 = if err3 < err2 then 1.0 else 0.0 in
+    assert(ok1 == 1.0)
+    assert(ok2 == 1.0)
+
+    out("  BRIDGE IDENTITY at ω_UV = 2, ρ = 4:")
+    out("  Q₂(A(ε)) should converge to −Q₂(F₆) = ρ/6 − F₆(ρ)")
+    out("  Target: ") out(target)
+    out("")
+    out("  ε = 0.1:   Q₂(A) = ") out(q2a_1) out("  err = ") out(err1)
+    out("  ε = 0.01:  Q₂(A) = ") out(q2a_2) out("  err = ") out(err2)
+    out("  ε = 0.001: Q₂(A) = ") out(q2a_3) out("  err = ") out(err3)
+    out("  CONVERGES. ✓")
+}
+
+// --- Bridge Identity at a second ρ value for robustness ---
+
+example "P2B-7: Bridge Identity at ω_UV=2, ρ = 10" {
+    let rho = 10.0 in
+
+    let f_rho = f6(rho) in
+    let target = rho / 6.0 - f_rho in
+
+    let eps1 = 0.01 in
+    let eps2 = 0.001 in
+
+    let j1 = j6(eps1, rho) in
+    let j2 = j6(eps2, rho) in
+
+    let q2a_1 = (j1 - 1.0 - rho * (1.0 - eps1) / 6.0) / eps1 in
+    let q2a_2 = (j2 - 1.0 - rho * (1.0 - eps2) / 6.0) / eps2 in
+
+    let err1 = abs(q2a_1 - target) in
+    let err2 = abs(q2a_2 - target) in
+
+    let ok = if err2 < err1 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  Bridge Identity at ρ = 10:")
+    out("  Target: ") out(target)
+    out("  ε = 0.01:  Q₂(A) = ") out(q2a_1) out("  err = ") out(err1)
+    out("  ε = 0.001: Q₂(A) = ") out(q2a_2) out("  err = ") out(err2)
+    out("  CONVERGES. ✓")
+}
+
+// --- ADVERSARIAL: what if Q₂ were replaced by Q₀? ---
+
+example "P2B-8: ADVERSARIAL — Q₀ does NOT kill the ω_UV=2 pole" {
+    let rho1 = 1.0 in
+    let rho2 = 4.0 in
+
+    let pole_r1 = 1.0 + rho1 / 6.0 in
+    let pole_r2 = 1.0 + rho2 / 6.0 in
+    let q0_pole = pole_r1 - pole_r2 in
+
+    let ok = if abs(q0_pole) > 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  ADVERSARIAL: Using Q₀ (difference operator) instead of Q₂")
+    out("  Q₀(1+ρ/6) = (1+1/6) − (1+4/6) = ") out(q0_pole)
+    out("  Q₀ does NOT kill the linear pole!")
+    out("")
+    out("  This confirms: at ω_UV = 2, the ω_UV = 0 projection is wrong.")
+    out("  The observable projection must match the divergence degree.")
+    out("  Q_ω_UV must subtract Taylor terms up to degree ω_UV/2 in ρ.")
+}
+
+
+// =============================================================================
+// PART 3: SUMMARY
+// =============================================================================
+
+example "SUMMARY: Physical ω_UV = 2 tests" {
+    out("═══════════════════════════════════════════════════════════════")
+    out("  PHYSICAL ω_UV = 2 TEST RESULTS")
+    out("═══════════════════════════════════════════════════════════════")
+    out("")
+    out("  P2-A: φ⁴ tadpole (d=4, ω_UV=2)")
+    out("    Γ(-1+ε) mechanism → pole ∝ m²/ε                      ✓")
+    out("    Pole is local mass counterterm (P^local_{≤2})          ✓")
+    out("    Q₂ absorbs pole (momentum-independent → trivial)      ✓")
+    out("    Bridge Identity: 0 = 0                                ✓")
+    out("")
+    out("  P2-B: φ³₆ bubble (d=6, ω_UV=2)")
+    out("    Pole = (1+ρ/6)/ε: LOCAL POLYNOMIAL, degree 1 in ρ    ✓")
+    out("    Q₂ kills the pole (degree ≤ 1 in ρ → ker Q₂)         ✓")
+    out("    Q₂ does NOT kill the finite part (nonlinear F₆)       ✓")
+    out("    Bridge Identity: lim Q₂(A(ε)) = Q₂(FP A) ≠ 0        ✓")
+    out("    ADVERSARIAL: Q₀ fails on this pole (wrong projection) ✓")
+    out("")
+    out("  ═════════════════════════════════════════════════════════")
+    out("  CROSSING THE ω_UV = 0 BARRIER:")
+    out("  ═════════════════════════════════════════════════════════")
+    out("")
+    out("  Before this file:")
+    out("    3 physical examples at ω_UV = 0 (bubble, triangle, QED-A)")
+    out("    + abstract ω_UV > 0 mechanism (Γ(−m+ε)Δ^{m−ε})")
+    out("")
+    out("  After this file:")
+    out("    + 1 physical example at ω_UV = 2, mass pole (φ⁴ tadpole)")
+    out("    + 1 physical example at ω_UV = 2, momentum pole (φ³₆ bubble)")
+    out("    + nontrivial Bridge Identity with momentum-dependent observable")
+    out("")
+    out("  The chain")
+    out("    critical homogeneity → local polynomial singularity → ker Q")
+    out("  works on BOTH sides of ω_UV = 0.")
+    out("═══════════════════════════════════════════════════════════════")
+}

@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -288,7 +288,7 @@ Layer 1: rust_review_policy.kleis     (back to the rules)
 <li>LSP server and DAP debugger</li>
 <li>Typst PDF renderer</li>
 <li>Jupyter kernel and REPL</li>
-<li>Three MCP servers (policy, theory, review)</li>
+<li>Four MCP servers (policy, theory, review-rust, review-python)</li>
 <li>A structural Rust parser written in itself</li>
 <li>ODE solver, symbolic differentiation, LAPACK numerics</li>
 <li>Tensor calculus, category theory structures, Bell inequality proofs</li>
@@ -538,7 +538,7 @@ for machine agents, Kleis is no harder than English — and considerably less
 ambiguous. That asymmetry is why the architecture works: AI agents propose
 in mathematics, and Kleis decides what is admissible.</p>
 <h2 id="the-constraint-layer"><a class="header" href="#the-constraint-layer">The Constraint Layer</a></h2>
-<p>The three Kleis MCP servers — policy, review, and theory — follow a single
+<p>The four Kleis MCP servers — policy, theory, review-rust, and review-python — follow a single
 architectural pattern:</p>
 <div class="table-wrapper">
 <table>

@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -226,21 +226,20 @@
 </ol>
 <h2 id="running-examples"><a class="header" href="#running-examples">Running Examples</a></h2>
 <p>Use the <code>kleis test</code> command:</p>
-<pre><code class="language-bash">$ kleis test examples/math/complex_demo.kleis
+<pre><code class="language-bash">$ kleis test examples/control/eigenvalues.kleis
 
-✅ complex arithmetic basics
-✅ euler's formula
-✅ quadratic roots
+✅ Mass-Spring-Damper Stability
+✅ Inverted Pendulum (Unstable Open-Loop)
 
-3/3 examples passed
+✅ 2 examples passed
 </code></pre>
 <p>Failed assertions show details:</p>
 <pre><code class="language-bash">$ kleis test broken.kleis
 
 ❌ my test
-   Assertion failed: expected Const("20"), got Const("15")
+   Assertion disproved by Z3. Counterexample: 
 
-0/1 examples passed (1 failed)
+❌ 0/1 examples passed (1 failed)
 </code></pre>
 <h2 id="assert-statement"><a class="header" href="#assert-statement">Assert Statement</a></h2>
 <p>The <code>assert</code> statement verifies a condition. Kleis distinguishes between two types:</p>

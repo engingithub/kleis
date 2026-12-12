@@ -1,0 +1,217 @@
+// =============================================================================
+// QED-OP-0: OPERATOR-ORIGIN CLASSIFICATION
+// =============================================================================
+//
+// QUESTION
+// --------
+// Does provenance through a projection-compatible kernel/operator shrink the
+// infinite QED-ACT-0 action class without imposing an EFT cutoff?
+//
+// This file distinguishes two operator-origin criteria:
+//
+//   OP-LIN: the full Euler map is linear in the total field multiplet.
+//   OP-SEC: the coupled equations are linear/affine in each field sector when
+//           the other sector is held fixed.
+//
+// The distinction is forced by the physics.  OP-LIN removes nonlinear
+// electrodynamics, but it also removes the QED interaction A_mu bar(psi)
+// gamma^mu psi.  OP-SEC admits minimal coupling, while still removing the
+// (F^2)^n tower (n >= 2) and a four-fermion term.  However, OP-SEC also admits
+// the Pauli operator.  Thus sectorwise operator provenance narrows the class
+// but does not yet select QED.
+//
+// EPISTEMIC LAYERS
+// ----------------
+// Layer A (earned): scalar Riesz extraction yields a linear second-order
+// operator; spinor and connection kinematics are available in companion POT
+// theories.
+//
+// Layer B (external variational algebra, explicit local premises): the Euler
+// maps of the named densities have the stated total-field and sectorwise
+// linearity properties.
+//
+// Layer C (Kleis/Z3): membership, exclusion, countermodels, and the two
+// obstruction statements.
+//
+// Run:
+//   kleis test theories/pot_qed_operator_origin_classification.kleis
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// Action-density representatives.  These are abstract tags whose variational
+// properties are supplied only as explicit premises in the examples.
+operation op_f2 : OperatorAction
+operation op_dirac_free : OperatorAction
+operation op_qed_interaction : OperatorAction
+operation op_pauli : OperatorAction
+operation op_four_fermion : OperatorAction
+operation op_f2_power : ℤ → OperatorAction
+
+// ACT-0 admissibility and operator-origin metadata.
+operation act0_admissible : OperatorAction → Bool
+operation total_euler_linear : OperatorAction → Bool
+operation gauge_equation_linear_given_matter : OperatorAction → Bool
+operation matter_equation_linear_given_gauge : OperatorAction → Bool
+
+// The strict scalar-style generalization: one linear operator on the full
+// field multiplet.
+define total_linear_origin(s) =
+    act0_admissible(s) ∧ total_euler_linear(s)
+
+// The weakest coupled-system escape route considered here.  This does not
+// assert that a Riesz construction actually produces such a block operator;
+// it only states the algebraic screening criterion that construction would
+// have to satisfy.
+define sectorwise_linear_origin(s) =
+    act0_admissible(s)
+    ∧ gauge_equation_linear_given_matter(s)
+    ∧ matter_equation_linear_given_gauge(s)
+
+// =============================================================================
+// OP0-1: FREE KINETIC TERMS PASS TOTAL LINEAR PROVENANCE
+// =============================================================================
+
+example "OP0-1a: Maxwell kinetic term passes total-linear origin" {
+    assert(
+        act0_admissible(op_f2)
+        ∧ total_euler_linear(op_f2)
+        → total_linear_origin(op_f2))
+}
+
+example "OP0-1b: free Dirac term passes total-linear origin" {
+    assert(
+        act0_admissible(op_dirac_free)
+        ∧ total_euler_linear(op_dirac_free)
+        → total_linear_origin(op_dirac_free))
+}
+
+// =============================================================================
+// OP0-2: TOTAL-LINEAR ORIGIN REMOVES THE NONLINEAR TOWER
+// =============================================================================
+
+example "OP0-2a: nonlinear electrodynamics fails total-linear origin" {
+    assert(∀(n : ℤ).
+        n ≥ 2
+        ∧ act0_admissible(op_f2_power(n))
+        ∧ ¬total_euler_linear(op_f2_power(n))
+        → ¬total_linear_origin(op_f2_power(n)))
+}
+
+example "OP0-2b: four-fermion term fails total-linear origin" {
+    assert(
+        act0_admissible(op_four_fermion)
+        ∧ ¬total_euler_linear(op_four_fermion)
+        → ¬total_linear_origin(op_four_fermion))
+}
+
+example "OP0-2c: Pauli term fails total-linear origin" {
+    assert(
+        act0_admissible(op_pauli)
+        ∧ ¬total_euler_linear(op_pauli)
+        → ¬total_linear_origin(op_pauli))
+}
+
+// =============================================================================
+// OP0-3: LINEARITY OBSTRUCTION — STRICT PROVENANCE ALSO REMOVES QED
+// =============================================================================
+// The minimal interaction is bilinear/mixed in A and psi, hence nonlinear as
+// a map on the total field tuple.  A direct extension of the scalar linear
+// Riesz-to-action theorem therefore cannot recover interacting QED.
+
+example "OP0-3a: QED interaction fails total-linear origin" {
+    assert(
+        act0_admissible(op_qed_interaction)
+        ∧ ¬total_euler_linear(op_qed_interaction)
+        → ¬total_linear_origin(op_qed_interaction))
+}
+
+example "OP0-3b: total-linear selection cannot contain full QED interaction" {
+    assert(
+        act0_admissible(op_qed_interaction)
+        ∧ ¬total_euler_linear(op_qed_interaction)
+        →
+        (total_linear_origin(op_f2)
+            ∧ total_linear_origin(op_dirac_free)
+            → ¬total_linear_origin(op_qed_interaction)))
+}
+
+// =============================================================================
+// OP0-4: SECTORWISE LINEARITY IS A VIABLE BUT NONSELECTIVE ESCAPE ROUTE
+// =============================================================================
+// With the other field held fixed, minimal coupling gives a linear/affine
+// equation in each sector.  This weaker block-operator condition retains the
+// interaction.
+
+example "OP0-4a: QED interaction passes sectorwise linearity" {
+    assert(
+        act0_admissible(op_qed_interaction)
+        ∧ gauge_equation_linear_given_matter(op_qed_interaction)
+        ∧ matter_equation_linear_given_gauge(op_qed_interaction)
+        → sectorwise_linear_origin(op_qed_interaction))
+}
+
+example "OP0-4b: nonlinear F^2 tower still fails sectorwise linearity" {
+    assert(∀(n : ℤ).
+        n ≥ 2
+        ∧ act0_admissible(op_f2_power(n))
+        ∧ ¬gauge_equation_linear_given_matter(op_f2_power(n))
+        → ¬sectorwise_linear_origin(op_f2_power(n)))
+}
+
+example "OP0-4c: four-fermion term still fails sectorwise linearity" {
+    assert(
+        act0_admissible(op_four_fermion)
+        ∧ ¬matter_equation_linear_given_gauge(op_four_fermion)
+        → ¬sectorwise_linear_origin(op_four_fermion))
+}
+
+// =============================================================================
+// OP0-5: PAULI SURVIVOR — SECTORWISE LINEARITY DOES NOT SELECT QED
+// =============================================================================
+// The Pauli term is mixed but remains linear in psi for fixed F and gives a
+// gauge equation affine in A for fixed psi.  Therefore the same relaxation
+// needed to retain minimal coupling also retains this nonminimal coupling.
+
+example "OP0-5a: Pauli term survives sectorwise linearity" {
+    assert(
+        act0_admissible(op_pauli)
+        ∧ gauge_equation_linear_given_matter(op_pauli)
+        ∧ matter_equation_linear_given_gauge(op_pauli)
+        → sectorwise_linear_origin(op_pauli))
+}
+
+example "OP0-5b: sectorwise criterion cannot distinguish minimal and Pauli coupling" {
+    assert(
+        act0_admissible(op_qed_interaction)
+        ∧ gauge_equation_linear_given_matter(op_qed_interaction)
+        ∧ matter_equation_linear_given_gauge(op_qed_interaction)
+        ∧ act0_admissible(op_pauli)
+        ∧ gauge_equation_linear_given_matter(op_pauli)
+        ∧ matter_equation_linear_given_gauge(op_pauli)
+        →
+        (sectorwise_linear_origin(op_qed_interaction)
+            ∧ sectorwise_linear_origin(op_pauli)))
+}
+
+// =============================================================================
+// QED-OP-0 RESULT
+// =============================================================================
+//
+// 1. Strict total-field linear Riesz provenance collapses the nonlinear tower
+//    but also excludes the interaction required for QED.
+//
+// 2. Sectorwise/block linearity is the minimal visible relaxation that admits
+//    QED coupling while still excluding nonlinear electrodynamics and a
+//    four-fermion interaction.
+//
+// 3. The Pauli term survives the relaxed criterion.  Operator provenance at
+//    this level narrows A_0 but does not identify textbook QED.
+//
+// 4. The next question is not a cutoff.  It is whether the actual localized
+//    kernel construction supplies a stronger property than abstract
+//    sectorwise linearity — for example first-order minimal connection entry,
+//    a specific principal-symbol/lower-order decomposition, or an
+//    admissibility condition that distinguishes minimal from Pauli coupling.
+//

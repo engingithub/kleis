@@ -52,6 +52,13 @@ ENVIRONMENT VARIABLES (Z3 solver):
                             Only set for diagnostics: Z3 returns Unknown(memout)
                             gracefully instead of crashing when the limit is hit.
 
+  KLEIS_Z3_TACTIC=name      Set Z3 solving tactic. Use '+' to compose:
+                            elim-small-bv+ufbv   (quantified small BV)
+                            ufbv                  (uninterpreted functions + BV)
+                            nlsat                 (non-linear real arithmetic)
+                            qfbv                  (quantifier-free BV)
+                            Default: Z3 auto-selects.
+
 WATCHDOG:
   Every solver.check() call is protected by a scoped watchdog thread that calls
   Context::interrupt() if Z3 exceeds the wall-clock limit (timeout + 2 seconds).
@@ -214,8 +221,22 @@ enum Commands {
     },
 }
 
-#[tokio::main]
-async fn main() {
+fn main() {
+    std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(async_main())
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+async fn async_main() {
     // Initialize file-based logging (avoids stdio interference with DAP/LSP)
     kleis::logging::init_default_logging();
 

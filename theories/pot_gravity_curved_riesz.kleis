@@ -1,0 +1,311 @@
+// =============================================================================
+// Curved Riesz Sector Persistence
+// =============================================================================
+//
+// Step 1c of the gravity program. Curved-spacetime persistence of
+// the flat-space R₂⁺ + R₃⁺ decomposition.
+//
+// SETTING:
+//
+//   (M, g) globally hyperbolic Lorentzian manifold, dim n ≥ 3.
+//   Ω ⊂ M geodesically convex neighborhood.
+//
+// KEY INSIGHT (KERNEL-FIRST):
+//
+//   Curved Lorentzian Riesz distributions R_α⁺(x, ·) are defined
+//   for ALL α ∈ ℂ on any Lorentzian manifold (M, g), in any
+//   geodesically convex neighborhood Ω (BGP 2007, §1.2). They
+//   are constructed directly from the squared geodesic distance
+//   Γ(x,y) — the same geometric quantity that defines the causal
+//   structure. For Re(α) sufficiently large they are locally
+//   integrable; for smaller α they are defined by meromorphic
+//   continuation.
+//
+//   THIS DEFINITION DOES NOT REFERENCE ANY DIFFERENTIAL OPERATOR.
+//   R₃⁺ exists on curved spacetime as a geometric object, just
+//   as R₂⁺ does. Asking "R₃⁺ is the Green function of what?"
+//   imports the operator-first intuition that the kernel-first
+//   formulation deliberately questions.
+//
+// RIESZ RECURSION (BGP Proposition 1.2.4):
+//
+//     □_y R_{α+2}⁺(x, y) = R_α⁺(x, y)
+//
+//   This holds for ALL α, not only for α where R_α happens to
+//   be a Green function. In particular:
+//     □ R₃⁺ = R₁⁺  (NOT δ — so R₃⁺ is not the Green function of □)
+//     □ R₅⁺ = R₃⁺
+//     □ R₇⁺ = R₅⁺
+//
+//   The step is exactly 2 because □ is second-order. This is a
+//   property of the Riesz family and the metric, not of a
+//   specific PDE being solved.
+//
+// CAUSAL SUPPORT:
+//
+//   supp R_α⁺(x, ·) ⊆ J⁺(x) ∩ Ω for ALL α. Causal support is
+//   a property of the entire Riesz family.
+//
+// TWO-LAYER PERSISTENCE:
+//
+//   LAYER 1 (Geometric — no dynamics assumed):
+//     R₂⁺ has Riesz singular order 2 (even).
+//     R₃⁺ has Riesz singular order 3 (odd).
+//     These are distinct singular types, determined by the
+//     Lorentzian geometry alone.
+//
+//   LAYER 2 (Dynamical — if equations of motion are specified):
+//     If POT dynamics are governed by a normally hyperbolic P,
+//     the Hadamard parametrix dresses each sector with step-2
+//     corrections: even→even, odd→odd. But Layer 1 already
+//     establishes the distinction without needing Layer 2.
+//
+// FOUR TARGETS:
+//
+//   CR-1: Riesz recursion shifts order by exactly 2 (preserves
+//         parity).
+//   CR-2: The tower seeded by R₂⁺ contains only even orders.
+//   CR-3: The tower seeded by R₃⁺ contains only odd orders.
+//   CR-4: The two towers are disjoint — curvature cannot mix them.
+//
+// DEPENDENCIES:
+//   - pot_gravity_lorentzian_riesz.kleis: flat Riesz identification
+//   - pot_gravity_cartan_separation.kleis: Cartan separation theorem
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. NORMALLY HYPERBOLIC RIESZ RECURSION
+// -------------------------------------------------------
+//
+// EXTERNAL THEOREM (BGP 2007, Proposition 1.2.4):
+//
+//   For P normally hyperbolic on (M,g) and Ω geodesically convex,
+//
+//     P_y R_{α+2}⁺(x,y) = R_α⁺(x,y).
+//
+//   The order shift is EXACTLY 2. This is forced by P being
+//   second-order. A k-th order normally hyperbolic operator
+//   would give a step-k recursion; the physically relevant
+//   case k = 2 is what we axiomatize.
+
+operation hadamard_step : ℤ → ℤ
+
+structure NormallyHyperbolicRecursion {
+    axiom step_is_two :
+        ∀(α : ℤ). hadamard_step(α) = α + 2
+}
+
+// -------------------------------------------------------
+// 2. HADAMARD SERIES INDEXING
+// -------------------------------------------------------
+//
+// The j-th term in the Hadamard parametrix seeded at order α₀
+// has Riesz order α₀ + 2j. This is a direct consequence of
+// the step-2 recursion applied j times.
+
+operation hadamard_order : ℤ → ℤ → ℤ    // (α₀, j) → α₀ + 2j
+
+structure HadamardSeries {
+    axiom series_order :
+        ∀(α₀ j : ℤ). j ≥ 0 →
+        hadamard_order(α₀, j) = α₀ + 2*j
+}
+
+// -------------------------------------------------------
+// 3. CR-1: STEP-2 RECURSION PRESERVES PARITY
+// -------------------------------------------------------
+//
+// Adding 2 to an integer cannot change its parity. This is a
+// purely arithmetic consequence of step_is_two.
+
+example "CR-1: recursion step is exactly 2" {
+    verify ∀(α : ℤ).
+        hadamard_step(α) - α = 2
+}
+
+// Even → even: 2k ↦ 2k + 2 = 2(k+1)
+example "CR-1a: even order maps to even order" {
+    verify ∀(k : ℤ).
+        hadamard_step(2*k) = 2*(k + 1)
+}
+
+// Odd → odd: 2k+1 ↦ 2k+3 = 2(k+1)+1
+example "CR-1b: odd order maps to odd order" {
+    verify ∀(k : ℤ).
+        hadamard_step(2*k + 1) = 2*(k + 1) + 1
+}
+
+// -------------------------------------------------------
+// 4. CR-2: R₂⁺ TOWER CONTAINS ONLY EVEN ORDERS
+// -------------------------------------------------------
+//
+// Starting from α₀ = 2, the Hadamard series visits:
+//   R₂⁺, R₄⁺, R₆⁺, R₈⁺, ...
+//
+// The j-th order is 2 + 2j = 2(j+1), which is manifestly even.
+
+example "CR-2: R₂ tower orders are all even" {
+    verify ∀(j : ℤ). j ≥ 0 →
+        hadamard_order(2, j) = 2*(j + 1)
+}
+
+example "CR-2a: first five R₂ tower members" {
+    assert(hadamard_order(2, 0) = 2)
+    assert(hadamard_order(2, 1) = 4)
+    assert(hadamard_order(2, 2) = 6)
+    assert(hadamard_order(2, 3) = 8)
+    assert(hadamard_order(2, 4) = 10)
+}
+
+// -------------------------------------------------------
+// 5. CR-3: R₃⁺ TOWER CONTAINS ONLY ODD ORDERS
+// -------------------------------------------------------
+//
+// Starting from α₀ = 3, the Hadamard series visits:
+//   R₃⁺, R₅⁺, R₇⁺, R₉⁺, ...
+//
+// The j-th order is 3 + 2j = 2(j+1) + 1, manifestly odd.
+
+example "CR-3: R₃ tower orders are all odd" {
+    verify ∀(j : ℤ). j ≥ 0 →
+        hadamard_order(3, j) = 2*(j + 1) + 1
+}
+
+example "CR-3a: first five R₃ tower members" {
+    assert(hadamard_order(3, 0) = 3)
+    assert(hadamard_order(3, 1) = 5)
+    assert(hadamard_order(3, 2) = 7)
+    assert(hadamard_order(3, 3) = 9)
+    assert(hadamard_order(3, 4) = 11)
+}
+
+// -------------------------------------------------------
+// 6. CR-4: THE TWO TOWERS DO NOT MIX
+// -------------------------------------------------------
+//
+// No Riesz order appears in both the R₂ tower and the R₃ tower.
+//
+// Proof: 2 + 2j₁ = 3 + 2j₂ would imply 2(j₁ - j₂) = 1,
+// which has no integer solution.
+//
+// Physically: the R₂⁺ sector (geometry-bearing, Newtonian)
+// and the R₃⁺ sector (dynamically additional, logarithmic)
+// remain distinguishable at every order in the Hadamard
+// expansion on curved spacetime.
+
+example "CR-4: R₂ and R₃ towers are disjoint" {
+    verify ∀(j₁ j₂ : ℤ). j₁ ≥ 0 ∧ j₂ ≥ 0 →
+        hadamard_order(2, j₁) ≠ hadamard_order(3, j₂)
+}
+
+// The same fact without the Hadamard operations —
+// pure integer arithmetic
+example "CR-4a: disjointness (2 + 2j₁ ≠ 3 + 2j₂ for all ℤ)" {
+    verify ∀(j₁ j₂ : ℤ). ¬(2 + 2*j₁ = 3 + 2*j₂)
+}
+
+// -------------------------------------------------------
+// 7. CONSEQUENCE: SECTOR IDENTIFICATION IS UNIQUE
+// -------------------------------------------------------
+//
+// Given CR-4, any Riesz order α appearing in the curved
+// parametrix for G_POT^R can be assigned to exactly one sector:
+//
+//   α even → came from the C₁A (Newtonian/R₂⁺) sector
+//   α odd  → came from the C₂B (logarithmic/R₃⁺) sector
+//
+// Therefore the curved retarded Green kernel decomposes as:
+//
+//   G_POT^R(x,y) = C₁A Σ_j U_j(x,y) R_{2+2j}⁺(x,y)
+//                + C₂B Σ_j V_j(x,y) R_{3+2j}⁺(x,y)
+//
+// with disjoint Riesz order support. Curvature dresses each
+// sector with its own Hadamard coefficients U_j, V_j but
+// cannot transfer content between them.
+
+example "CR-C1: Riesz order uniquely identifies sector" {
+    verify ∀(α j₁ j₂ : ℤ). j₁ ≥ 0 ∧ j₂ ≥ 0 →
+        (hadamard_order(2, j₁) = α → hadamard_order(3, j₂) ≠ α)
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 10 verified results:
+//
+//   RIESZ RECURSION (CR-1):
+//
+//   CR-1:    Step-2 recursion: hadamard_step(α) − α = 2.
+//   CR-1a:   Even Riesz order maps to even under recursion.
+//   CR-1b:   Odd Riesz order maps to odd under recursion.
+//
+//   R₂ TOWER (CR-2):
+//
+//   CR-2:    All R₂⁺ descendants have even order: 2(j+1).
+//   CR-2a:   Spot check: orders 2, 4, 6, 8, 10.
+//
+//   R₃ TOWER (CR-3):
+//
+//   CR-3:    All R₃⁺ descendants have odd order: 2(j+1)+1.
+//   CR-3a:   Spot check: orders 3, 5, 7, 9, 11.
+//
+//   TOWER SEPARATION (CR-4):
+//
+//   CR-4:    R₂ and R₃ towers are disjoint (with operations).
+//   CR-4a:   Disjointness as pure integer arithmetic.
+//   CR-C1:   Any Riesz order uniquely identifies its sector.
+//
+// CENTRAL RESULT:
+//
+//   The curved Riesz distributions R₂⁺ and R₃⁺ are independently
+//   defined geometric objects on any Lorentzian manifold, constructed
+//   from the squared geodesic distance (BGP §1.2). They have
+//   distinct singular orders: 2 (even) and 3 (odd). No curvature
+//   correction, smooth perturbation, or coordinate transformation
+//   can alter these orders.
+//
+//   The POT kernel on curved spacetime is DEFINED as:
+//
+//     G_{POT,g}^R := C₁A R_{2,g}⁺ + C₂B R_{3,g}⁺
+//
+//   This is a definition following the kernel-first philosophy.
+//   We do NOT claim G_POT is the fundamental solution of a single
+//   normally hyperbolic operator.
+//
+//   B remains a distinguishable dynamical datum on curved spacetime.
+//
+// EPISTEMIC STATUS:
+//
+//   Layer 1 (geometric): The sector distinction is a consequence
+//   of integer arithmetic on Riesz singular orders. It does not
+//   depend on any dynamics, specific manifold, or metric.
+//
+//   Layer 2 (dynamical): If POT dynamics involve a normally
+//   hyperbolic P, the Hadamard step-2 recursion preserves parity.
+//   This is a consequence of P being second-order (BGP Prop 1.2.4).
+//   Layer 1 is sufficient without Layer 2.
+//
+//   GROUNDED EXTERNAL THEOREMS:
+//     • BGP 2007, §1.2: Curved Riesz distributions for all α.
+//     • BGP 2007, Proposition 1.2.4: □ R_{α+2}⁺ = R_α⁺.
+//     • BGP 2007, §2.1: Hadamard parametrix structure.
+//
+//   SCOPE AND LIMITATIONS:
+//
+//     LOCAL: The curved Riesz distributions are defined on
+//     geodesically convex Ω. Global persistence follows from
+//     the fact that smooth remainders (BGP §3.4) cannot modify
+//     singular Riesz content (see pot_gravity_global_riesz.kleis).
+//
+//     TAILS: In n = 4, curvature introduces tails (support
+//     inside J⁺, not only on ∂J⁺). If dynamical dressing
+//     applies (Layer 2), tails for the R₂ sector come from
+//     R₄⁺, R₆⁺, ... (even) and tails for R₃ come from
+//     R₅⁺, R₇⁺, ... (odd). The tails dress each tower
+//     independently.
+//
+// =============================================================================

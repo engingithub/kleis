@@ -1,0 +1,198 @@
+// =============================================================================
+// QED-KER-0: KERNEL JET PROVENANCE
+// =============================================================================
+//
+// AUDIT QUESTION
+// --------------
+// Does the existing localized-kernel construction force the fermionic
+// operator to consume only first-jet transporter data, thereby distinguishing
+// minimal connection coupling from a Pauli curvature endomorphism?
+//
+// CORPUS FACTS AUDITED
+// --------------------
+// K-INF-1: the first coincidence jet of W produces a coefficient B_mu with
+//          the transformation law of a connection.
+// K-CURV-1: second-order infinitesimal loop/path data produce curvature.
+// FERMION: the extracted first-order principal symbol is Clifford/Dirac type,
+//          but the operator is written A^mu nabla_mu + (lower order).
+//
+// Missing from the corpus is a consumption rule saying which transporter jet
+// levels the fermionic lower-order endomorphism may use.  This file therefore
+// tests two completion policies compatible with the same earned jet data:
+//
+//   C1: fermionic coefficients may consume through jet level 1.
+//       Minimal connection coupling survives; Pauli curvature coupling fails.
+//
+//   C2: fermionic coefficients may consume through jet level 2.
+//       Both minimal and Pauli coupling survive.
+//
+// If both completions satisfy the audited premises, first-jet-only dependence
+// is an additional selection principle, not an already-earned POT theorem.
+//
+// EPISTEMIC DIVISION
+// ------------------
+// External geometry: connection is first-jet data; curvature is second-order
+// loop/path data; Pauli coupling consumes curvature as a zeroth-order
+// endomorphism of the spinor operator.
+//
+// Kleis/Z3: compatibility of both completion policies, their different
+// survivor sets, and the resulting nonselection obstruction.
+//
+// Run:
+//   kleis test theories/pot_qed_kernel_jet_provenance.kleis
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// Jet levels used in this audit.
+define jet_connection = 1
+define jet_curvature = 2
+
+// The actual transporter corpus reaches curvature data.  Availability does
+// not imply that every extracted sector operator is entitled to consume it.
+define earned_available_jet = jet_curvature
+
+// Completion policies for the presently missing fermionic consumption rule.
+define completion_first_jet = jet_connection
+define completion_curvature = jet_curvature
+
+// A completion is compatible when it consumes at least the connection data
+// required for local coupling and no more data than the corpus has earned.
+define completion_compatible(consumption_limit) =
+    consumption_limit ≥ jet_connection
+    ∧ consumption_limit ≤ earned_available_jet
+
+define term_allowed(required_jet, consumption_limit) =
+    completion_compatible(consumption_limit)
+    ∧ required_jet ≤ consumption_limit
+
+// Named fermionic couplings and their external geometric provenance.
+operation minimal_coupling : JetTerm
+operation pauli_coupling : JetTerm
+operation required_jet : JetTerm → ℤ
+
+// =============================================================================
+// KER0-1: EARNED JET FILTRATION
+// =============================================================================
+
+example "KER0-1a: connection precedes curvature in jet filtration" {
+    assert(jet_connection < jet_curvature)
+}
+
+example "KER0-1b: earned transporter data include both levels" {
+    assert(jet_connection ≤ earned_available_jet
+        ∧ jet_curvature ≤ earned_available_jet)
+}
+
+// =============================================================================
+// KER0-2: BOTH CONSUMPTION COMPLETIONS ARE COMPATIBLE
+// =============================================================================
+// This is the formal independence witness: the audited availability facts do
+// not choose a unique fermionic consumption limit.
+
+example "KER0-2a: first-jet-only completion is compatible" {
+    assert(completion_compatible(completion_first_jet))
+}
+
+example "KER0-2b: curvature-permissive completion is compatible" {
+    assert(completion_compatible(completion_curvature))
+}
+
+example "KER0-2c: compatible completions are distinct" {
+    assert(completion_first_jet ≠ completion_curvature)
+}
+
+// =============================================================================
+// KER0-3: FIRST-JET COMPLETION SELECTS MINIMAL OVER PAULI
+// =============================================================================
+
+example "KER0-3a: minimal coupling requires first-jet connection data" {
+    assert(
+        required_jet(minimal_coupling) = jet_connection
+        → term_allowed(required_jet(minimal_coupling), completion_first_jet))
+}
+
+example "KER0-3b: Pauli coupling requires curvature data" {
+    assert(required_jet(pauli_coupling) = jet_curvature
+        → required_jet(pauli_coupling) > completion_first_jet)
+}
+
+example "KER0-3c: first-jet completion excludes Pauli" {
+    assert(
+        required_jet(pauli_coupling) = jet_curvature
+        → ¬term_allowed(required_jet(pauli_coupling), completion_first_jet))
+}
+
+// =============================================================================
+// KER0-4: CURVATURE-PERMISSIVE COMPLETION RETAINS BOTH
+// =============================================================================
+
+example "KER0-4a: curvature completion retains minimal coupling" {
+    assert(
+        required_jet(minimal_coupling) = jet_connection
+        → term_allowed(required_jet(minimal_coupling), completion_curvature))
+}
+
+example "KER0-4b: curvature completion retains Pauli coupling" {
+    assert(
+        required_jet(pauli_coupling) = jet_curvature
+        → term_allowed(required_jet(pauli_coupling), completion_curvature))
+}
+
+example "KER0-4c: one earned corpus admits two different survivor sets" {
+    assert(
+        required_jet(minimal_coupling) = jet_connection
+        ∧ required_jet(pauli_coupling) = jet_curvature
+        →
+        (term_allowed(required_jet(minimal_coupling), completion_first_jet)
+            ∧ ¬term_allowed(required_jet(pauli_coupling), completion_first_jet)
+            ∧ term_allowed(required_jet(minimal_coupling), completion_curvature)
+            ∧ term_allowed(required_jet(pauli_coupling), completion_curvature)))
+}
+
+// =============================================================================
+// KER0-5: AVAILABILITY IS NOT A CONSUMPTION RULE
+// =============================================================================
+// The existence of curvature in the transporter corpus does not logically
+// force a fermionic operator to consume curvature; conversely, the fact that
+// its principal symbol is first order does not forbid a curvature-dependent
+// zeroth-order endomorphism.
+
+example "KER0-5a: curvature availability coexists with first-jet consumption" {
+    assert(
+        earned_available_jet = jet_curvature
+        ∧ completion_first_jet = jet_connection
+        → completion_compatible(completion_first_jet))
+}
+
+example "KER0-5b: first-order principal provenance does not classify lower order" {
+    assert(
+        completion_compatible(completion_first_jet)
+        ∧ completion_compatible(completion_curvature)
+        ∧ completion_first_jet ≠ completion_curvature)
+}
+
+// =============================================================================
+// QED-KER-0 RESULT: JET-CONSUMPTION NONSELECTION OBSTRUCTION
+// =============================================================================
+//
+// 1. The existing POT transporter theory earns both connection (first jet)
+//    and curvature (second-order loop/path) data.
+//
+// 2. The fermionic extraction theorem fixes the first-order principal symbol
+//    but does not constrain the provenance of lower-order endomorphisms.
+//
+// 3. Two distinct completions are compatible with the earned corpus:
+//      - first-jet-only: minimal survives, Pauli fails;
+//      - curvature-permissive: minimal and Pauli both survive.
+//
+// 4. Therefore localized kernel provenance, as presently formalized, does not
+//    imply minimal coupling.  "First jet only" would be a new assumption.
+//
+// 5. The next legitimate target is the extraction map itself:
+//      Does the spinorial Green/kernel extraction reconstruct the complete
+//      lower-order endomorphism from coincidence data, and if so which jet
+//      order enters?  Until that map is proved, the Pauli modulus remains in
+//      the POT-identifiable action class.
+//

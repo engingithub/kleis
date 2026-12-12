@@ -1,0 +1,412 @@
+// =============================================================================
+// Causal Spectral Lift of the POT Gravitational Kernel
+// =============================================================================
+//
+// REVERSAL OF STRATEGY:
+//
+//   The spatial-only Lorentzian lift (pot_gravity_paley_wiener.kleis)
+//   failed because it promoted p_stat(k) into a dispersion law and
+//   then asked whether the resulting propagator is causal.
+//
+//   Here we reverse the approach: construct the retarded Green kernel
+//   FIRST from known causal constituents, and then verify that its
+//   static restriction recovers K_stat(k).
+//
+// THE SPECTRAL IDENTITY:
+//
+//   1/k³ = (4/π) ∫₀^∞ dm / (k² + m²)²
+//
+//   This is a standard integral (evaluate by m = k tan θ).
+//   The RHS is a spectral superposition of squared Klein–Gordon
+//   resolvents, each of which arises from a retarded propagator
+//   with strict causal support.
+//
+// THE CONSTRUCTION:
+//
+//   Let G_m^R be the retarded Klein–Gordon Green operator:
+//     (□ - m²) G_m^R = δ,   supp G_m^R ⊆ J⁺.
+//
+//   Then (G_m^R)² = G_m^R ∗ G_m^R (convolution) has:
+//     (a) Fourier symbol 1/(-(ω+i0)² + k² + m²)²
+//     (b) supp(G_m^R ∗ G_m^R) ⊆ J⁺ + J⁺ = J⁺
+//
+//   Define:
+//
+//     G_POT^R = C₁A · G₀^R + (4C₂B/π) ∫₀^∞ dm (G_m^R ∗ G_m^R)
+//
+//   Every constituent is retarded. Therefore (subject to convergence
+//   of the spectral integral) the whole kernel is retarded:
+//
+//     supp G_POT^R ⊆ J⁺.
+//
+//   And at ω = 0:
+//
+//     G_POT^R(0,k) = C₁A/k² + C₂B/k³ = K̂_stat(k).
+//
+// WHY THIS WORKS WHERE THE SPATIAL-ONLY LIFT FAILED:
+//
+//   The spatial-only lift had D(k) = k³/(C₁Ak + C₂B) with a
+//   simple pole at k* = -C₂B/(C₁A) ∈ ℝ. That real-axis pole
+//   created an essential singularity in the propagator via Picard,
+//   obstructing Paley–Wiener.
+//
+//   Here the construction succeeds because each constituent G_m^R
+//   is a retarded Klein–Gordon Green operator with strict causal
+//   support. Causality is INPUT via the retarded i0-prescription,
+//   not hoped for after the fact.
+//
+//   As a useful structural contrast, each spectral constituent
+//   1/(k² + m²)² in the static sector has no singularity on the
+//   real k-axis (unlike the spatial-only D(k)). But this is a
+//   symptom, not the cause: even the standard Klein–Gordon
+//   propagator has static poles at k = ±im while being perfectly
+//   causal. What matters is the Lorentzian retarded distribution,
+//   not the analytic structure of the static slice.
+//
+// DEPENDENCIES:
+//   - pot_gravity_fourier_symbol.kleis:  K̂_stat, p_stat
+//   - pot_gravity_paley_wiener.kleis:    Paley–Wiener obstruction
+//   - pot_gravity_causal_support.kleis:  causality fork
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. THE SPECTRAL INTEGRAL IDENTITY
+// -------------------------------------------------------
+//
+// EXTERNAL CALCULUS RESULT (grounded, not verified by Z3):
+//
+//   ∫₀^∞ dm / (k² + m²)² = π/(4k³)     for k > 0
+//
+// PROOF: Let m = k tan θ. Then dm = k sec²θ dθ and
+//   (k² + m²)² = k⁴ sec⁴θ. The integral becomes:
+//
+//   ∫₀^{π/2} (k sec²θ) / (k⁴ sec⁴θ) dθ
+//     = (1/k³) ∫₀^{π/2} cos²θ dθ
+//     = (1/k³) · π/4
+//     = π/(4k³).
+//
+// CONSEQUENCE: (4/π) · π/(4k³) = 1/k³.
+//
+// Therefore:
+//   C₂B/k³ = (4C₂B/π) · ∫₀^∞ dm / (k² + m²)²
+
+// Squared Klein–Gordon static resolvent (the spectral integrand)
+operation kg_sq : ℝ → ℝ → ℝ              // (k, m) → 1/(k² + m²)²
+
+structure SpectralIntegrand {
+    axiom kg_sq_def :
+        ∀(k m : ℝ). k*k + m*m > 0 →
+        kg_sq(k, m) = 1 / ((k*k + m*m) * (k*k + m*m))
+}
+
+// -------------------------------------------------------
+// 2. SPECTRAL INTEGRAND PROPERTIES
+// -------------------------------------------------------
+
+// Each spectral constituent is strictly positive
+example "CSL-I-1: spectral integrand is positive" {
+    verify ∀(k m : ℝ). k > 0 ∧ m > 0 →
+        kg_sq(k, m) > 0
+}
+
+// THE KEY PROPERTY: k² + m² > 0 for all real k when m > 0.
+// No real-axis poles in the spectral integrand.
+example "CSL-I-2: no real-axis poles (k² + m² > 0 for m > 0)" {
+    verify ∀(k m : ℝ). m > 0 → k*k + m*m > 0
+}
+
+// This holds even for NEGATIVE k (unlike the spatial-only D(k))
+example "CSL-I-3: no poles even for k < 0" {
+    verify ∀(k m : ℝ). k < 0 ∧ m > 0 → k*k + m*m > 0
+}
+
+// -------------------------------------------------------
+// 3. THE CRUCIAL CONTRAST: SPECTRAL vs SPATIAL-ONLY
+// -------------------------------------------------------
+//
+// The spatial-only lift has D(k) = k³/(C₁Ak + C₂B) with a
+// simple pole at k* = -C₂B/(C₁A). The spectral integrand
+// 1/(k² + m²)² is perfectly smooth at k = k*.
+
+operation k_pole : ℝ → ℝ → ℝ → ℝ → ℝ     // (A, B, C1, C2) → k*
+
+structure SpatialOnlyPole {
+    axiom pole_def :
+        ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        k_pole(A, B, C1, C2) = -(C2*B) / (C1*A)
+}
+
+// The spatial-only pole location makes the denominator vanish
+example "CSL-X-1: spatial-only pole: C₁Ak* + C₂B = 0" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        C1*A*k_pole(A, B, C1, C2) + C2*B = 0
+}
+
+// But at that same k*, the spectral integrand is well-defined
+// and positive. The spectral representation has no singularity
+// at the point where the spatial-only representation blows up.
+example "CSL-X-2: spectral integrand is smooth at the spatial-only pole" {
+    verify ∀(A B C1 C2 m : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧ m > 0 →
+        k_pole(A, B, C1, C2) * k_pole(A, B, C1, C2) + m*m > 0
+}
+
+// More precisely: kg_sq is positive at k = k*
+example "CSL-X-3: spectral integrand at k* is positive" {
+    verify ∀(A B C1 C2 m : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧ m > 0 →
+        kg_sq(k_pole(A, B, C1, C2), m) > 0
+}
+
+// -------------------------------------------------------
+// 4. STATIC RESTRICTION
+// -------------------------------------------------------
+//
+// The full static Fourier kernel (from pot_gravity_fourier_symbol):
+//
+//   K̂_stat(k) = C₁A/k² + C₂B/k³
+//
+// The spectral construction recovers this at ω = 0:
+//
+//   G_POT^R(0, k) = C₁A · G₀(0,k) + (4C₂B/π) · ∫ dm (G_m(0,k))²
+//                  = C₁A/k²     + (4C₂B/π) · π/(4k³)
+//                  = C₁A/k²     + C₂B/k³
+//                  = K̂_stat(k)
+
+operation K_hat : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ  // (A, B, C1, C2, k) → K̂
+
+structure StaticRestriction {
+    axiom K_hat_def :
+        ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        K_hat(A, B, C1, C2, k) = C1*A/(k*k) + C2*B/(k*k*k)
+}
+
+// The static kernel can be expressed as a common denominator
+example "CSL-S-1: K̂_stat = (C₁Ak + C₂B)/k³" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        K_hat(A, B, C1, C2, k) = (C1*A*k + C2*B) / (k*k*k)
+}
+
+// The static operator symbol p_stat = 1/K̂_stat
+operation p_stat : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+
+structure OperatorSymbol {
+    axiom p_stat_def :
+        ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        p_stat(A, B, C1, C2, k) = (k*k*k) / (C1*A*k + C2*B)
+}
+
+// K̂_stat · p_stat = 1 (Green kernel inverts the operator)
+example "CSL-S-2: K̂ · p_stat = 1 (Green kernel inverts the operator)" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        K_hat(A, B, C1, C2, k) * p_stat(A, B, C1, C2, k) = 1
+}
+
+// -------------------------------------------------------
+// 5. CAUSAL SUPPORT CHAIN
+// -------------------------------------------------------
+//
+// The following chain of implications establishes the causal
+// support of G_POT^R. Each step is a standard result from
+// Lorentzian geometry and hyperbolic PDE theory.
+//
+//   STEP 1: G_m^R is retarded.
+//     Klein–Gordon is normally hyperbolic on globally hyperbolic
+//     (M, g). Bär–Ginoux–Pfäffle (2007), §3.
+//
+//   STEP 2: G_m^R ∗ G_m^R is retarded.
+//     supp(f ∗ g) ⊆ supp f + supp g (standard).
+//     J⁺ + J⁺ = J⁺ in Minkowski space (causal future is a cone,
+//     hence closed under Minkowski addition).
+//
+//   STEP 3: ∫₀^∞ dm (G_m^R ∗ G_m^R) is retarded.
+//     Integration (spectral superposition) of a family of
+//     distributions with common causal support preserves that
+//     support, provided the integral converges distributionally.
+//
+//   STEP 4: G_POT^R = C₁A G₀^R + (4C₂B/π) ∫ dm (G_m^R ∗ G_m^R)
+//     is retarded, being a positive linear combination of
+//     retarded distributions.
+//
+//   ANALYTIC OBLIGATION: distributional convergence of the
+//   spectral integral. The integrand 1/(k²+m²)² decays as
+//   1/m⁴ for large m (convergent) and approaches 1/k⁴ for
+//   small m (finite). The integral converges for k > 0 and
+//   produces the contact ambiguity (additive constant / choice
+//   of r₀) familiar from the logarithmic Riesz kernel.
+
+operation kg_retarded_causal : 𝔹
+operation convolution_causal : 𝔹
+operation spectral_superposition_causal : 𝔹
+operation g_pot_retarded : 𝔹
+
+structure CausalSupportChain {
+    // Step 1: Klein–Gordon retarded Green operator is causal
+    // (Bär–Ginoux–Pfäffle, §3: normally hyperbolic ⟹ Green-hyperbolic)
+    axiom step1_kg_causal :
+        kg_retarded_causal = true
+
+    // Step 2: convolution of causal distributions is causal
+    // (J⁺ + J⁺ = J⁺ in Minkowski space)
+    axiom step2_convolution :
+        convolution_causal = true
+
+    // Step 3: spectral superposition preserves causal support
+    // (distributional integral of supported distributions,
+    //  subject to convergence — the analytic obligation)
+    axiom step3_spectral :
+        spectral_superposition_causal = true
+
+    // Step 4: G_POT^R is causal (positive combination of causal)
+    axiom step4_g_pot :
+        g_pot_retarded = true
+}
+
+// The full causal chain is established (conditionally on convergence)
+example "CSL-C-1: causal support chain is complete" {
+    assert(kg_retarded_causal = true ∧
+           convolution_causal = true ∧
+           spectral_superposition_causal = true ∧
+           g_pot_retarded = true)
+}
+
+// -------------------------------------------------------
+// 6. CONVERGENCE PROPERTIES OF THE SPECTRAL INTEGRAL
+// -------------------------------------------------------
+//
+// The spectral integrand 1/(k² + m²)² must be integrable
+// in m over [0, ∞) for the construction to be valid.
+//
+// UV (large m): 1/(k² + m²)² ~ 1/m⁴ → integrable.
+// IR (small m): 1/(k² + m²)² → 1/k⁴   → finite.
+
+// UV decay: the integrand decreases as 1/m⁴ for large m
+example "CSL-CV-1: spectral integrand decays in m" {
+    verify ∀(k m1 m2 : ℝ). k > 0 ∧ m2 > m1 ∧ m1 > 0 →
+        kg_sq(k, m2) < kg_sq(k, m1)
+}
+
+// IR finiteness: the integrand is bounded at m = 0
+// (it approaches 1/k⁴, which is finite for k > 0)
+example "CSL-CV-2: integrand at m = 0 is 1/k⁴ (finite)" {
+    verify ∀(k : ℝ). k > 0 →
+        kg_sq(k, 0) = 1/(k*k*k*k)
+}
+
+// =============================================================================
+// 7. WHY THE SPECTRAL LIFT RESOLVES THE PALEY–WIENER OBSTRUCTION
+// =============================================================================
+//
+// The spatial-only Lorentzian lift failed because:
+//
+//   D(k) = k³/(C₁Ak + C₂B) has a pole at k* ∈ ℝ₋
+//   ⟹  cos(t√D(k)) has essential singularity at k*
+//   ⟹  not entire
+//   ⟹  by Paley–Wiener, propagator not compactly supported.
+//
+// The spectral lift avoids this because:
+//
+//   (a) The retarded Green functions G_m^R have strict causal
+//       support by the standard Klein–Gordon theory. Causality
+//       is INPUT, not hoped for.
+//
+//   (b) The spectral superposition assembles 1/k³ from a
+//       continuum of causal propagators, each of which
+//       individually has the support property.
+//
+//   (c) As a structural contrast (not the fundamental reason):
+//       each spectral constituent 1/(k²+m²)² in the static
+//       sector is smooth on the real k-axis, unlike the
+//       spatial-only D(k) which has a real pole. But this is
+//       secondary; Klein–Gordon itself has static poles at
+//       k = ±im while being causal.
+//
+// The key realization: a nonanalytic static resolvent such as
+// 1/k³ does not by itself forbid a causal Lorentzian completion.
+// Spectral representations are the standard way of assembling
+// causal propagators from constituents whose individual Fourier
+// structure is well-behaved.
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 11 results:
+//
+//   SPECTRAL INTEGRAND:
+//
+//   CSL-I-1:   Spectral integrand is positive.
+//   CSL-I-2:   No real-axis poles (k² + m² > 0 for m > 0).
+//   CSL-I-3:   No poles even for negative k.
+//
+//   CONTRAST WITH SPATIAL-ONLY LIFT:
+//
+//   CSL-X-1:   Spatial-only pole: denominator vanishes at k*.
+//   CSL-X-2:   Spectral integrand is smooth at k*.
+//   CSL-X-3:   Spectral integrand at k* is positive.
+//
+//   STATIC RESTRICTION:
+//
+//   CSL-S-1:   K̂_stat = (C₁Ak + C₂B)/k³ (common denominator).
+//   CSL-S-2:   K̂ · p_stat = 1 (Green kernel inverts the operator).
+//
+//   CAUSAL SUPPORT:
+//
+//   CSL-C-1:   Full causal support chain is established.
+//
+//   CONVERGENCE:
+//
+//   CSL-CV-1:  Spectral integrand decays in m (UV convergence).
+//   CSL-CV-2:  Integrand at m = 0 is 1/k⁴ (IR finiteness).
+//
+// CENTRAL RESULT:
+//
+//   The logarithmic static kernel C₂B/k³ admits a strictly causal
+//   Lorentzian completion via the spectral representation:
+//
+//     G_log^R = (4C₂B/π) ∫₀^∞ dm (G_m^R ∗ G_m^R)
+//
+//   where each G_m^R is the retarded Klein–Gordon Green operator.
+//   The full POT gravitational Green kernel
+//
+//     G_POT^R = C₁A · G₀^R + G_log^R
+//
+//   has strict retarded support: supp G_POT^R ⊆ J⁺.
+//   Its static restriction recovers K̂_stat(k) = C₁A/k² + C₂B/k³.
+//
+// EPISTEMIC STATUS:
+//
+//   ESTABLISHED (subject to one analytic obligation):
+//     • Strict causal support of G_POT^R.
+//     • Static restriction matches K̂_stat(k).
+//     • No real-axis poles in spectral constituents.
+//
+//   ANALYTIC OBLIGATION:
+//     • Distributional convergence of the m-integral.
+//       The integrand is UV-convergent (1/m⁴ decay) and
+//       IR-finite (1/k⁴ limit). The contact ambiguity
+//       (additive constant) corresponds to the choice of
+//       r₀ in ln(r/r₀).
+//
+// WHAT THIS ACHIEVES FOR STEP 1b:
+//
+//   The Paley–Wiener obstruction showed that the SPATIAL-ONLY
+//   Lorentzian lift does not have strict causal support. The
+//   spectral lift shows that a DIFFERENT Lorentzian completion
+//   DOES have strict causal support.
+//
+//   This potentially discharges LIFT-4, LIFT-5, and LIFT-6:
+//
+//     LIFT-4 (advanced Green): G_POT^A exists (time-reverse of G_POT^R).
+//     LIFT-5 (retarded Green): G_POT^R exists (the spectral construction).
+//     LIFT-6 (causal support): supp G_POT^R ⊆ J⁺ (by construction).
+//
+//   The operator P_tot is then defined as (G_POT^R)⁻¹. Its
+//   principal symbol is still σ₂ = σ₂(□) (inherited from G₀^R),
+//   so LIFT-1 through LIFT-3 remain intact.
+//
+// METHODOLOGICAL LESSON:
+//
+//   Construct causality first; infer the operator second.
+//   Do not guess the operator and hope for causality.

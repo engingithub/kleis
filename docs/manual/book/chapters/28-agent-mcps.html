@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -262,7 +262,7 @@ that must run before an action is permitted:</p>
 
 define before_file_edit(path) =
     if hasPrefix(path, "src/kleis_parser") then
-        "cargo test parser &amp;&amp; cat docs/grammar/kleis_grammar_v99.ebnf"
+        "cargo test parser &amp;&amp; cat docs/grammar/kleis_grammar_v100.ebnf"
     else if hasPrefix(path, "src/evaluator") then "cargo test evaluator"
     else "none"
 </code></pre>
@@ -275,7 +275,7 @@ The <code>evaluate</code> tool accepts universal quantifiers:</p>
 <pre><code>evaluate: check_git_commit("fix: resolve parsing bug")
 -&gt; "allow"
 
-evaluate: check_git_commit("initial commit")
+evaluate: check_git_commit("fix: résumé upload")
 -&gt; "deny"
 
 evaluate: forall(d : String). implies(check_git_commit(d) = "allow", isAscii(d))
@@ -523,7 +523,7 @@ the new rule is live.</p>
 <tr><td>kleis-policy</td><td><code>agent_policy.kleis</code></td><td><code>check_*</code> returns “allow”/“deny”</td><td>5</td></tr>
 <tr><td>kleis-review-rust</td><td><code>rust_review_policy.kleis</code></td><td><code>check_*</code> returns “pass”/“fail: reason” (3 tiers: string, structural, Z3)</td><td>7</td></tr>
 <tr><td>kleis-review-python</td><td><code>python_review_policy.kleis</code></td><td><code>check_*</code> returns “pass”/“fail: reason” (string + structural via <code>scan_python</code>)</td><td>7</td></tr>
-<tr><td>kleis-theory</td><td>(none — builds interactively)</td><td><code>submit_*</code>, <code>evaluate</code>, <code>save_theory</code></td><td>9</td></tr>
+<tr><td>kleis-theory</td><td>(none — builds interactively)</td><td><code>submit_*</code>, <code>evaluate</code>, <code>simplify*</code>, <code>save_theory</code></td><td>11</td></tr>
 </tbody>
 </table>
 </div>

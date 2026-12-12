@@ -35,10 +35,10 @@ Element-wise operations for matrices of the same dimensions:
 
 ```kleis
 :eval matrix_add(Matrix(2, 2, [1, 2, 3, 4]), Matrix(2, 2, [5, 6, 7, 8]))
-// → Matrix(2, 2, [6, 8, 10, 12])
+// → matrix([[6, 8], [10, 12]])
 
 :eval matrix_sub(Matrix(2, 2, [10, 20, 30, 40]), Matrix(2, 2, [1, 2, 3, 4]))
-// → Matrix(2, 2, [9, 18, 27, 36])
+// → matrix([[9, 18], [27, 36]])
 ```
 
 ### Matrix Multiplication
@@ -47,11 +47,11 @@ True matrix multiplication `(m×n) · (n×p) → (m×p)`:
 
 ```kleis
 :eval multiply(Matrix(2, 2, [1, 2, 3, 4]), Matrix(2, 2, [5, 6, 7, 8]))
-// → Matrix(2, 2, [19, 22, 43, 50])
+// → matrix([[19, 22], [43, 50]])
 
 // Non-square: (2×3) · (3×2) → (2×2)
 :eval multiply(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), Matrix(3, 2, [1, 2, 3, 4, 5, 6]))
-// → Matrix(2, 2, [22, 28, 49, 64])
+// → matrix([[22, 28], [49, 64]])
 ```
 
 ### Scalar Multiplication
@@ -60,7 +60,7 @@ Multiply all elements by a scalar:
 
 ```kleis
 :eval scalar_matrix_mul(3, Matrix(2, 2, [1, 2, 3, 4]))
-// → Matrix(2, 2, [3, 6, 9, 12])
+// → matrix([[3, 6], [9, 12]])
 ```
 
 ## Matrix Properties
@@ -71,7 +71,7 @@ Swap rows and columns `(m×n) → (n×m)`:
 
 ```kleis
 :eval transpose(Matrix(2, 3, [1, 2, 3, 4, 5, 6]))
-// → Matrix(3, 2, [1, 4, 2, 5, 3, 6])
+// → matrix([[1, 4], [2, 5], [3, 6]])
 ```
 
 ### Trace
@@ -258,10 +258,10 @@ Matrix operations support partial symbolic evaluation. When mixing concrete and 
 
 ```kleis
 :eval matrix_add(Matrix(2, 2, [1, 0, 0, 1]), Matrix(2, 2, [a, 0, 0, b]))
-// → Matrix(2, 2, [1+a, 0, 0, 1+b])
+// → matrix([[1 + a, 0], [0, 1 + b]])
 
 :eval matrix_add(Matrix(2, 2, [0, 0, 0, 0]), Matrix(2, 2, [x, y, z, w]))
-// → Matrix(2, 2, [x, y, z, w])  (0+x = x optimization)
+// → matrix([[x, y], [z, w]])
 ```
 
 ### Smart Optimizations
@@ -325,6 +325,8 @@ multiply(Matrix(2, 2, [...]), Matrix(3, 2, [...]))
 ✅ [complex(0, 1), complex(0, -1)]
 ```
 
+> **Note:** `eigenvalues` and other LAPACK-based operations require the `numerical` feature. Build with `./scripts/build-kleis.sh --numerical` or the REPL will return the expression unevaluated.
+
 Typed identity is a structure element (no top-level operation). Use a type annotation
 to pick the dimension:
 
@@ -352,7 +354,7 @@ Other constructors:
 | `scalar_matrix_mul(s, A)` | `ℝ × (m×n) → (m×n)` | Scalar multiplication |
 | `transpose(A)` | `(m×n) → (n×m)` | Transpose |
 | `trace(A)` | `(n×n) → ℝ` | Sum of diagonal |
-| `det(A)` | `(n×n) → ℝ` | Determinant (n ≤ 3) |
+| `det(A)` | `(n×n) → ℝ` | Determinant (n ≤ 3; use `det_lapack` for larger) |
 | `matrix_get(A, i, j)` | `(m×n) × ℕ × ℕ → T` | Element at (i, j) |
 | `matrix_row(A, i)` | `(m×n) × ℕ → List(T)` | Row i |
 | `matrix_col(A, j)` | `(m×n) × ℕ → List(T)` | Column j |
@@ -360,24 +362,23 @@ Other constructors:
 
 ### LAPACK Numerical Operations
 
-When compiled with the `numerical` feature, Kleis provides high-performance
-numerical linear algebra via LAPACK:
+When compiled with the `numerical` feature (`./scripts/build-kleis.sh --numerical`), Kleis provides high-performance numerical linear algebra via LAPACK:
 
-| Operation | Signature | Description |
-|-----------|-----------|-------------|
-| `lapack_eigenvalues(A)` | `(n×n) → List(ℂ)` | Eigenvalues |
-| `lapack_eig(A)` | `(n×n) → [eigenvalues, eigenvectors]` | Full eigendecomposition |
-| `lapack_svd(A)` | `(m×n) → [U, S, Vᵀ]` | Singular value decomposition |
-| `lapack_singular_values(A)` | `(m×n) → List(ℝ)` | Singular values only |
-| `lapack_solve(A, b)` | `(n×n) × (n) → (n)` | Solve Ax = b |
-| `lapack_inv(A)` | `(n×n) → (n×n)` | Matrix inverse |
-| `lapack_qr(A)` | `(m×n) → [Q, R]` | QR decomposition |
-| `lapack_cholesky(A)` | `(n×n) → (n×n)` | Cholesky factorization L |
-| `lapack_rank(A)` | `(m×n) → ℕ` | Matrix rank |
-| `lapack_cond(A)` | `(m×n) → ℝ` | Condition number |
-| `lapack_norm(A)` | `(m×n) → ℝ` | Frobenius norm |
-| `lapack_det(A)` | `(n×n) → ℝ` | Determinant (any size) |
-| `schur(A)` | `(n×n) → [U, T, eigenvalues]` | Schur decomposition (LAPACK dgees) |
+| Operation | Aliases | Description |
+|-----------|---------|-------------|
+| `eigenvalues(A)` | `eigvals` | Eigenvalues → `List(ℂ)` |
+| `eig(A)` | — | Full eigendecomposition → `[eigenvalues, eigenvectors]` |
+| `svd(A)` | — | Singular value decomposition → `[U, S, Vᵀ]` |
+| `singular_values(A)` | `svdvals` | Singular values only → `List(ℝ)` |
+| `solve(A, b)` | `linsolve` | Solve Ax = b → `(n)` |
+| `inv(A)` | `inverse` | Matrix inverse → `(n×n)` |
+| `qr(A)` | — | QR decomposition → `[Q, R]` |
+| `cholesky(A)` | `chol` | Cholesky factorization L → `(n×n)` |
+| `rank(A)` | `matrix_rank` | Matrix rank → `ℕ` |
+| `cond(A)` | `condition_number` | Condition number → `ℝ` |
+| `norm(A)` | `matrix_norm` | Frobenius norm → `ℝ` |
+| `det_lapack(A)` | — | Determinant (any size) → `ℝ` |
+| `schur(A)` | `schur_decomp` | Schur decomposition → `[U, T, eigenvalues]` |
 
 ### Schur Decomposition for Control Theory
 

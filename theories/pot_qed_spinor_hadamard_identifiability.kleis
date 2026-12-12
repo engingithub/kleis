@@ -1,0 +1,187 @@
+// =============================================================================
+// QED-SPIN-1: SPINORIAL GREEN/HADAMARD IDENTIFIABILITY
+// =============================================================================
+//
+// QUESTION
+// --------
+// What does the presently earned Green/Hadamard machinery identify?
+//
+//   (1) the first-order Dirac-type operator D = gamma.nabla + Phi;
+//   (2) a normally hyperbolic second-order composition P;
+//   (3) only an equivalence class [Phi]_P of first-order factorizations?
+//
+// AUDIT RESULT
+// ------------
+// The present POT recursion is a recursion for a normally hyperbolic P (or a
+// transported D^2-type residual), not an independently supplied full Green
+// inverse for the spinorial D.  Its coefficients can identify the connection
+// and endomorphism E of P, but that is not automatically an injective recovery
+// of Phi in a factor D.
+//
+// This file separates three logically distinct claims:
+//
+//   visibility:    the coefficients of P contain Phi-dependent combinations;
+//   recovery:      those combinations uniquely determine Phi;
+//   localization:  a named coefficient/coincidence jet carries the data.
+//
+// The first does not imply the second.  The standard complementary-factor
+// construction already supplies a countermodel: distinct mass signs can give
+// the same second-order normally hyperbolic composition.  This is a witness of
+// non-injectivity, not a claim that mass sign is physically unobservable once
+// the full first-order Green operator is supplied.
+//
+// CORPUS COMPATIBILITY
+// --------------------
+// - The Clifford paper determines the principal symbol, leaving lower order.
+// - The action paper reconstructs a scalar normally hyperbolic P from its full
+//   Hadamard data; it explicitly leaves fermions open.
+// - The Riesz-dynamics paper applies coefficient extraction to a second-order
+//   transported residual and derives Yang-Mills coherence, not Phi.
+// - The stability audit names the circularity obstruction P -> {V_k} -> P:
+//   independently earned physical kernel coefficients are still required.
+//
+// Run:
+//   kleis test theories/pot_qed_spinor_hadamard_identifiability.kleis
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// Observation modes.
+define observation_principal_symbol = 0
+define observation_second_order_hadamard = 1
+define observation_full_first_order_green = 2
+
+// Candidate first-order realizations with a common fixed principal symbol.
+define realization_mass_positive = 0
+define realization_mass_negative = 1
+define realization_pauli_free = 2
+
+define valid_realization(r) =
+    r >= realization_mass_positive ∧ r <= realization_pauli_free
+
+// The available Hadamard machinery reaches a second-order mode once a spinorial composition P is supplied; the corpus does not yet construct that full spinorial pipeline.
+define corpus_observation_mode = observation_second_order_hadamard
+
+// Phi can occur in the induced second-order coefficients without being
+// uniquely recoverable from them.
+define phi_visible(mode) = mode >= observation_second_order_hadamard
+define phi_uniquely_recovered(mode) = mode = observation_full_first_order_green
+
+// Abstract second-order image labels.  Equal labels mean the recursion sees
+// the same normally hyperbolic composition.  The positive/negative mass pair
+// is the explicit non-injectivity witness for complementary factorization.
+define second_order_image(r) =
+    if r = realization_pauli_free then 1 else 0
+
+define same_second_order_image(r1, r2) =
+    second_order_image(r1) = second_order_image(r2)
+
+// Full two-sided Green data are represented as realization-sensitive.  This
+// models the analytic inverse identity D G_D = G_D D = id; it is not asserted
+// for bare Riesz kernels or for second-order parametrices.
+define same_full_green_image(r1, r2) = r1 = r2
+
+// =============================================================================
+// SPIN1-1: WHICH OPERATOR THE PRESENT RECURSION IDENTIFIES
+// =============================================================================
+
+example "SPIN1-1a: available Hadamard machinery is second-order" {
+    assert(corpus_observation_mode = observation_second_order_hadamard)
+}
+
+example "SPIN1-1b: audited Hadamard route is not a full first-order Green inverse" {
+    assert(corpus_observation_mode != observation_full_first_order_green)
+}
+
+// =============================================================================
+// SPIN1-2: VISIBILITY DOES NOT IMPLY UNIQUE RECOVERY
+// =============================================================================
+
+example "SPIN1-2a: Phi-dependent information is visible at second order" {
+    assert(phi_visible(observation_second_order_hadamard))
+}
+
+example "SPIN1-2b: second-order visibility does not uniquely recover Phi" {
+    assert(
+        phi_visible(observation_second_order_hadamard)
+        ∧ ¬phi_uniquely_recovered(observation_second_order_hadamard))
+}
+
+example "SPIN1-2c: full first-order Green inverse would recover its operator" {
+    assert(phi_uniquely_recovered(observation_full_first_order_green))
+}
+
+// =============================================================================
+// SPIN1-3: EXPLICIT NON-INJECTIVITY WITNESS
+// =============================================================================
+
+example "SPIN1-3a: the two mass-sign realizations are distinct" {
+    assert(realization_mass_positive != realization_mass_negative)
+}
+
+example "SPIN1-3b: complementary second-order composition loses mass sign" {
+    assert(same_second_order_image(
+        realization_mass_positive,
+        realization_mass_negative))
+}
+
+example "SPIN1-3c: equal second-order data need not mean equal Phi realization" {
+    assert(
+        same_second_order_image(
+            realization_mass_positive,
+            realization_mass_negative)
+        ∧ realization_mass_positive != realization_mass_negative)
+}
+
+example "SPIN1-3d: full first-order Green data distinguish the witness pair" {
+    assert(¬same_full_green_image(
+        realization_mass_positive,
+        realization_mass_negative))
+}
+
+// =============================================================================
+// SPIN1-4: THE IDENTIFIED OBJECT IS AN EQUIVALENCE CLASS
+// =============================================================================
+
+example "SPIN1-4a: second-order observation defines a nontrivial fiber" {
+    assert(
+        valid_realization(realization_mass_positive)
+        ∧ valid_realization(realization_mass_negative)
+        ∧ same_second_order_image(
+            realization_mass_positive,
+            realization_mass_negative)
+        ∧ realization_mass_positive != realization_mass_negative)
+}
+
+example "SPIN1-4b: Pauli completion can lie outside the mass-sign fiber" {
+    assert(¬same_second_order_image(
+        realization_mass_positive,
+        realization_pauli_free))
+}
+
+// =============================================================================
+// QED-SPIN-1 RESULT
+// =============================================================================
+//
+// The audited recursion identifies the induced normally hyperbolic operator P
+// and its Hadamard coefficients.  It can therefore see combinations involving
+// Phi through the connection/endomorphism data of P.  It does not, without a
+// separate injectivity theorem, uniquely recover the first-order factor D or
+// Phi.  The explicit mass-sign witness proves the factorization map can have a
+// nontrivial fiber.
+//
+// Current identified object:
+//
+//     kernel/Hadamard observations ---> P ---> [Phi]_P
+//
+// not yet:
+//
+//     kernel/Hadamard observations ---> unique Phi.
+//
+// The Pauli question remains sharper than the mass-sign witness: the next
+// analytic calculation must expand the actual spinorial composition with
+// Phi = m I + kappa sigma.F and determine which kappa-dependent combinations
+// occur in the induced connection and endomorphism E.  Only then can one test
+// whether kappa is uniquely recoverable or belongs to the same observation
+// fiber.  No value of kappa is selected here.
+

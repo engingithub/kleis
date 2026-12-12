@@ -33,20 +33,20 @@ This appendix covers all operators in the Kleis language. For built-in functions
 | `and` | `∧` | Conjunction | `P ∧ Q` |
 | `or` | `∨` | Disjunction | `P ∨ Q` |
 | `not` | `¬` | Negation | `¬P` |
-| `implies` | `→` `⇒` `⟹` | Implication | `P → Q` |
+| `implies` / `->` | `→` `⇒` `⟹` | Implication | `P → Q` or `P -> Q` |
 | `iff` | `↔` `⇔` `⟺` | Biconditional | `P ↔ Q` |
 | `&&` | | Conjunction (alt) | `P && Q` |
 | `\|\|` | | Disjunction (alt) | `P \|\| Q` |
 
-> **Note:** All Unicode variants for implication (`→`, `⇒`, `⟹`) and biconditional (`↔`, `⇔`, `⟺`) are equivalent.
+> **Note:** All Unicode variants for implication (`→`, `⇒`, `⟹`) and the ASCII `->` are equivalent. All Unicode variants for biconditional (`↔`, `⇔`, `⟺`) are equivalent.
 
 ## Postfix Operators
 
 | Operator | Name | Example | Result |
 |----------|------|---------|--------|
-| `!` | Factorial | `5!` | `120` |
-| `ᵀ` | Transpose | `Aᵀ` | transposed matrix |
-| `†` | Dagger/Adjoint | `A†` | conjugate transpose |
+| `!` | Factorial | `5!` | `120` (requires `import "stdlib/combinatorics.kleis"`) |
+| `ᵀ` or `^T` | Transpose | `Aᵀ` or `A^T` | transposed matrix |
+| `†` or `^†` | Dagger/Adjoint | `A†` or `A^†` | conjugate transpose |
 | `′` | Prime | `f′` | derivative notation |
 | `″` | Double prime | `f″` | second derivative |
 | `‴` | Triple prime | `f‴` | third derivative |
@@ -179,16 +179,16 @@ From lowest to highest precedence:
 | Level | Operators | Associativity |
 |-------|-----------|---------------|
 | 1 | `↔` `⇔` `⟺` (biconditional) | Left |
-| 2 | `→` `⇒` `⟹` (implication) | Right |
+| 2 | `→` `⇒` `⟹` `->` (implication) | Right |
 | 3 | `∨` `or` `\|\|` | Left |
 | 4 | `∧` `and` `&&` | Left |
 | 5 | `¬` `not` | Prefix |
-| 6 | `=` `≠` `<` `>` `≤` `≥` | Non-associative |
+| 6 | `=` `≠` `<` `>` `≤` `≥` `∈` `∉` `⊂` `⊆` `⊃` `⊇` | Non-associative |
 | 7 | `+` `-` | Left |
 | 8 | `*` `/` `×` `·` | Left |
 | 9 | `^` (power) | Right |
 | 10 | `-` (unary negation) | Prefix |
-| 11 | `!` `ᵀ` `†` `′` (postfix) | Postfix |
+| 11 | `!` `ᵀ` `^T` `†` `^†` `′` (postfix) | Postfix |
 | 12 | Function application | Left |
 
 ## Examples

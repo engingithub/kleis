@@ -1,0 +1,369 @@
+// =============================================================================
+// Paneitz/Q-Curvature Scale Selection
+// =============================================================================
+//
+// The origin sign theorem (FIR-3) and the requirements analysis (SSR-5)
+// show that any viable scale-selection functional must contain a term
+// whose variation at x = 0 is sign-indefinite.  The GJMS / Paneitz
+// framework that already supplies the Riesz covariance provides exactly
+// such a term.
+//
+// This file derives the radial Paneitz operator, proves its origin value
+// is sign-free, and shows that the combined kernel + Paneitz equation
+// escapes the origin no-go.
+//
+// TARGETS:
+//   PS-1: Radial Paneitz operator for g = F² g_N  (static shadow)
+//   PS-2: Regular-origin limit of P₄φ
+//   PS-3: Sign of P₄φ(0) is not fixed
+//   PS-4: Kernel + Paneitz stationarity escapes FIR origin no-go
+//
+// PREREQUISITES:
+//   pot_gravity_four_integral_radial.kleis    (FIR-3)
+//   pot_gravity_scale_selection_requirements.kleis (SSR-5)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// PS-1: RADIAL PANEITZ OPERATOR (STATIC SHADOW)
+// =============================================================================
+//
+// On flat Minkowski ℝ³⁺¹, the 4D Paneitz operator is P₄ = □² because
+// all background curvature terms vanish.  For static configurations
+// φ(r), the d'Alembertian reduces to the 3D spatial Laplacian:
+//
+//   □φ = Δ₃φ,    P₄φ = Δ₃²φ.
+//
+// The 3D radial Laplacian is:
+//
+//   Δ₃φ = φ'' + (2/r)φ'  =  (1/r²)(r²φ')'
+//
+// In the dimensionless variable x = Br/A:
+//
+//   Δ_x φ = d²φ/dx² + (2/x) dφ/dx
+//
+// and the physical Laplacian picks up (B/A)² from the coordinate change:
+//
+//   Δ₃ φ(r) = (B/A)² Δ_x φ(x).
+//
+// Therefore:
+//
+//   P₄ φ(r) = (B/A)⁴ Δ²_x φ(x)
+//
+// where Δ²_x is the iterated radial Laplacian:
+//
+//   Δ²_x φ = Δ_x(Δ_x φ).
+//
+// Explicitly, let ψ(x) = Δ_x φ = φ'' + (2/x)φ'. Then:
+//
+//   P₄φ = (B/A)⁴ [ψ'' + (2/x)ψ'].
+//
+// The Paneitz functional (whose variation gives P₄) is:
+//
+//   Γ_Q[φ] = ∫ (Δ₃φ)² d³x = 4π ∫₀^{r₀} (Δ₃φ)² r² dr
+//
+// and its variation:
+//
+//   δΓ_Q / δφ = 2 Δ₃² φ = 2 P₄ φ.
+
+// =============================================================================
+// PS-2: REGULAR-ORIGIN LIMIT
+// =============================================================================
+//
+// For smooth F with F(0) = 1 and F'(0) = 0 (radial regularity),
+// write the Taylor expansion:
+//
+//   F(x) = 1 + a₂ x² + a₄ x⁴ + O(x⁶)
+//
+// where a₂ = F''(0)/2, a₄ = F⁽⁴⁾(0)/24.
+//
+// Then φ = ln F:
+//
+//   φ(x) = a₂ x² + (a₄ - a₂²/2) x⁴ + O(x⁶)
+//        ≡ f₂ x² + f₄ x⁴ + O(x⁶)
+//
+// with f₂ = a₂, f₄ = a₄ - a₂²/2.
+//
+// Computing Δ_x term by term:
+//
+//   φ'(x)  = 2f₂ x + 4f₄ x³ + ...
+//   φ''(x) = 2f₂ + 12f₄ x² + ...
+//   (2/x)φ'(x) = 4f₂ + 8f₄ x² + ...
+//
+//   ψ(x) = Δ_x φ = 6f₂ + 20f₄ x² + O(x⁴)
+//
+// At the origin: ψ(0) = 6f₂ = 6a₂ = 3F''(0).
+//
+// Then Δ_x ψ:
+//
+//   ψ'(x)  = 40f₄ x + ...
+//   ψ''(x) = 40f₄ + ...
+//   (2/x)ψ'(x) = 80f₄ + ...
+//
+//   Δ_x ψ(0) = 120 f₄
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  P₄φ(0) = 120 f₄ = 120 (a₄ - a₂²/2)                      │
+// │                                                              │
+// │  where a₂ = F''(0)/2,  a₄ = F⁽⁴⁾(0)/24.                   │
+// │                                                              │
+// │  This is a well-defined, finite limit.                      │
+// │  No regularity issues at the origin.                        │
+// └──────────────────────────────────────────────────────────────┘
+
+// =============================================================================
+// PS-3: SIGN OF P₄φ(0) IS NOT FIXED
+// =============================================================================
+//
+// The sign of P₄φ(0) = 120(a₄ - a₂²/2) depends on the relative
+// magnitudes of the quartic and quadratic Taylor coefficients of F.
+//
+// CASE A: F(x) = 1/(1 + αx²)   (rational decay)
+//   a₂ = -α,  a₄ = α²
+//   f₄ = α² - α²/2 = α²/2 > 0
+//   P₄φ(0) = 60α²  > 0               ← POSITIVE
+//
+// CASE B: F(x) = 1 - αx²   (linear conformal correction)
+//   a₂ = -α,  a₄ = 0
+//   f₄ = 0 - α²/2 = -α²/2 < 0
+//   P₄φ(0) = -60α² < 0               ← NEGATIVE
+//
+// CASE C: F(x) = exp(-αx²)   (Gaussian)
+//   φ = -αx² exactly, so f₂ = -α, f₄ = 0
+//   P₄φ(0) = 0                         ← ZERO
+//
+// The sign depends on whether F bends more or less steeply than
+// a Gaussian near the origin.  The Gaussian is the exact threshold.
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  THEOREM PS-3:                                               │
+// │                                                              │
+// │  P₄φ(0) has no fixed sign.  It is positive for rational     │
+// │  decay, negative for polynomial decay, and zero for         │
+// │  Gaussian profiles.  The sign depends only on f₄, which     │
+// │  involves F⁽⁴⁾(0) and [F''(0)]² — independent quantities.  │
+// └──────────────────────────────────────────────────────────────┘
+
+example "PS-3a: Paneitz sign, rational decay F = 1/(1+αx²)" {
+    let alpha = 0.1 in
+    let p4_val = 60.0 * alpha * alpha in
+    out("=== PS-3a: F = 1/(1 + 0.1 x²) ===")
+    out("P₄φ(0) = 60α² =")
+    out(p4_val)
+    out("Sign positive:")
+    out(p4_val > 0.0)
+}
+
+example "PS-3b: Paneitz sign, polynomial decay F = 1 - αx²" {
+    let alpha = 0.1 in
+    let p4_val = 0.0 - 60.0 * alpha * alpha in
+    out("=== PS-3b: F = 1 - 0.1 x² ===")
+    out("P₄φ(0) = -60α² =")
+    out(p4_val)
+    out("Sign negative:")
+    out(p4_val < 0.0)
+}
+
+example "PS-3c: Paneitz sign, Gaussian F = exp(-αx²)" {
+    let alpha = 0.1 in
+    let p4_val = 0.0 in
+    out("=== PS-3c: F = exp(-0.1 x²) ===")
+    out("P₄φ(0) = 0")
+    out("Gaussian is the sign threshold")
+}
+
+// =============================================================================
+// PS-4: KERNEL + PANEITZ ESCAPES THE ORIGIN NO-GO
+// =============================================================================
+//
+// The combined functional:
+//
+//   Γ_total[φ] = Γ_kernel[φ] + λ_Q Γ_Q[φ]
+//
+// Stationarity δΓ_total/δφ = 0 gives:
+//
+//   [four-integral kernel terms] + 2λ_Q Δ₃²φ = 0
+//
+// After radial reduction and nondimensionalization, define the
+// dimensionless coupling:
+//
+//   μ = 2λ_Q (B/A)⁴ / [common dimensional factor]
+//
+// The equation at x = 0 becomes:
+//
+//   ┌──────────────────────────────────────────────────────────┐
+//   │  [2F⁻¹N₃ + 6F⁻³N₁]                                    │
+//   │  - [F⁻¹/²L_{7/2} + 7F⁻⁷/²L_{1/2}]                    │
+//   │  + μ · 120 f₄ = 0                                       │
+//   │                                                          │
+//   │  ↑ positive          ↑ negative          ↑ EITHER sign  │
+//   └──────────────────────────────────────────────────────────┘
+//
+// In the pure-kernel case (μ = 0), the equation reduces to
+//
+//   (positive) + (negative) = 0
+//
+// which FIR-3 proved impossible because (positive) > |(negative)|.
+//
+// With μ ≠ 0 and f₄ ≠ 0 (non-Gaussian F), the Paneitz term provides
+// the missing degree of freedom.  For any given deficit
+//
+//   D_0 = [Newtonian terms](0) - |[logarithmic terms](0)| > 0,
+//
+// we can solve for the required Paneitz coupling:
+//
+//   μ = -D_0 / (120 f₄)
+//
+// provided f₄ ≠ 0.  The sign of μ is determined by the sign of f₄:
+//   - f₄ > 0 (rational decay) ⟹ μ < 0
+//   - f₄ < 0 (polynomial decay) ⟹ μ > 0
+//
+// Either way, a finite μ exists.
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  THEOREM PS-4:                                               │
+// │                                                              │
+// │  The kernel + Paneitz stationarity equation has no origin   │
+// │  sign obstruction.  For every non-Gaussian profile F with   │
+// │  F(0) = 1, f₄ ≠ 0, there exists a finite coupling μ such  │
+// │  that the equation is satisfiable at x = 0.                 │
+// │                                                              │
+// │  The obstruction was structural (fixed-sign nonlocal terms   │
+// │  only). The Paneitz term is local and sign-free, removing   │
+// │  the structural incompatibility.                             │
+// └──────────────────────────────────────────────────────────────┘
+
+example "PS-4: Required Paneitz coupling for trial profiles" {
+    let x_max = 5.0 in
+
+    let np0 = x_max * x_max / 2.0 in
+    let lp0 = 0.0 - x_max * x_max * x_max / 9.0 in
+    let deficit = 4.0 * np0 + 4.0 * lp0 in
+
+    out("=== PS-4: Paneitz coupling at origin ===")
+    out("X = 5, F = 1 reference deficit:")
+    out("  Newtonian LHS(0)  = 4N(0) =")
+    out(4.0 * np0)
+    out("  Logarithmic RHS(0) = 4L(0) =")
+    out(4.0 * lp0)
+    out("  Net deficit D₀ = LHS - RHS =")
+    out(4.0 * np0 - 4.0 * lp0)
+    out("")
+
+    let alpha = 0.1 in
+
+    let f4_rational = alpha * alpha / 2.0 in
+    let mu_rational = 0.0 - (4.0 * np0 - 4.0 * lp0) / (120.0 * f4_rational) in
+    out("Case A: F = 1/(1+0.1x²), f₄ = α²/2 =")
+    out(f4_rational)
+    out("  Required μ =")
+    out(mu_rational)
+    out("")
+
+    let f4_poly = 0.0 - alpha * alpha / 2.0 in
+    let mu_poly = 0.0 - (4.0 * np0 - 4.0 * lp0) / (120.0 * f4_poly) in
+    out("Case B: F = 1 - 0.1x², f₄ = -α²/2 =")
+    out(f4_poly)
+    out("  Required μ =")
+    out(mu_poly)
+    out("")
+
+    out("Both couplings are FINITE — no divergence, no obstruction.")
+    out("The sign of μ tracks the sign of f₄.")
+}
+
+// =============================================================================
+// PS-5: STRUCTURE OF THE FULL MODIFIED EQUATION
+// =============================================================================
+//
+// The complete scale-selection equation is:
+//
+//   2F⁻¹N₃ + 6F⁻³N₁ = F⁻¹/²L_{7/2} + 7F⁻⁷/²L_{1/2} - μ Δ²_x φ
+//
+// where φ = ln F.  This is now a mixed integro-differential equation:
+//
+//   [nonlocal Newtonian integrals]
+//   = [nonlocal logarithmic integrals] + [local biharmonic term]
+//
+// The equation couples:
+//   - The global shape of F (through the integrals N_p, L_p)
+//   - The local curvature of φ = ln F (through Δ²_x φ)
+//
+// Both the profile F and the coupling μ must be determined
+// simultaneously.  The boundary conditions are:
+//
+//   F(0) = 1,  F'(0) = 0  (regularity)
+//   F(X) = ?              (to be determined or imposed)
+//
+// The coupling μ plays the role that β played earlier: it is
+// determined by the stationarity equation itself, not imposed.
+//
+// KEY STRUCTURAL DIFFERENCE from the pure-kernel equation:
+//
+//   Pure kernel: F = T[F]  (nonlocal fixed point, sign-obstructed)
+//   With Paneitz: F satisfies an integro-ODE (no sign obstruction)
+//
+// The Paneitz term converts the fixed-point problem into an
+// integro-differential eigenvalue problem for (F, μ).
+
+// =============================================================================
+// PS-6: CONCEPTUAL INTERPRETATION
+// =============================================================================
+//
+// The Paneitz / Q-curvature term is not an ad-hoc correction.
+// It arises from the same GJMS conformal hierarchy that already
+// defines the Riesz distributions R₂⁺, R₃⁺.
+//
+// In 4D, the GJMS operators form a sequence:
+//
+//   P₂ = -Δ + R/6           (conformal Laplacian, Yamabe)
+//   P₄ = Δ² + lower order   (Paneitz operator)
+//   P₆, P₈, ...             (higher GJMS, exist on conformally flat)
+//
+// The fractional GJMS operators P_α that give conformal covariance
+// of R_α⁺ interpolate between these integer-order members.  At
+// α = 2 and α = 3, the Riesz distributions R₂⁺ and R₃⁺ transform
+// with conformal weights (1, 3) and (1/2, 7/2) under the half-integer
+// fractional GJMS operators P₁ and P_{3/2}.
+//
+// The Paneitz operator P₄ is the NEXT member of this sequence.
+// Including its functional Γ_Q in the scale-selection action is
+// not bolting on an arbitrary derivative term — it is completing
+// the conformal hierarchy that the kernel already lives in.
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  The gravity kernel lives in the GJMS hierarchy.             │
+// │  The scale-selection functional should too.                  │
+// │                                                              │
+// │  Pure R₂ + R₃ self-energy (no GJMS correction): obstructed. │
+// │  R₂ + R₃ self-energy + P₄ correction: viable.              │
+// │                                                              │
+// │  The conformal framework is self-consistent: it provides    │
+// │  both the kernel and the mechanism to select a metric.       │
+// └──────────────────────────────────────────────────────────────┘
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+//   PS-1: P₄φ = (B/A)⁴ Δ²_x φ on flat background (static shadow).
+//         Δ_x = d²/dx² + (2/x) d/dx.
+//
+//   PS-2: P₄φ(0) = 120 f₄ where f₄ = a₄ - a₂²/2 and
+//         F(x) = 1 + a₂x² + a₄x⁴ + ... .  Finite, regular.
+//
+//   PS-3: sign(P₄φ(0)) = sign(f₄) = sign(a₄ - a₂²/2).
+//         Positive for rational decay, negative for polynomial,
+//         zero for Gaussian.  NOT fixed.
+//
+//   PS-4: For any f₄ ≠ 0, the deficit D₀ can be cancelled by
+//         μ = -D₀/(120f₄), which is finite.
+//         The origin sign obstruction is removed.
+//
+//   NEXT: Derive the integro-ODE for F and μ on [0, X].
+//         Solve numerically as a two-point BVP with eigenvalue μ.
+//         The profile F and coupling μ are co-determined.
+//
+// =============================================================================

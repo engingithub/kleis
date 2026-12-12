@@ -1,0 +1,171 @@
+// =============================================================================
+// Riesz–ITCM Bridge, Level A/B: radial Riesz kernel vs Hankel transmutation
+// =============================================================================
+//
+// PURPOSE
+//   Formalize the algebraic core of the claim that the equal-order ITCM kernel
+//       H_nu (-t^2)^s H_nu
+//   with nu = n/2 - 1 is the radial (unitarily conjugated) representation of
+//   the n-dimensional Riesz/fractional complex-power kernel
+//       |x-y|^(-n-2s).
+//
+//   Level A: delta = mu - nu = 0  -> exact Riesz hypergeometric parameters.
+//   Level B: delta != 0            -> spectral-index deformation.
+//
+// IMPORTANT CORRECTION FROM THE HAND DERIVATION
+//   The angular integral constant is
+//       sqrt(pi) Gamma((n-1)/2) / Gamma(n/2),
+//   NOT pi Gamma((n-1)/2) / Gamma(n/2).
+//   Hence
+//       |S^(n-2)| * sqrt(pi) Gamma((n-1)/2)/Gamma(n/2)
+//       = |S^(n-1)|.
+//
+// ANALYTIC NORMALIZATION (not an SMT/Gamma theorem)
+//   For the standard analytically continued fractional/Riesz multiplier t^(2s),
+//       C_R(n,s) = 2^(2s) Gamma(n/2+s) / [pi^(n/2) Gamma(-s)].
+//   Multiplying by |S^(n-1)| = 2 pi^(n/2)/Gamma(n/2) gives
+//       C_R(n,s)|S^(n-1)|
+//       = 2^(2s+1) Gamma(n/2+s) / [Gamma(-s) Gamma(n/2)].
+//   Sitnik–Jebabli equal-order ITCM has
+//       C_ITCM = (-1)^s 2^(2s+1) Gamma(n/2+s)
+//                / [Gamma(-s) Gamma(n/2)].
+//   Thus the normalization matches exactly up to the branch phase (-1)^s,
+//   coming from the ITCM multiplier (-t^2)^s rather than t^(2s).
+//
+//   This Gamma identity should be checked analytically / CAS-side, not asserted
+//   as a Z3 theorem unless Gamma and complex powers are independently axiomatized.
+//
+// Z3-FRIENDLY ENCODING
+//   To avoid rational arithmetic, every hypergeometric parameter is encoded
+//   doubled. Example: a2 = 2a.
+//
+// SOURCE FORMULAS
+//   Riesz angular reduction (rho < r):
+//     2F1((n+2s)/2, s+1; n/2; rho^2/r^2)
+//
+//   Equal-order ITCM, nu_H = n/2 - 1:
+//     2F1(nu_H+s+1, s+1; nu_H+1; rho^2/r^2)
+//
+//   General index-shift ITCM with delta = mu-nu, fixing
+//     nu = n/2 - 1, mu = nu + delta:
+//       a = (n+2s)/2 + delta/2
+//       b = s+1 + delta/2
+//       c = n/2 + delta
+//     and Euler exponent
+//       c-a-b = -1-2s,
+//     independent of delta.
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -----------------------------------------------------------------------------
+// LEVEL A: exact hypergeometric parameter match
+// -----------------------------------------------------------------------------
+
+example "Level A: doubled Hankel index 2 nu_H = n - 2" {
+    assert(∀(n : ℤ). (n - 2) + 2 == n)
+}
+
+example "Level A: hypergeometric a parameter matches exactly" {
+    // 2 a_Riesz = n + 2s
+    // 2 a_ITCM  = (n-2) + 2s + 2
+    assert(∀(n s : ℤ). n + 2*s == (n - 2) + 2*s + 2)
+}
+
+example "Level A: hypergeometric b parameter matches exactly" {
+    // 2 b = 2(s+1)
+    assert(∀(s : ℤ). 2*s + 2 == 2*(s + 1))
+}
+
+example "Level A: hypergeometric c parameter matches exactly" {
+    // 2 c_Riesz = n
+    // 2 c_ITCM  = (n-2)+2
+    assert(∀(n : ℤ). n == (n - 2) + 2)
+}
+
+// -----------------------------------------------------------------------------
+// LEVEL A: radial measure / unitary conjugation exponents
+// -----------------------------------------------------------------------------
+//
+// Raw radial Riesz operator:
+//   (Tf)(r) = int K(r,rho) f(rho) rho^(n-1) d rho,
+//   K ~ r^(-n-2s) 2F1(...).
+//
+// Conjugate radial L2(rho^(n-1)d rho) to L2(d rho) by
+//   g(rho) = rho^((n-1)/2) f(rho).
+// The conjugated kernel acquires
+//   r^((n-1)/2) rho^((n-1)/2).
+// Therefore its powers become
+//   r^(-n/2 - 2s - 1/2) rho^(n/2 - 1/2),
+// exactly the equal-order ITCM powers with nu_H=n/2-1.
+
+example "Level A: r-power matches ITCM after radial conjugation" {
+    // doubled exponents:
+    // Riesz: 2[-n-2s + (n-1)/2] = -n - 4s - 1
+    // ITCM:  2[-nu_H-2s-3/2] with 2nu_H=n-2 = -n-4s-1
+    assert(∀(n s : ℤ). -n - 4*s - 1 == -(n - 2) - 4*s - 3)
+}
+
+example "Level A: rho-power matches ITCM after radial conjugation" {
+    // doubled exponents:
+    // conjugated Riesz rho exponent = n-1
+    // ITCM 2(nu_H+1/2) = (n-2)+1 = n-1
+    assert(∀(n : ℤ). n - 1 == (n - 2) + 1)
+}
+
+// -----------------------------------------------------------------------------
+// LEVEL B: spectral deformation delta = mu - nu
+// -----------------------------------------------------------------------------
+// Doubled parameters:
+//   a_delta2 = n + 2s + delta
+//   b_delta2 = 2s + 2 + delta
+//   c_delta2 = n + 2delta
+//
+// At delta=0 these reduce exactly to the Riesz parameters.
+
+example "Level B: a deformation reduces to Riesz at delta = 0" {
+    assert(∀(n s : ℤ). n + 2*s + 0 == n + 2*s)
+}
+
+example "Level B: b deformation reduces to Riesz at delta = 0" {
+    assert(∀(s : ℤ). 2*s + 2 + 0 == 2*s + 2)
+}
+
+example "Level B: c deformation reduces to Riesz at delta = 0" {
+    assert(∀(n : ℤ). n + 2*0 == n)
+}
+
+example "Level B: Euler singular exponent is independent of delta" {
+    // 2(c-a-b) = c2-a2-b2 = -2-4s
+    assert(∀(n s delta : ℤ).
+        (n + 2*delta)
+        - (n + 2*s + delta)
+        - (2*s + 2 + delta)
+        == -4*s - 2)
+}
+
+example "Level B: universal singular factor exponent is -1 - 2s" {
+    // doubled statement for c-a-b = -1-2s
+    assert(∀(s : ℤ). -4*s - 2 == 2*(-1 - 2*s))
+}
+
+// -----------------------------------------------------------------------------
+// EPISTEMIC BOUNDARY
+// -----------------------------------------------------------------------------
+// VERIFIED BY SMT ARITHMETIC WHEN RUN THROUGH KLEIS/Z3:
+//   1. Exact Level-A hypergeometric parameter identity.
+//   2. Exact radial-measure/unitary-conjugation exponent identity.
+//   3. delta=0 recovers the Riesz parameters.
+//   4. Euler singular exponent -1-2s is independent of delta.
+//
+// ANALYTIC / CAS CHECK, NOT A Z3 CLAIM:
+//   5. Angular prefactor uses sqrt(pi), and reduces to |S^(n-1)|.
+//   6. Standard Riesz normalization times |S^(n-1)| matches the
+//      equal-order ITCM Gamma coefficient up to the branch factor (-1)^s.
+//
+// STILL OPEN (LEVEL C):
+//   7. Whether the radial orderings rho<r and r<rho lift to the Lorentzian
+//      tube-domain boundary-value classes Gamma_+ and Gamma_-.
+//      The diagonal rho=r is a radial coincidence singularity; calling it
+//      a Lorentzian light cone requires this causal lift and is NOT encoded here.
+// =============================================================================

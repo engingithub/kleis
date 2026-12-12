@@ -132,19 +132,23 @@ impl Evaluator {
                 if args.len() != 2 {
                     return Ok(None);
                 }
-                let result = self.values_equal(&args[0], &args[1]);
-                Ok(Some(Expression::Object(
-                    if result { "true" } else { "false" }.to_string(),
-                )))
+                match self.values_equal(&args[0], &args[1]) {
+                    Some(result) => Ok(Some(Expression::Object(
+                        if result { "true" } else { "false" }.to_string(),
+                    ))),
+                    None => Ok(None),
+                }
             }
             "neq" | "!=" | "≠" => {
                 if args.len() != 2 {
                     return Ok(None);
                 }
-                let result = !self.values_equal(&args[0], &args[1]);
-                Ok(Some(Expression::Object(
-                    if result { "true" } else { "false" }.to_string(),
-                )))
+                match self.values_equal(&args[0], &args[1]) {
+                    Some(result) => Ok(Some(Expression::Object(
+                        if !result { "true" } else { "false" }.to_string(),
+                    ))),
+                    None => Ok(None),
+                }
             }
             "lt" | "<" | "less_than" => self.builtin_comparison(args, |a, b| a < b),
             "le" | "<=" | "≤" | "leq" | "less_or_equal" => {

@@ -1,0 +1,220 @@
+{
+  "A(0,1) CC": {
+    "fiber_prod_count": 8,
+    "DDC_var_count": 0,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 1997,
+    "fiber_words": {
+      "C_02 \u2218 C_12": 2,
+      "C_03 \u2218 C_13": 2,
+      "C_12 \u2218 C_02": 2,
+      "C_13 \u2218 C_03": 2
+    }
+  },
+  "A(0,1) DDC": {
+    "fiber_prod_count": 0,
+    "DDC_var_count": 80,
+    "C_variables": [],
+    "is_zero": false,
+    "ast_length": 11293,
+    "fiber_words": {}
+  },
+  "B(0,1) CC": {
+    "fiber_prod_count": 16,
+    "DDC_var_count": 0,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 3105,
+    "fiber_words": {
+      "C_02 \u2218 C_12": 4,
+      "C_12 \u2218 C_02": 4,
+      "C_03 \u2218 C_13": 4,
+      "C_13 \u2218 C_03": 4
+    }
+  },
+  "B(0,1) DDC": {
+    "fiber_prod_count": 0,
+    "DDC_var_count": 80,
+    "C_variables": [],
+    "is_zero": false,
+    "ast_length": 10277,
+    "fiber_words": {}
+  },
+  "O_DDC(0,1)": {
+    "fiber_prod_count": 0,
+    "DDC_var_count": 160,
+    "C_variables": [],
+    "is_zero": false,
+    "ast_length": 21609,
+    "fiber_words": {}
+  },
+  "O_CC(0,1)": {
+    "fiber_prod_count": 24,
+    "DDC_var_count": 0,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 5141,
+    "fiber_words": {
+      "C_02 \u2218 C_12": 6,
+      "C_03 \u2218 C_13": 6,
+      "C_12 \u2218 C_02": 6,
+      "C_13 \u2218 C_03": 6
+    }
+  },
+  "O_DDC(1,0)": {
+    "fiber_prod_count": 0,
+    "DDC_var_count": 160,
+    "C_variables": [],
+    "is_zero": false,
+    "ast_length": 21609,
+    "fiber_words": {}
+  },
+  "O_CC(1,0)": {
+    "fiber_prod_count": 24,
+    "DDC_var_count": 0,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 5141,
+    "fiber_words": {
+      "C_12 \u2218 C_02": 6,
+      "C_13 \u2218 C_03": 6,
+      "C_02 \u2218 C_12": 6,
+      "C_03 \u2218 C_13": 6
+    }
+  },
+  "O_(01) DDC": {
+    "fiber_prod_count": 0,
+    "DDC_var_count": 320,
+    "C_variables": [],
+    "is_zero": false,
+    "ast_length": 43309,
+    "fiber_words": {}
+  },
+  "O_(01) CC": {
+    "fiber_prod_count": 48,
+    "DDC_var_count": 0,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 10373,
+    "fiber_words": {
+      "C_02 \u2218 C_12": 12,
+      "C_03 \u2218 C_13": 12,
+      "C_12 \u2218 C_02": 12,
+      "C_13 \u2218 C_03": 12
+    }
+  },
+  "O_[01] DDC": {
+    "fiber_prod_count": 0,
+    "DDC_var_count": 320,
+    "C_variables": [],
+    "is_zero": false,
+    "ast_length": 43360,
+    "fiber_words": {}
+  },
+  "O_[01] CC": {
+    "fiber_prod_count": 48,
+    "DDC_var_count": 0,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 10424,
+    "fiber_words": {
+      "C_02 \u2218 C_12": 12,
+      "C_03 \u2218 C_13": 12,
+      "C_12 \u2218 C_02": 12,
+      "C_13 \u2218 C_03": 12
+    }
+  },
+  "O_(01) CC [Abelian]": {
+    "fiber_prod_count": 0,
+    "DDC_var_count": 0,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 10133,
+    "fiber_words": {}
+  },
+  "O_[01] CC [Abelian]": {
+    "fiber_prod_count": 0,
+    "DDC_var_count": 0,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 10184,
+    "fiber_words": {}
+  },
+  "U8(0,1)": {
+    "fiber_prod_count": 4,
+    "DDC_var_count": 20,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 3020,
+    "fiber_words": {
+      "C_12 \u2218 C_02": 1,
+      "C_02 \u2218 C_12": 1,
+      "C_13 \u2218 C_03": 1,
+      "C_03 \u2218 C_13": 1
+    }
+  },
+  "K1(0,1)": {
+    "fiber_prod_count": 4,
+    "DDC_var_count": 20,
+    "C_variables": [
+      "C_02",
+      "C_03",
+      "C_12",
+      "C_13"
+    ],
+    "is_zero": false,
+    "ast_length": 3020,
+    "fiber_words": {
+      "C_12 \u2218 C_02": 1,
+      "C_02 \u2218 C_12": 1,
+      "C_13 \u2218 C_03": 1,
+      "C_03 \u2218 C_13": 1
+    }
+  }
+}

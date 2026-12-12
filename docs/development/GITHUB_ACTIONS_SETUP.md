@@ -1,7 +1,12 @@
 # GitHub Actions CI/CD Setup
 
-**Date:** 2025-12-05  
-**Status:** ✅ Configured and Ready
+The workflow's Clippy and Rust-documentation steps allow failure. Local push
+policy still requires strict lint and full-suite checks; see
+[quality gates](../QUALITY_GATES.md). The current workflow file is authoritative
+for CI behavior; configured checks are not evidence of a passing run.
+
+**Reviewed:** 2026-12-11 against `.github/workflows/ci.yml`
+**Status:** Workflow configured; no CI run was triggered by this documentation update
 
 ## Overview
 
@@ -11,18 +16,17 @@ Kleis now has automated CI/CD via GitHub Actions that runs on every push to `mai
 
 ### On Every Push
 
-**1. Multi-Platform Testing**
-- ✅ Ubuntu Linux
-- ✅ macOS
+**1. Main Test Job**
+- macOS; Ubuntu is disabled in the test matrix
 - ✅ Format check (`cargo fmt`)
 - ✅ Linting (`cargo clippy`)
 - ✅ Build verification
-- ✅ All tests (`cargo test --lib`)
-- ✅ Example builds
+- ✅ All tests (`cargo test`)
+- Example builds are currently disabled
 
 **2. Binary Building**
 - ✅ Release build of server binary
-- ✅ Verification that binary runs
+- Server binary existence is checked; the job does not execute it
 
 **3. Documentation Checks**
 - ✅ Rust API docs build (`cargo doc`)
@@ -38,7 +42,7 @@ Kleis now has automated CI/CD via GitHub Actions that runs on every push to `mai
 
 ### Automatic Quality Checks
 - Catches compilation errors before merging
-- Ensures tests pass on multiple platforms
+- Runs the main tests on macOS; separate build/doc/coverage jobs use Ubuntu
 - Verifies formatting consistency
 - Catches clippy warnings
 
@@ -49,7 +53,7 @@ Kleis now has automated CI/CD via GitHub Actions that runs on every push to `mai
 
 ### Build Verification
 - Server binary builds successfully
-- Examples compile without errors
+- Example compilation is not currently checked by this workflow
 - Documentation builds correctly
 
 ### Caching for Speed
@@ -114,13 +118,13 @@ cargo clippy --all-targets --all-features
 cargo build
 
 # Tests
-cargo test --lib
+cargo test
 
 # All at once
 cargo fmt -- --check && \
 cargo clippy --all-targets --all-features && \
 cargo build && \
-cargo test --lib
+cargo test
 ```
 
 ## Configuration
@@ -174,7 +178,7 @@ Consider adding:
 **2. Common issues:**
 - Format: Run `cargo fmt` locally
 - Clippy: Run `cargo clippy --fix`
-- Tests: Run `cargo test --lib` locally
+- Tests: Run `cargo test` locally
 - Build: Check `cargo build` output
 
 **3. Platform-specific failures:**

@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -239,16 +239,14 @@ structure Field(F) {
     element one : F         // Multiplicative identity
 }
 </code></pre>
-<p>Elements are constants that satisfy the structure’s axioms. You can also write elements without the <code>element</code> keyword:</p>
-<pre><code class="language-kleis">structure Ring(R) {
-    zero : R    // Same as "element zero : R"
-    one : R
-}
-</code></pre>
+<p>Elements are constants that satisfy the structure’s axioms. They are treated as nullary operations for Z3 identity-element loading.</p>
+<blockquote>
+<p><strong>Note:</strong> Bare <code>zero : R</code> (without the <code>element</code> keyword) parses as a data field, not as an identity element. For Z3 verification to recognize identity elements, always use <code>element zero : R</code> or <code>operation zero : R</code>.</p>
+</blockquote>
 <h3 id="the-axiom-keyword"><a class="header" href="#the-axiom-keyword">The <code>axiom</code> Keyword</a></h3>
 <p>The <code>axiom</code> keyword declares a property that must hold:</p>
 <pre><code class="language-kleis">structure Group(G) {
-    element e : M
+    element e : G
     operation mul : G × G → G
     operation inv : G → G
     
@@ -257,7 +255,7 @@ structure Field(F) {
     axiom associative : ∀(x : G)(y : G)(z : G). mul(mul(x, y), z) = mul(x, mul(y, z))
 }
 </code></pre>
-<p>Axioms are verified by Z3 when you use <code>implements</code> blocks or run <code>kleis verify</code>.</p>
+<p>Axioms are verified by Z3 when you use <code>implements</code> blocks with <code>kleis test</code> (via <code>example</code>/<code>assert</code> blocks) or the <code>:verify</code> command in the REPL.</p>
 <h2 id="example-complex-numbers"><a class="header" href="#example-complex-numbers">Example: Complex Numbers</a></h2>
 <pre><code class="language-kleis">structure Complex {
     re : ℝ  // real part

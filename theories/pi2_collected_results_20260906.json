@@ -1,0 +1,146 @@
+{
+  "A(0,1) CC": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 8,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "A(0,1) DDC": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 80,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "B(0,1) CC": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 16,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "B(0,1) DDC": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 80,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "K1(0,1)": {
+    "collected_terms": 14,
+    "ddc_terms": {
+      "DDC_0001": 0.25,
+      "DDC_0212": 0.125,
+      "DDC_0313": 0.125,
+      "DDC_1101": 0.25,
+      "DDC_1202": 0.125,
+      "DDC_1303": 0.125,
+      "DDC_2012": 0.125,
+      "DDC_2102": 0.125,
+      "DDC_3013": 0.125,
+      "DDC_3103": 0.125
+    },
+    "fiber_prod_terms": {
+      "fp(C_02,C_12)": 0.25,
+      "fp(C_03,C_13)": 0.25,
+      "fp(C_12,C_02)": 0.25,
+      "fp(C_13,C_03)": 0.25
+    },
+    "raw_terms": 24,
+    "total_abs_coeff": 2.5,
+    "vanishes": false
+  },
+  "O_(01) CC": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 48,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "O_(01) DDC": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 320,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "O_CC(0,1)": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 24,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "O_CC(1,0)": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 24,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "O_DDC(0,1)": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 160,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "O_DDC(1,0)": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 160,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "O_[01] CC": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 48,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "O_[01] DDC": {
+    "collected_terms": 0,
+    "ddc_terms": {},
+    "fiber_prod_terms": {},
+    "raw_terms": 320,
+    "total_abs_coeff": 0,
+    "vanishes": true
+  },
+  "U8(0,1)": {
+    "collected_terms": 14,
+    "ddc_terms": {
+      "DDC_0001": 0.25,
+      "DDC_0212": 0.125,
+      "DDC_0313": 0.125,
+      "DDC_1101": 0.25,
+      "DDC_1202": 0.125,
+      "DDC_1303": 0.125,
+      "DDC_2012": 0.125,
+      "DDC_2102": 0.125,
+      "DDC_3013": 0.125,
+      "DDC_3103": 0.125
+    },
+    "fiber_prod_terms": {
+      "fp(C_02,C_12)": 0.25,
+      "fp(C_03,C_13)": 0.25,
+      "fp(C_12,C_02)": 0.25,
+      "fp(C_13,C_03)": 0.25
+    },
+    "raw_terms": 24,
+    "total_abs_coeff": 2.5,
+    "vanishes": false
+  }
+}

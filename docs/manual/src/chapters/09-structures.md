@@ -67,14 +67,9 @@ structure Field(F) {
 }
 ```
 
-Elements are constants that satisfy the structure's axioms. You can also write elements without the `element` keyword:
+Elements are constants that satisfy the structure's axioms. They are treated as nullary operations for Z3 identity-element loading.
 
-```kleis
-structure Ring(R) {
-    zero : R    // Same as "element zero : R"
-    one : R
-}
-```
+> **Note:** Bare `zero : R` (without the `element` keyword) parses as a data field, not as an identity element. For Z3 verification to recognize identity elements, always use `element zero : R` or `operation zero : R`.
 
 ### The `axiom` Keyword
 
@@ -82,7 +77,7 @@ The `axiom` keyword declares a property that must hold:
 
 ```kleis
 structure Group(G) {
-    element e : M
+    element e : G
     operation mul : G × G → G
     operation inv : G → G
     
@@ -92,7 +87,7 @@ structure Group(G) {
 }
 ```
 
-Axioms are verified by Z3 when you use `implements` blocks or run `kleis verify`.
+Axioms are verified by Z3 when you use `implements` blocks with `kleis test` (via `example`/`assert` blocks) or the `:verify` command in the REPL.
 
 ## Example: Complex Numbers
 

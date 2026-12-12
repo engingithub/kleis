@@ -1,0 +1,520 @@
+// =============================================================================
+// Riesz–QED Vacuum Polarization Bridge: Algebraic Derivation and Z3 Stake
+// =============================================================================
+//
+// WHAT THIS FILE DOES:
+//   Freezes the algebraic structure of the QED vacuum polarization in the
+//   Riesz-continued framework, BEFORE any numerical computation.
+//
+//   The target is to verify that the same bridge mechanism
+//     meromorphic representative → finite representative → Q-class
+//   works for QED, with the additional constraint that:
+//     - The Ward identity q^μ Π_μν = 0 holds at ALL ε (including the pole),
+//       giving exact transversality: Π_μν = (q_μ q_ν - q² g_μν) Π(q²)
+//     - The residue is both LOCAL and TRANSVERSE
+//     - ker(Q_QED) = {local transverse counterterm directions}
+//       (gauge symmetry constrains the tensorial counterterm space)
+//
+//   IMPORTANT DISTINCTION (Ward vs subtraction):
+//     The Ward identity gives transversality of the tensor, NOT Π(0) = 0.
+//     The tensor Π_μν(q=0) = 0 because the transverse prefactor vanishes,
+//     but the scalar form factor Π(0) is not forced to vanish by gauge
+//     invariance alone. Setting Π_R(0) = 0 is a renormalization condition
+//     (on-shell / Thomson-limit convention). The convergent representation
+//     F_QED(ρ) = ∫₀¹ x(1-x) ln[1+ρx(1-x)] dx satisfies F_QED(0) = 0
+//     from its definition, not from the Ward identity.
+//
+// THE DERIVATION (done on paper, encoded here for Z3 verification):
+//
+//   REGULATOR: Riesz exponent continuation at FIXED d = 4.
+//   NOT dimensional regularization (d = 4 − 2ε with α fixed).
+//
+//   Each propagator gets exponent α_i = 2 + ε (symmetric allocation):
+//     α_tot = α₁ + α₂ = 4 + 2ε
+//     (α_tot − d)/2 = ε
+//   The loop integral produces Γ(ε) Δ^{−ε}, exactly as for the scalar bubble.
+//
+//   Start from the one-loop vacuum polarization at d = 4 fixed:
+//
+//     Π_μν(q) = -e² ∫ d⁴k/(2π)⁴  tr[γ_μ(k̸+m)γ_ν(k̸+q̸+m)]
+//                                   / [(k²+m²)^{1+ε} ((k+q)²+m²)^{1+ε}]
+//
+//   Step 1: Dirac trace in d = 4.
+//     tr[γ_μ(k̸+m)γ_ν(k̸+q̸+m)] = tr[γ_μ k̸ γ_ν (k̸+q̸)] + m² tr[γ_μ γ_ν]
+//
+//     Using tr[γ_μ γ_ν] = 4 g_μν
+//     and tr[γ_μ γ_α γ_ν γ_β] = 4(g_μα g_νβ - g_μν g_αβ + g_μβ g_να):
+//
+//     Numerator = 4 [2 k_μ k_ν + k_μ q_ν + q_μ k_ν - g_μν(k·(k+q)-m²)]
+//               + corrections vanishing by symmetric integration
+//
+//   Step 2: Feynman parametrization and momentum shift k → k - xq.
+//     Combined denominator: [ℓ²+Δ(x)]^{2+2ε} with Δ = m²[1+ρx(1-x)]
+//     After symmetric integration (odd powers of ℓ vanish):
+//
+//     Π_μν = (q_μ q_ν - q² g_μν) × Π(q²)
+//
+//     EXACT transversality at fixed d = 4.
+//
+//   Step 3: The scalar function with Riesz continuation.
+//     α_tot = 4 + 2ε, d = 4. The loop integral gives:
+//     Γ((α_tot − d)/2) / Γ(α_tot/2) = Γ(ε) / Γ(2+ε) = 1/[ε(1+ε)]
+//     and (Δ/μ²)^{(d−α_tot)/2} = (Δ/μ²)^{−ε}
+//
+//     Π^(ε)(q²) = C₄ · e² ∫₀¹ dx x(1-x)
+//                   × Γ(ε)/Γ(2+ε) × (Δ(x)/μ²)^{−ε}
+//
+//     where C₄ = 1/(4π)² × (Dirac trace factors at d=4)
+//
+//     Expanding:
+//
+//     Π^(ε)(q²) = (e²/(12π²)) × [1/ε − c_QED(μ,m) − F_QED(ρ) + O(ε)]
+//
+//     where the x(1-x) prefactor from the Dirac trace survives integration:
+//
+//     F_QED(ρ) = 6 ∫₀¹ dx x(1-x) ln(1 + ρ x(1-x))
+//
+//     The factor 6 = 1/∫₀¹ x(1-x)dx normalizes the zeroth weight:
+//     6 ∫₀¹ x(1-x) dx = 1, which is why the pole coefficient factors
+//     cleanly. The derivative is F'_QED(0) = 6 · 1/30 = 1/5.
+//
+//   Step 4: The decisive structural claims.
+//
+//     (a) TRANSVERSALITY OF THE POLE:
+//         Res Π_μν = C (q_μ q_ν - q² g_μν)
+//         The pole is transverse. Not just local — local AND transverse.
+//
+//     (b) TRANSVERSALITY AT ALL ε — two levels of claim:
+//
+//         QED-A (Ward-reduced scalar continuation):
+//           First use the Ward identity to obtain
+//           Π_μν = (q_μ q_ν - q² g_μν) Π(q²),
+//           then analytically continue only the scalar Π(q²).
+//           Transversality at every ε is automatic by construction.
+//           This is sufficient to test the Riesz–Q bridge.
+//
+//         QED-B (Ward identity preserved by exponent continuation):
+//           Continue the ORIGINAL TENSOR integral in the propagator
+//           exponents and DERIVE q^μ Π_μν^(ε) = 0 from the continued
+//           integral. This is the stronger result: it establishes that
+//           the Riesz regulator itself respects gauge symmetry.
+//           (Potentially delicate: analytic regularizations do not
+//           automatically preserve gauge identities unless implemented
+//           consistently.)
+//
+//         The numerical test below implements QED-A. QED-B is noted as
+//         a stronger target for future verification.
+//
+//     (c) THE CONVERGENT LIMIT:
+//         F_QED(ρ) = 6 ∫₀¹ dx x(1-x) ln(1 + ρ x(1-x))
+//         matches the existing POT QED paper's convergent integral
+//         (up to the normalization convention for the overall coefficient).
+//
+//     (d) GAUGE SYMMETRY CONSTRAINS ker(Q):
+//         In φ⁴: ker(Q) = {ρ-independent constants}.
+//         In QED: a constant scalar shift Π(q²) → Π(q²) + C still gives
+//         the transverse local tensor C(q_μ q_ν - q² g_μν), which is precisely
+//         the photon field-strength counterterm. So the symmetry-restricted
+//         null directions are the local TRANSVERSE counterterm directions:
+//         ker(Q_QED) = {local transverse counterterm directions}.
+//         The subtraction condition Π_R(0) = 0 (on-shell / Thomson limit)
+//         CHOOSES a representative of the Q-class; it is not forced by Ward.
+//         F_QED(0) = 0 holds from the definition of the convergent integral.
+//
+//     (e) RESIDUE IN TRIPLE INTERSECTION:
+//         Res Π ∈ {local} ∩ {transverse} ∩ ker(Q_QED)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+
+// =============================================================================
+// Z3 VERIFICATION: Algebraic structure of the QED bridge
+// =============================================================================
+
+// --- Data types for the QED K-Q algebra ---
+
+data KinVar = KV(ℤ)
+data LoopVal = LV(ℤ)
+data ObsVal = OV(ℤ)
+data TensorVal = TV(ℤ)
+
+// --- Operations ---
+
+// Scalar vacuum polarization function
+operation pi_func : KinVar -> LoopVal
+
+// Decomposition of the meromorphic representative
+operation pole_of : LoopVal -> LoopVal
+operation local_const_of : LoopVal -> LoopVal
+operation kin_of : LoopVal -> LoopVal
+operation lv_add : LoopVal -> LoopVal -> LoopVal
+
+// Q-projection (observable quotient)
+operation q_proj : LoopVal -> ObsVal
+operation obs_zero : ObsVal
+
+// Tensor structure
+operation tensor_of : LoopVal -> TensorVal
+operation transverse_proj : TensorVal -> TensorVal
+operation is_transverse : TensorVal -> Bool
+
+// Ward identity
+operation pi_at_zero : LoopVal -> LoopVal
+operation lv_zero : LoopVal
+
+// The convergent QED integral from the existing paper
+operation f_qed : KinVar -> LoopVal
+
+
+// =============================================================================
+// STRUCTURE 1: QED Bridge Decomposition
+// =============================================================================
+//
+// The Laurent expansion of the Riesz-continued scalar function:
+//   Π^(ε)(ρ) = C [1/ε - c_QED(μ,m) - F_QED(ρ) + O(ε)]
+//
+// Same architecture as bubble and triangle, but with x(1-x) weight.
+
+structure QEDBridgeDecomposition {
+    // A1: Π^(ε)(ρ) decomposes into pole + local constant + kinematic
+    axiom decompose : ∀(rho : KinVar).
+        pi_func(rho) = lv_add(pole_of(pi_func(rho)),
+                       lv_add(local_const_of(pi_func(rho)),
+                              kin_of(pi_func(rho))))
+
+    // A2: The pole is ρ-independent (local, degree 0)
+    axiom pole_universal : ∀(rho1 rho2 : KinVar).
+        pole_of(pi_func(rho1)) = pole_of(pi_func(rho2))
+
+    // A3: The local constant is ρ-independent
+    axiom const_universal : ∀(rho1 rho2 : KinVar).
+        local_const_of(pi_func(rho1)) = local_const_of(pi_func(rho2))
+
+    // A4: The kinematic part equals the convergent integral
+    axiom kin_is_convergent : ∀(rho : KinVar).
+        kin_of(pi_func(rho)) = f_qed(rho)
+}
+
+
+// =============================================================================
+// STRUCTURE 2: Transversality
+// =============================================================================
+//
+// Under QED-A (Ward-reduced scalar continuation):
+//   We first use the Ward identity at α_tot = 4 to establish
+//   Π_μν = (q_μ q_ν - q² g_μν) Π(q²), then continue only the scalar
+//   form factor Π(q²) in the exponent. Transversality at every ε is
+//   automatic by construction (the tensor prefactor is ε-independent).
+//
+// Under QED-B (stronger, future target):
+//   Continue the original tensor integral and DERIVE transversality.
+//   This would establish that the Riesz regulator respects gauge symmetry.
+//
+// Either way, the algebraic structure is the same:
+
+structure TransversalityAtAllEpsilon {
+    // B1: The full tensor is transverse
+    axiom full_transverse : ∀(rho : KinVar).
+        is_transverse(tensor_of(pi_func(rho)))
+
+    // B2: The pole tensor is transverse
+    axiom pole_transverse : ∀(rho : KinVar).
+        is_transverse(tensor_of(pole_of(pi_func(rho))))
+
+    // B3: The transverse projection is idempotent on Π
+    axiom transverse_idempotent : ∀(rho : KinVar).
+        transverse_proj(tensor_of(pi_func(rho))) = tensor_of(pi_func(rho))
+}
+
+
+// =============================================================================
+// STRUCTURE 3: Q-projection with subtraction condition
+// =============================================================================
+//
+// THE DECISIVE NEW INGREDIENT:
+//
+// In φ⁴:
+//   ker(Q) = {ρ-independent constants}
+//   Q kills the pole AND the local constant.
+//   Individual B₀(ρ) is scheme-dependent.
+//
+// In QED:
+//   The Ward identity gives transversality: Π_μν = (q_μ q_ν - q² g_μν) Π(q²).
+//   The tensor Π_μν(q=0) = 0 trivially because the transverse prefactor
+//   vanishes at q = 0. This does NOT force the scalar Π(0) to vanish.
+//
+//   A constant scalar shift Π(q²) → Π(q²) + C still produces a transverse
+//   tensor C(q_μ q_ν - q² g_μν), which is the field-strength counterterm.
+//   So ker(Q_QED) = {local transverse counterterm directions}, and a constant
+//   shift IS an allowed counterterm direction.
+//
+//   The condition Π_R(0) = 0 is a RENORMALIZATION CONDITION (on-shell /
+//   Thomson-limit convention) that selects a representative of the Q-class.
+//   The convergent integral F_QED(ρ) = ∫₀¹ x(1-x) ln[1+ρx(1-x)] dx
+//   satisfies F_QED(0) = 0 from its definition (ln(1+0) = 0), not from
+//   a Ward theorem about the scalar form factor.
+//
+//   The subtraction condition CHOOSES a representative; gauge symmetry
+//   CONSTRAINS the allowed counterterm directions.
+
+structure WardConstrainedProjection {
+    element rho_zero : KinVar
+
+    // C1: Q kills the pole
+    axiom q_kills_pole : ∀(rho : KinVar).
+        q_proj(pole_of(pi_func(rho))) = obs_zero
+
+    // C2: Q kills the local constant
+    axiom q_kills_const : ∀(rho : KinVar).
+        q_proj(local_const_of(pi_func(rho))) = obs_zero
+
+    // C3: Q preserves the kinematic (convergent) part
+    axiom q_preserves_kin : ∀(rho : KinVar).
+        q_proj(pi_func(rho)) = q_proj(kin_of(pi_func(rho)))
+
+    // C4: The convergent integral vanishes at ρ=0 (subtraction condition,
+    //     from the definition of F_QED(ρ) = ∫ x(1-x) ln[1+ρx(1-x)] dx;
+    //     NOT a consequence of the Ward identity on the scalar form factor)
+    axiom f_qed_subtraction : f_qed(rho_zero) = lv_zero
+}
+
+
+// =============================================================================
+// STRUCTURE 4: Residue in triple intersection
+// =============================================================================
+//
+// The central claim for QED:
+//   Res Π ∈ {local} ∩ {transverse} ∩ ker(Q)
+//
+// - Local: pole is ρ-independent (from A2 above)
+// - Transverse: pole tensor is transverse (from B2 above)
+// - ker(Q): Q annihilates the pole (from C1 above)
+//
+// This is strictly stronger than the scalar case, where only
+//   Res ∈ {local} ∩ ker(Q)
+// was established. The transverse constraint is new.
+
+structure ResidueTripleIntersection {
+    // D1: Residue is local (ρ-independent) — follows from A2
+    axiom res_local : ∀(rho1 rho2 : KinVar).
+        pole_of(pi_func(rho1)) = pole_of(pi_func(rho2))
+
+    // D2: Residue is transverse — follows from B2
+    axiom res_transverse : ∀(rho : KinVar).
+        is_transverse(tensor_of(pole_of(pi_func(rho))))
+
+    // D3: Residue is Q-null — follows from C1
+    axiom res_q_null : ∀(rho : KinVar).
+        q_proj(pole_of(pi_func(rho))) = obs_zero
+}
+
+
+// =============================================================================
+// Z3 VERIFICATION EXAMPLES
+// =============================================================================
+
+example "Z3: QED pole is ρ-independent (locality)" {
+    assert(∀(rho1 rho2 : KinVar).
+        pole_of(pi_func(rho1)) = pole_of(pi_func(rho2)))
+}
+
+example "Z3: QED local constant is ρ-independent" {
+    assert(∀(rho1 rho2 : KinVar).
+        local_const_of(pi_func(rho1)) = local_const_of(pi_func(rho2)))
+}
+
+example "Z3: Q annihilates the QED pole" {
+    assert(∀(rho : KinVar).
+        q_proj(pole_of(pi_func(rho))) = obs_zero)
+}
+
+example "Z3: Q annihilates the QED local constant" {
+    assert(∀(rho : KinVar).
+        q_proj(local_const_of(pi_func(rho))) = obs_zero)
+}
+
+example "Z3: bridge identity — Q∘Π = Q∘(kinematic part)" {
+    assert(∀(rho : KinVar).
+        q_proj(pi_func(rho)) = q_proj(kin_of(pi_func(rho))))
+}
+
+example "Z3: kinematic part = convergent integral F_QED" {
+    assert(∀(rho : KinVar).
+        kin_of(pi_func(rho)) = f_qed(rho))
+}
+
+example "Z3: subtraction condition — F_QED(0) = 0 (from definition, not Ward)" {
+    assert(f_qed(rho_zero) = lv_zero)
+}
+
+example "Z3: pole tensor is transverse" {
+    assert(∀(rho : KinVar).
+        is_transverse(tensor_of(pole_of(pi_func(rho)))))
+}
+
+example "Z3: full tensor is transverse at all ε" {
+    assert(∀(rho : KinVar).
+        is_transverse(tensor_of(pi_func(rho))))
+}
+
+example "Z3: transverse projection is idempotent on Π" {
+    assert(∀(rho : KinVar).
+        transverse_proj(tensor_of(pi_func(rho))) = tensor_of(pi_func(rho)))
+}
+
+
+// =============================================================================
+// THE HOMOGENEITY CHECK — tensor vs scalar
+// =============================================================================
+//
+// QED vacuum polarization has TWO distinct superficial degrees:
+//
+//   (1) TENSOR level: the full Π_μν graph has a Dirac-trace numerator
+//       carrying momentum degree N_num = 2. With two quadratic denominators:
+//       ω_tensor = dL + N_num - Σα_i = 4 + 2 - 4 = 2 (superficially quadratic).
+//
+//   (2) SCALAR level: after the Ward identity factors out the transverse
+//       tensor (q_μ q_ν - q² g_μν), the scalar form factor Π(q²) has the
+//       denominator structure [ℓ²+Δ]^{-2} with NO numerator momentum:
+//       ω_scalar = dL - Σα_i = 4 - 4 = 0 (logarithmic, same as φ⁴ bubble).
+//
+// This is the key structural fact: gauge symmetry performs part of the
+// degree reduction BEFORE Q enters. The chain is:
+//
+//   naive tensor (ω=2) --[Ward]--> transverse tensor × log scalar (ω_eff=0)
+//   --[analytic continuation]--> local transverse residue + nonlocal finite part
+//   --[Q]--> observable class
+//
+
+example "Z3: QED ω_tensor = dL + N_num − Σαᵢ = 4 + 2 − 4 = 2" {
+    let d = 4 in
+    let big_l = 1 in
+    let n_num = 2 in
+    let a1 = 2 in
+    let a2 = 2 in
+    let w = d * big_l + n_num - (a1 + a2) in
+    assert(w == 2)
+}
+
+example "Z3: QED ω_scalar = dL − Σαᵢ = 4 − 4 = 0 (after Ward)" {
+    let d = 4 in
+    let big_l = 1 in
+    let a1 = 2 in
+    let a2 = 2 in
+    let w = d * big_l - (a1 + a2) in
+    assert(w == 0)
+}
+
+
+// =============================================================================
+// THE KEY STRUCTURAL CONTRAST: scalar vs QED
+// =============================================================================
+//
+// What changes between the scalar bubble and QED:
+//
+//   SAME (for the scalar form factor after Ward factorization):
+//     - ω_scalar = 0 (critical homogeneity of the denominator)
+//     - Γ(ε)/Γ(2+ε) = 1/[ε(1+ε)] (same Gamma ratio)
+//     - Δ^{-ε} = 1 - ε ln(Δ/μ²) + O(ε²) (same expansion)
+//     - Pole is ρ-independent (local)
+//     - Pole ∈ ker(Q)
+//     - Bridge identity Q(FP) = lim Q(Π_ε) holds
+//
+//   NEW (from gauge symmetry):
+//     - Naive tensor ω_tensor = 2, reduced to ω_scalar = 0 by Ward
+//       (gauge symmetry performs degree reduction before Q enters)
+//     - Dirac trace gives x(1-x) weight → modifies integrand, not ω_scalar
+//     - Tensor structure is transverse: Π_μν = (q_μ q_ν - q²g_μν) Π(q²)
+//     - Transversality holds at ALL ε (not just after limit)
+//     - Pole tensor is TRANSVERSE (not just local)
+//     - ker(Q_QED) = {local transverse counterterm directions}
+//       (a constant shift C is an allowed counterterm: C(q_μq_ν - q²g_μν)
+//        is the field-strength counterterm)
+//     - F_QED(0) = 0 from the definition of the convergent integral
+//       (subtraction condition, not a Ward theorem on Π(0))
+//
+//   WHAT THIS TESTS:
+//     - Does gauge symmetry reduce ω before Q enters? (ω=2 → ω_eff=0)
+//     - Is the residue in the TRIPLE intersection:
+//       {local} ∩ {transverse} ∩ ker(Q)?
+//     - Does Q know about gauge symmetry, or only power counting?
+
+example "Z3: residue is in triple intersection (local ∧ transverse ∧ Q-null)" {
+    assert(
+        ∀(rho1 rho2 : KinVar).
+            pole_of(pi_func(rho1)) = pole_of(pi_func(rho2))
+    )
+    assert(
+        ∀(rho : KinVar).
+            is_transverse(tensor_of(pole_of(pi_func(rho))))
+    )
+    assert(
+        ∀(rho : KinVar).
+            q_proj(pole_of(pi_func(rho))) = obs_zero
+    )
+}
+
+
+// =============================================================================
+// PRE-REGISTERED NUMERICAL CHECKLIST
+// =============================================================================
+//
+// These checks will be implemented AFTER the Z3 algebra passes.
+// They are frozen here as the adversarial test specification.
+//
+//  1. Dirac trace: verify that the d=4 trace gives the expected tensor
+//     numerator 4[2k_μ k_ν + k_μ q_ν + q_μ k_ν - g_μν(k²+k·q-m²)]
+//
+//  2. Transversality: after Feynman param and symmetric integration,
+//     the result is exactly proportional to (q_μ q_ν - q² g_μν).
+//
+//  3. ω_tensor = 2 (naive tensor power counting with N_num = 2); after
+//     factoring the transverse tensor, ω_scalar = 0 for the scalar
+//     form factor. (CHECK: both passed above.)
+//
+//  4. The Riesz continuation produces Γ(ε)Δ^{-ε} resonance, identical
+//     to the scalar bubble in denominator structure.
+//
+//  5. The 1/ε residue is ρ-independent (local, degree 0).
+//
+//  6. The residue tensor is transverse.
+//
+//  7. The μ-dependent finite term is local (ρ-independent) and transverse.
+//
+//  8. The nonlocal kinematic function matches the existing QED paper:
+//       F_QED(ρ) ∝ ∫₀¹ dx x(1-x) ln(1 + ρ x(1-x))
+//     at ρ = 1, 4, 10.
+//
+//  9. The chosen subtracted/convergent F_QED satisfies F_QED(0) = 0
+//     (from the definition ∫ x(1-x) ln[1+0·x(1-x)] dx = 0).
+//     Distinguish this from transversality: the Ward identity gives
+//     q^μ Π_μν = 0, NOT Π(0) = 0. The subtraction condition Π_R(0) = 0
+//     chooses a representative of the transverse Q-class.
+//
+// 10. The Q-projected result matches the existing POT QED paper
+//     coefficient-for-coefficient.
+//
+// 11. (QED-A) Transversality at finite ε is automatic because we continue
+//     only the scalar form factor after Ward reduction. This tests the
+//     Riesz–Q bridge for the scalar Π(q²).
+//     (QED-B, stronger, future) Derive q^μ Π_μν^(ε) = 0 from the original
+//     tensor integral with continued propagator exponents. This would
+//     establish that the Riesz regulator respects gauge symmetry.
+//
+// 12. Derivative check: dF_QED/dρ|_{ρ=0} = 6 × 1/30 = 1/5 for the
+//     normalized F_QED. (Final coefficient check against β₀ = 2/(3π)
+//     deferred until the overall coefficient/convention is carried
+//     through explicitly. This is a consistency check, not part of
+//     the structural axiom set.)
+//
+// 13. Observable differences Π(ρ₁) - Π(ρ₂) are pole-free, μ-independent.
+//
+// 14. μ-freedom is Q-null: changing μ shifts the representative but not
+//     the Q-class.
+//
+// 15. The running of α_em from the convergent integral matches the
+//     Riesz-continued result after Q-projection.
+//
+// =============================================================================

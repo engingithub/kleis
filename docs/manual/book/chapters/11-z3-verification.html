@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -198,29 +198,40 @@
 <li><strong>Check</strong> that implementations satisfy axioms</li>
 </ul>
 <h2 id="basic-verification"><a class="header" href="#basic-verification">Basic Verification</a></h2>
-<p>Use <code>verify</code> to check a statement:</p>
-<pre><code class="language-kleis example">axiom commutativity : ∀(x : ℝ)(y : ℝ). x + y = y + x
-// Z3 verifies: ✓ Valid
+<p>Use <code>:verify</code> in the REPL to check a statement directly:</p>
+<pre><code class="language-kleis">:verify ∀(x : ℝ)(y : ℝ). x + y = y + x
+// ✅ Valid
 
-axiom zero_annihilates : ∀(x : ℝ). x * 0 = 0
-// Z3 verifies: ✓ Valid
+:verify ∀(x : ℝ). x * 0 = 0
+// ✅ Valid
 
-axiom all_positive : ∀(x : ℝ). x &gt; 0
-// Z3 finds counterexample: x = -1
+:verify ∀(x : ℝ). x &gt; 0
+// ❌ Invalid — Counterexample: x = 0
+</code></pre>
+<p>Or define axioms inside a structure and verify them with <code>kleis test</code>:</p>
+<pre><code class="language-kleis example">structure Arithmetic {
+    axiom commutativity : ∀(x : ℝ)(y : ℝ). x + y = y + x
+    axiom zero_annihilates : ∀(x : ℝ). x * 0 = 0
+}
+
+example "basic verification" {
+    verify commutativity
+    verify zero_annihilates
+}
 </code></pre>
 <h2 id="verifying-quantified-statements"><a class="header" href="#verifying-quantified-statements">Verifying Quantified Statements</a></h2>
 <p>Z3 handles universal and existential quantifiers:</p>
-<pre><code class="language-kleis example">axiom additive_identity : ∀(x : ℝ). x + 0 = x
-// Z3 verifies: ✓ Valid
+<pre><code class="language-kleis">:verify ∀(x : ℝ). x + 0 = x
+// ✅ Valid
 
-axiom squares_nonnegative : ∀(x : ℝ). x * x ≥ 0
-// Z3 verifies: ✓ Valid (squares are non-negative)
+:verify ∀(x : ℝ). x * x ≥ 0
+// ✅ Valid (squares are non-negative)
 
-axiom no_real_sqrt_neg1 : ∃(x : ℝ). x * x = -1
-// Z3: ✗ Invalid (no real square root of -1)
+:verify ∃(x : ℝ). x * x = -1
+// ❌ Invalid (no real square root of -1)
 
-axiom complex_sqrt_neg1 : ∃(x : ℂ). x * x = -1
-// Z3 verifies: ✓ Valid (x = i works)
+:verify ∃(x : ℂ). x * x = -1
+// ✅ Valid (complex numbers from stdlib support this)
 </code></pre>
 <h2 id="checking-axioms"><a class="header" href="#checking-axioms">Checking Axioms</a></h2>
 <p>Verify that definitions satisfy axioms:</p>
@@ -246,23 +257,31 @@ implements Group(ℤ) {
 </code></pre>
 <h2 id="implication-verification"><a class="header" href="#implication-verification">Implication Verification</a></h2>
 <p>Prove that premises imply conclusions:</p>
-<pre><code class="language-kleis example">// If x &gt; 0 and y &gt; 0, then x + y &gt; 0
-axiom sum_positive : ∀(x : ℝ)(y : ℝ). (x &gt; 0 ∧ y &gt; 0) → x + y &gt; 0
-// Z3 verifies: ✓ Valid
+<pre><code class="language-kleis example">structure Implications {
+    // If x &gt; 0 and y &gt; 0, then x + y &gt; 0
+    axiom sum_positive : ∀(x : ℝ)(y : ℝ). (x &gt; 0 ∧ y &gt; 0) → x + y &gt; 0
 
-// Triangle inequality
-axiom triangle_ineq : ∀(x : ℝ)(y : ℝ)(a : ℝ)(b : ℝ).
-    (abs(x) ≤ a ∧ abs(y) ≤ b) → abs(x + y) ≤ a + b
-// Z3 verifies: ✓ Valid
+    // Triangle inequality
+    axiom triangle_ineq : ∀(x : ℝ)(y : ℝ)(a : ℝ)(b : ℝ).
+        (abs(x) ≤ a ∧ abs(y) ≤ b) → abs(x + y) ≤ a + b
+}
+
+example "implications" {
+    verify sum_positive
+    verify triangle_ineq
+}
 </code></pre>
 <h2 id="counterexamples"><a class="header" href="#counterexamples">Counterexamples</a></h2>
 <p>When verification fails, Z3 provides counterexamples:</p>
-<pre><code class="language-kleis example">axiom square_equals_self : ∀(x : ℝ). x^2 = x
-// Z3: ✗ Invalid, Counterexample: x = 2 (since 4 ≠ 2)
+<pre><code class="language-kleis">:verify ∀(x : ℝ). x * x = x
+// ❌ Invalid — Counterexample: x = ...
 
-axiom positive_greater_than_one : ∀(n : ℕ). n &gt; 0 → n &gt; 1
-// Z3: ✗ Invalid, Counterexample: n = 1
+:verify ∀(n : ℕ). n &gt; 0 → n &gt; 1
+// ❌ Invalid (n = 1 is the obvious counterexample)
 </code></pre>
+<blockquote>
+<p><strong>Note on counterexamples:</strong> Z3 correctly determines validity or invalidity. However, the reported counterexample <em>values</em> may not always be meaningful — the witness extraction from Z3’s model sometimes reports default values (like <code>0</code>) rather than the actual satisfying assignment. The determination (Valid/Invalid) is always reliable.</p>
+</blockquote>
 <h2 id="solver-configuration"><a class="header" href="#solver-configuration">Solver Configuration</a></h2>
 <p>Kleis provides fine-grained control over the Z3 solver through environment
 variables. These are runtime controls — they affect <code>kleis test</code> and
@@ -396,8 +415,8 @@ the solver could not determine the answer within its resource budget. Options:</
 <ol>
 <li><strong>Write structure with axioms</strong></li>
 <li><strong>Implement operations</strong></li>
-<li><strong>Kleis auto-verifies</strong> axioms are satisfied</li>
-<li><strong>Use <code>verify</code></strong> for additional properties</li>
+<li><strong>Run <code>kleis test</code></strong> with example/verify blocks, or use <code>:verify</code> in the REPL</li>
+<li><strong>Check additional properties</strong> with <code>:verify</code> in the REPL</li>
 <li><strong>Examine counterexamples</strong> when verification fails</li>
 </ol>
 <pre><code class="language-kleis">// Step 1: Define structure
@@ -421,11 +440,11 @@ implements Ring(ℤ) {
     operation neg = builtin_negate
 }
 
-// Step 3: Auto-verification happens!
+// Step 3: Verification via kleis test (example blocks) or :verify in REPL
 
-// Step 4: Check additional properties
-axiom mul_zero : ∀(x : ℤ). mul(x, zero) = zero
-// Z3 verifies: ✓ Valid
+// Step 4: Check additional properties in the REPL
+// :verify ∀(x : ℤ). mul(x, zero) = zero
+// ✅ Valid
 </code></pre>
 <h2 id="solver-abstraction-layer"><a class="header" href="#solver-abstraction-layer">Solver Abstraction Layer</a></h2>
 <p>While this chapter focuses on Z3, Kleis is designed with a <strong>solver abstraction layer</strong> that can interface with multiple proof backends.</p>

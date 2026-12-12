@@ -893,7 +893,7 @@ This is what makes it truly portable.
 **The real Kleis is:**
 - The 800 lines in stdlib/*.kleis
 - The future 1,000 lines in stdlib/typechecker.kleis
-- The formal grammar (kleis_grammar_v05.ebnf)
+- The formal grammar (kleis_grammar_v100.ebnf)
 
 **These are portable. The Rust is just one way to run them.**
 

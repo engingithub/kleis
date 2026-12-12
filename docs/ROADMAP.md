@@ -1,5 +1,8 @@
 # Kleis Roadmap
 
+> **Working-tree status — 2026-12-11:** The dated backlog below is retained. Newly implemented infrastructure includes simplification, bit-vector translation and parser/printing fixes; width enforcement, quantified simplification review and combined validation remain open.
+> See [current implementation and validation status](development/CURRENT_STATUS.md).
+
 *Extracted from NEXT_SESSION.md on Feb 26, 2026.*
 *Items that are still relevant for future development.*
 

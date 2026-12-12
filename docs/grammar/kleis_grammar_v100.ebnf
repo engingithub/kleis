@@ -1,0 +1,770 @@
+(* ============================================ *)
+(* Kleis Grammar v1.00 - EBNF Specification    *)
+(* Date: 2026-05-28                             *)
+(* Status: Converged with kleis_parser.rs       *)
+(* ============================================ *)
+
+(* ============================================ *)
+(* v1.00 CHANGES FROM v0.98                     *)
+(*                                              *)
+(* Full convergence audit against kleis_parser. *)
+(* Added:                                       *)
+(*   - Type ascription (expr : Type)            *)
+(*   - Tuple expressions (a, b) -> Pair(a, b)  *)
+(*   - Product types (A × B)                    *)
+(*   - Forall types (∀(n : ℕ). Vector(n))      *)
+(*   - Dimension expressions in type args       *)
+(*   - Custom operators (30 Unicode symbols)    *)
+(*   - Named arguments f(x = 1, y = 2)         *)
+(*   - List patterns [x, y, z]                  *)
+(*   - Set literals {a, b, c}                   *)
+(*   - -> as implication in expressions         *)
+(*   - ^T / ^† as postfix transpose/dagger      *)
+(*   - Generic annotations @name(...)           *)
+(*   - Kind annotations on type params          *)
+(*   - verify statements in implements          *)
+(*   - where clauses in implements              *)
+(*   - Chained quantifier groups ∀(x:ℝ)(y:ℤ). *)
+(*   - Symbolic let (no value) in example blocks*)
+(*   - Optional | separator in match cases      *)
+(*                                              *)
+(* Removed (were in v0.98 but NOT in parser):   *)
+(*   - "match ... with" syntax (parser uses {}) *)
+(*   - "when" guards (parser uses "if")         *)
+(*   - "\\" lambda (parser uses "lambda")       *)
+(*   - "@" as-pattern (parser uses "as")        *)
+(*   - supportsBlock, notationDecl              *)
+(*   - placeholder □                            *)
+(*   - field access "." and indexing "[]"        *)
+(*   - "implies", "iff" keywords                *)
+(*   - "≈" operator                             *)
+(*   - prime (') in identifiers                 *)
+(* ============================================ *)
+
+
+(* ============================================ *)
+(* TOP-LEVEL PROGRAM STRUCTURE                  *)
+(* ============================================ *)
+
+program
+    ::= { [ annotation ] declaration }
+    ;
+
+declaration
+    ::= importDecl
+      | structureDef
+      | implementsDef
+      | dataDef
+      | functionDef
+      | operationDecl
+      | typeAlias
+      | exampleBlock
+      ;
+
+
+(* ============================================ *)
+(* IMPORTS                                      *)
+(* ============================================ *)
+
+importDecl
+    ::= "import" string
+    ;
+
+
+(* ============================================ *)
+(* ANNOTATIONS                                  *)
+(* ============================================ *)
+
+(* The parser accepts any @name(...) and skips it.
+ * Common: @library("..."), @version("...")
+ *)
+annotation
+    ::= "@" identifier [ "(" balancedContent ")" ]
+    ;
+
+
+(* ============================================ *)
+(* DATA TYPE DEFINITIONS (ADTs)                 *)
+(* ============================================ *)
+
+dataDef
+    ::= "data" identifier [ "(" typeParams ")" ] "="
+        dataVariant { "|" dataVariant }
+    ;
+
+dataVariant
+    ::= identifier [ "(" dataFields ")" ]
+    ;
+
+dataFields
+    ::= dataField { "," dataField }
+    ;
+
+dataField
+    ::= identifier ":" type
+      | type
+      ;
+
+
+(* ============================================ *)
+(* PATTERN MATCHING                             *)
+(* ============================================ *)
+
+matchExpr
+    ::= "match" expression "{" matchCases "}"
+    ;
+
+matchCases
+    ::= matchCase { [ "|" ] matchCase }
+    ;
+
+matchCase
+    ::= pattern [ "if" expression ] "=>" expression
+    ;
+
+pattern
+    ::= basePattern [ "as" identifier ]
+    ;
+
+basePattern
+    ::= "_"
+      | identifier [ "(" patternArgs ")" ]
+      | number | string | boolean
+      | tuplePattern
+      | listPattern
+      ;
+
+patternArgs
+    ::= pattern { "," pattern }
+    ;
+
+tuplePattern
+    ::= "()"
+      | "(" pattern "," pattern { "," pattern } ")"
+    ;
+
+listPattern
+    ::= "[" [ pattern { "," pattern } ] "]"
+    ;
+
+
+(* ============================================ *)
+(* STRUCTURE DEFINITIONS                        *)
+(* ============================================ *)
+
+structureDef
+    ::= "structure" identifier [ "(" typeParams ")" ]
+        [ extendsClause ] [ overClause ]
+        "{" { structureMember } "}"
+    ;
+
+(* Note: extends and over may appear in either order *)
+
+typeParams
+    ::= typeParam { "," typeParam }
+    ;
+
+typeParam
+    ::= identifier [ ":" kindExpr ]
+    ;
+
+extendsClause
+    ::= "extends" identifier [ "(" typeArgs ")" ]
+    ;
+
+overClause
+    ::= "over" identifier [ "(" typeArgs ")" ]
+    ;
+
+typeArgs
+    ::= type { "," type }
+    ;
+
+structureMember
+    ::= operationDecl
+      | elementDecl
+      | axiomDecl
+      | nestedStructure
+      | functionDef
+      | fieldDecl
+      ;
+
+elementDecl
+    ::= "element" identifier ":" type
+    ;
+
+axiomDecl
+    ::= "axiom" identifier ":" proposition
+    ;
+
+nestedStructure
+    ::= "structure" identifier ":" type [ "{" { structureMember } "}" ]
+    ;
+
+fieldDecl
+    ::= identifier ":" type
+    ;
+
+
+(* ============================================ *)
+(* IMPLEMENTS                                   *)
+(* ============================================ *)
+
+implementsDef
+    ::= "implements" identifier "(" typeArgs ")"
+        [ overClause ] [ implWhereClause ]
+        "{" { implMember } "}"
+    ;
+
+implWhereClause
+    ::= "where" constraint { "," constraint }
+    ;
+
+constraint
+    ::= identifier "(" typeArgs ")"
+    ;
+
+implMember
+    ::= elementImpl
+      | operationImpl
+      | verifyStmt
+      ;
+
+elementImpl
+    ::= "element" identifier "=" expression
+    ;
+
+operationImpl
+    ::= "operation" operatorName "=" expression
+      | "operation" operatorName "(" params ")" "=" expression
+      ;
+
+verifyStmt
+    ::= "verify" identifier
+    ;
+
+
+(* ============================================ *)
+(* FUNCTION DEFINITIONS                         *)
+(* ============================================ *)
+
+functionDef
+    ::= "define" operatorName [ ":" type ] "=" expression
+      | "define" operatorName "(" params ")" [ ":" type ] "=" expression
+      ;
+
+params
+    ::= param { "," param }
+    ;
+
+param
+    ::= identifier [ ":" type ]
+    ;
+
+
+(* ============================================ *)
+(* OPERATION DECLARATIONS                       *)
+(* ============================================ *)
+
+operationDecl
+    ::= "operation" operatorName ":" type
+    ;
+
+operatorName
+    ::= identifier
+      | "(" operatorSymbol ")"
+      ;
+
+operatorSymbol
+    ::= "+" | "-" | "*" | "/" | "^" | "×" | "·" | "•"
+      | "=" | "<" | ">" | "≤" | "≥" | "≠"
+      | "∧" | "∨" | "¬" | "⟹"
+      | "∘" | "⊗" | "⊕" | "⊙"
+      ;
+
+
+(* ============================================ *)
+(* EXAMPLE BLOCKS                               *)
+(* ============================================ *)
+
+exampleBlock
+    ::= "example" string "{" { exampleStatement } "}"
+    ;
+
+exampleStatement
+    ::= exampleLet
+      | exampleAssert
+      | expression [ ";" ]
+      ;
+
+exampleLet
+    ::= "let" identifier ":" type "=" expression
+      | "let" identifier ":" type
+      | "let" identifier "=" expression
+      ;
+
+exampleAssert
+    ::= "assert" "(" expression ")"
+    ;
+
+
+(* ============================================ *)
+(* TYPE SYSTEM                                  *)
+(* ============================================ *)
+
+type
+    ::= forallType
+      | functionType
+      | productType
+      | simpleType
+      ;
+
+simpleType
+    ::= primitiveType
+      | parametricType
+      | typeVariable
+      | "(" type ")"
+      | "(" type "," type { "," type } ")"
+      ;
+
+primitiveType
+    ::= "ℝ" | "ℂ" | "ℤ" | "ℕ" | "ℚ"
+      | "Real" | "Complex" | "Int" | "Integer"
+      | "Nat" | "Natural" | "Rational"
+      | "Bool" | "String" | "Unit"
+      ;
+
+parametricType
+    ::= identifier "(" typeArgs ")"
+      | "BitVec" "(" number ")"
+      ;
+
+functionType
+    ::= productType "→" functionType
+      | productType "->" functionType
+      ;
+
+productType
+    ::= simpleType "×" productType
+      | simpleType
+      ;
+
+forallType
+    ::= ( "∀" | "forall" ) "(" typeParams ")" "." type
+    ;
+
+typeAlias
+    ::= "type" identifier [ "(" typeAliasParams ")" ] "=" type
+    ;
+
+typeAliasParams
+    ::= typeAliasParam { "," typeAliasParam }
+    ;
+
+typeAliasParam
+    ::= identifier [ ":" kindExpr ]
+    ;
+
+kindExpr
+    ::= kindAtom [ ( "→" | "->" ) kindExpr ]
+    ;
+
+kindAtom
+    ::= "Type"
+      | "Nat"
+      | "String"
+      | "(" kindExpr ")"
+      ;
+
+typeVariable
+    ::= identifier
+    ;
+
+(* Type arguments may include dimension expressions:
+ * Matrix(m+1, n*2, T) where arithmetic is parsed as dimExpr.
+ *)
+
+dimExpr
+    ::= dimAddExpr
+    ;
+
+dimAddExpr
+    ::= dimMulExpr { ( "+" | "-" ) dimMulExpr }
+    ;
+
+dimMulExpr
+    ::= dimPowExpr { ( "*" | "/" ) dimPowExpr }
+    ;
+
+dimPowExpr
+    ::= dimPrimary [ "^" dimPowExpr ]
+    ;
+
+dimPrimary
+    ::= number
+      | dimFunctionCall
+      | identifier
+      | "(" dimExpr ")"
+      ;
+
+dimFunctionCall
+    ::= ( "min" | "max" | "gcd" | "lcm" ) "(" dimExpr { "," dimExpr } ")"
+      ;
+
+
+(* ============================================ *)
+(* EXPRESSIONS                                  *)
+(* ============================================ *)
+
+expression
+    ::= ascription
+    ;
+
+ascription
+    ::= biconditional [ ":" type ]
+    ;
+
+biconditional
+    ::= implication { ( "↔" | "⇔" | "⟺" ) implication }
+    ;
+
+implication
+    ::= disjunction [ ( "→" | "⇒" | "⟹" | "->" ) implication ]
+    ;
+
+disjunction
+    ::= conjunction { ( "∨" | "or" ) conjunction }
+    ;
+
+conjunction
+    ::= comparison { ( "∧" | "and" ) comparison }
+    ;
+
+comparison
+    ::= arithmetic [ comparisonOp arithmetic ]
+    ;
+
+comparisonOp
+    ::= "=" | "==" | "≠" | "!=" | "<" | ">" | "≤" | "<=" | "≥" | ">="
+      | "∈" | "∉" | "⊂" | "⊆" | "⊃" | "⊇"
+      ;
+
+arithmetic
+    ::= term { ( "+" | "-" | customOp ) term }
+    ;
+
+term
+    ::= factor { ( "*" | "×" | "/" | "·" ) factor }
+    ;
+
+factor
+    ::= primaryWithPostfix [ "^" factor ]
+    ;
+
+primaryWithPostfix
+    ::= primary { postfixOp }
+    ;
+
+primary
+    ::= unaryOp primary
+      | quantifiedExpr
+      | bigOpExpr
+      | matchExpr
+      | conditional
+      | letBinding
+      | lambda
+      | listLiteral
+      | setLiteral
+      | tupleOrGrouped
+      | identifier [ "(" [ arguments ] ")" ]
+      | number
+      | string
+      ;
+
+unaryOp
+    ::= "-" | "¬" | "not" | "∇" | "∫" | "∬" | "∭" | "∮" | "∯"
+    ;
+
+postfixOp
+    ::= "!" | "ᵀ" | "†"
+    ;
+
+(* Note: ^T and ^† are handled specially in parse_factor:
+ *   A^T  → transpose(A) when T is not part of longer identifier
+ *   A^†  → dagger(A)
+ *)
+
+customOp
+    ::= "•" | "∘" | "∗" | "⋆" | "⊗" | "⊕" | "⊙" | "⊛" | "⊘" | "⊚"
+      | "⊝" | "⊞" | "⊟" | "⊠" | "⊡" | "⨀" | "⨁" | "⨂" | "⨃" | "⨄"
+      | "⊓" | "⊔" | "⊎" | "⊍" | "∪" | "∩" | "⋃" | "⋂" | "△" | "▽"
+      ;
+
+tupleOrGrouped
+    ::= "()"
+      | "(" expression "," expression { "," expression } ")"
+      | "(" expression ")"
+      ;
+
+listLiteral
+    ::= "[" [ expression { "," expression } ] "]"
+    ;
+
+setLiteral
+    ::= "{" [ expression { "," expression } ] "}"
+    ;
+
+
+(* ============================================ *)
+(* ARGUMENTS (with named/keyword support)       *)
+(* ============================================ *)
+
+arguments
+    ::= positionalArgs [ "," namedArgs ]
+      | namedArgs
+      ;
+
+positionalArgs
+    ::= expression { "," expression }
+    ;
+
+namedArgs
+    ::= namedArg { "," namedArg }
+    ;
+
+namedArg
+    ::= identifier "=" expression
+    ;
+
+(* Desugaring:
+ *   f(a, b, x = 1, y = 2)
+ *     → f(a, b, record(field("x", 1), field("y", 2)))
+ *)
+
+
+(* ============================================ *)
+(* LAMBDA EXPRESSIONS                           *)
+(* ============================================ *)
+
+lambda
+    ::= ( "λ" | "lambda" ) lambdaParams "." expression
+    ;
+
+lambdaParams
+    ::= lambdaParam { lambdaParam }
+    ;
+
+lambdaParam
+    ::= identifier
+      | "(" identifier ":" type ")"
+      ;
+
+
+(* ============================================ *)
+(* LET BINDINGS                                 *)
+(* ============================================ *)
+
+letBinding
+    ::= "let" pattern [ ":" type ] "=" expression "in" expression
+    ;
+
+
+(* ============================================ *)
+(* CONDITIONALS                                 *)
+(* ============================================ *)
+
+conditional
+    ::= "if" expression "then" expression "else" expression
+    ;
+
+
+(* ============================================ *)
+(* QUANTIFIERS                                  *)
+(* ============================================ *)
+
+quantifiedExpr
+    ::= ( "∀" | "forall" | "∃" | "exists" ) varGroups [ quantWhereClause ] "." proposition
+    ;
+
+varGroups
+    ::= varGroup { varGroup }
+    ;
+
+varGroup
+    ::= "(" varDecls ")"
+    ;
+
+varDecls
+    ::= varDecl { "," varDecl }
+    ;
+
+varDecl
+    ::= identifier { identifier } ":" type
+    ;
+
+quantWhereClause
+    ::= "where" expression
+    ;
+
+proposition
+    ::= quantifiedExpr
+      | expression
+      ;
+
+
+(* ============================================ *)
+(* BIG OPERATORS (v0.95)                        *)
+(* ============================================ *)
+
+bigOpExpr
+    ::= "Σ" "(" expression "," expression "," expression ")"
+      | "Π" "(" expression "," expression "," expression ")"
+      | "∫" "(" expression "," expression "," expression "," expression ")"
+      | "lim" "(" expression "," expression "," expression ")"
+      | ( "Σ" | "Π" | "∫" ) primary
+      ;
+
+(* Argument reordering (semantic, at parse time):
+ *   Σ(from, to, body)          → sum_bounds(body, from, to)
+ *   Π(from, to, body)          → prod_bounds(body, from, to)
+ *   ∫(lower, upper, body, var) → int_bounds(body, lower, upper, var)
+ *   lim(var, target, body)     → lim(body, var, target)
+ *)
+
+
+(* ============================================ *)
+(* COMMENTS                                     *)
+(* ============================================ *)
+
+lineComment
+    ::= "//" { ? any character except newline ? } ? newline ?
+    ;
+
+blockComment
+    ::= "/*" { ? any character ? } "*/"
+    ;
+
+
+(* ============================================ *)
+(* LEXICAL ELEMENTS                             *)
+(* ============================================ *)
+
+identifier
+    ::= letter { letter | digit | "_" }
+    ;
+
+number
+    ::= integer | decimal | scientific
+    ;
+
+integer
+    ::= digit { digit }
+    ;
+
+decimal
+    ::= digit { digit } "." digit { digit }
+    ;
+
+scientific
+    ::= decimal ( "e" | "E" ) [ "+" | "-" ] digit { digit }
+    ;
+
+string
+    ::= '"' { stringChar } '"'
+    ;
+
+stringChar
+    ::= escapeSeq
+      | ? any character except '"' and '\\' ?
+      ;
+
+escapeSeq
+    ::= "\\" ( "n" | "t" | '"' | "\\" )
+    ;
+
+letter
+    ::= "a".."z" | "A".."Z" | greekLetter | ? Unicode alphabetic ?
+    ;
+
+digit
+    ::= "0".."9"
+    ;
+
+greekLower
+    ::= "α" | "β" | "γ" | "δ" | "ε" | "ζ" | "η" | "θ"
+      | "ι" | "κ" | "λ" | "μ" | "ν" | "ξ" | "ο" | "π"
+      | "ρ" | "σ" | "τ" | "υ" | "φ" | "χ" | "ψ" | "ω"
+      ;
+
+greekUpper
+    ::= "Α" | "Β" | "Γ" | "Δ" | "Ε" | "Ζ" | "Η" | "Θ"
+      | "Ι" | "Κ" | "Λ" | "Μ" | "Ν" | "Ξ" | "Ο"
+      | "Ρ" | "Τ" | "Υ" | "Φ" | "Χ" | "Ψ" | "Ω"
+      ;
+
+(* Note: Σ and Π are reserved for big operators *)
+
+greekLetter
+    ::= greekLower | greekUpper
+    ;
+
+boolean
+    ::= "True" | "False"
+    ;
+
+
+(* ============================================ *)
+(* OPERATOR PRECEDENCE (low to high)            *)
+(* ============================================ *)
+
+(*  1. ↔ ⇔ ⟺         biconditional    Left      *)
+(*  2. → ⇒ ⟹ ->      implication      Right     *)
+(*  3. ∨ or            logical or       Left      *)
+(*  4. ∧ and           logical and      Left      *)
+(*  5. ¬ not           negation         Prefix    *)
+(*  6. = == ≠ != < > ≤ ≥ ∈ ∉ ⊂ ⊆ ⊃ ⊇  comparison  Non-assoc *)
+(*  7. + - customOp    additive         Left      *)
+(*  8. * × / ·         multiplicative   Left      *)
+(*  9. ^               exponentiation   Right     *)
+(* 10. - (unary)       negation         Prefix    *)
+(* 11. ! ᵀ † ^T ^†    postfix          Postfix   *)
+(* 12. f(x)            application      Left      *)
+
+
+(* ============================================ *)
+(* VERSION HISTORY                              *)
+(* ============================================ *)
+
+(* v1.00 (2026-05-28):
+ *   Full convergence audit against kleis_parser.rs (8295 lines).
+ *   This is the first version verified line-by-line against the
+ *   actual parser implementation. All previous versions had drift.
+ *   See changelog at top of file for complete list of additions.
+ *
+ * v0.98 (2026-01-09):
+ *   Parametric types in quantifiers.
+ *
+ * v0.97 (2026-01-05):
+ *   ASCII logical operators: and, or, not.
+ *
+ * v0.96 (2026-01-01):
+ *   Named arguments (keyword arguments).
+ *
+ * v0.95 (2025-12-29):
+ *   Big operator syntax: Σ(from, to, body).
+ *
+ * v0.94 (2025-12-26):
+ *   N-ary product types: A × B × C.
+ *
+ * v0.93 (2025-12-24):
+ *   Example blocks for executable documentation.
+ *
+ * v0.92 (2025-12-22):
+ *   Type-level arithmetic (dimension expressions).
+ *
+ * v0.91 (2025-12-22):
+ *   Parameterized type aliases, tuple types.
+ *
+ * v0.8 (2025-12-18):
+ *   Pattern matching with guards, imports.
+ *)

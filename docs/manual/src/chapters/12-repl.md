@@ -116,36 +116,40 @@ Run verifications interactively with `:verify`:
 ✅ Valid
 
 λ> :verify x > 0
-❌ Invalid - Counterexample: x!2 -> 0
+❌ Invalid — Counterexample: x!0 -> 0
 ```
 
 ## Satisfiability with Z3
 
-Use `:sat` to find solutions (equation solving):
+Use `:sat` to check whether a proposition is satisfiable:
 
 ```
-λ> :sat ∃(z : ℂ). z * z = complex(-1, 0)
-✅ Satisfiable
-   Witness: z_re = 0, z_im = -1
-
 λ> :sat ∃(x : ℝ). x * x = 4
 ✅ Satisfiable
-   Witness: x = -2
 
 λ> :sat ∃(x : ℝ). x * x = -1
 ❌ Unsatisfiable (no solution exists)
 
 λ> :sat ∃(x : ℝ)(y : ℝ). x + y = 10 ∧ x - y = 4
 ✅ Satisfiable
-   Witness: x = 7, y = 3
+
+λ> :sat ∃(z : ℂ). z * z = complex(-1, 0)
+✅ Satisfiable
+```
+
+For witness extraction (actual solution values), use `:verify` on existentials:
+
+```
+λ> :verify ∃(x : ℝ). x * x = 4
+✅ Valid — Witness: x = 2
 ```
 
 **`:verify` vs `:sat`:**
 
 | Command | Question | Use Case |
 |---------|----------|----------|
-| `:verify` | Is it always true? (∀) | Prove theorems |
-| `:sat` | Does a solution exist? (∃) | Solve equations |
+| `:verify` | Is it always true? (∀) / Does it exist? (∃) | Prove theorems, extract witnesses |
+| `:sat` | Is the proposition satisfiable? | Quick satisfiability check |
 
 ## Lambda Expressions
 
@@ -182,13 +186,13 @@ The `:eval` command performs **concrete evaluation** — it actually computes re
 
 ```
 λ> :load examples/meta-programming/lisp_parser.kleis
-✅ Loaded: 60 functions
+✅ Loaded: 2 files, 60 functions, 18 structures, 5 data types, 0 type aliases
 
 λ> :eval run("(+ 2 3)")
-VNum(5)
+✅ VNum(5)
 
 λ> :eval run("(letrec ((fact (lambda (n) (if (<= n 1) 1 (* n (fact (- n 1))))))) (fact 5))")
-VNum(120)
+✅ VNum(120)
 ```
 
 **`:eval` vs `:sat` vs `:verify`:**
@@ -270,7 +274,7 @@ x = 5
 ✅ 10
 
 λ> :let matrix = Matrix(2, 2, [1, 2, 3, 4])
-matrix = Matrix(2, 2, [1, 2, 3, 4])
+matrix = matrix([[1, 2], [3, 4]])
 
 λ> :eval det(matrix)
 ✅ -2

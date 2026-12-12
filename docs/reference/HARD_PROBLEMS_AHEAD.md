@@ -1,5 +1,8 @@
 # The Hard Problems That Remain
 
+> **Working-tree status — 2026-12-11:** This is a historical problem assessment. A working-tree simplifier now exists; old effort estimates and missing-feature lists are not current implementation status.
+> See [current implementation and validation status](../development/CURRENT_STATUS.md).
+
 > **🏛️ HISTORICALLY SIGNIFICANT DOCUMENT** (Dec 2025)
 > 
 > **This document marks where Kleis crystallized as a language.**

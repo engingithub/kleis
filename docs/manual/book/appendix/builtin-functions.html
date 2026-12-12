@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -381,28 +381,131 @@ let p = Pair(1, "a") in snd(p)  // → "a"
 <tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
 </thead>
 <tbody>
-<tr><td><code>list_concat(xs, ys)</code></td><td><code>list_append</code></td><td>Concatenate two lists</td><td><code>list_concat([1,2], [3,4])</code> → <code>[1,2,3,4]</code></td></tr>
+<tr><td><code>list_concat(xs, ys)</code></td><td><code>list_append</code>, <code>append</code></td><td>Concatenate two lists</td><td><code>list_concat([1,2], [3,4])</code> → <code>[1,2,3,4]</code></td></tr>
 <tr><td><code>list_flatten(xss)</code></td><td><code>list_join</code></td><td>Flatten nested list</td><td><code>list_flatten([[1,2], [3,4]])</code> → <code>[1,2,3,4]</code></td></tr>
 <tr><td><code>list_slice(xs, start, end)</code></td><td></td><td>Sublist from start to end-1</td><td><code>list_slice([a,b,c,d], 1, 3)</code> → <code>[b,c]</code></td></tr>
 <tr><td><code>list_rotate(xs, n)</code></td><td></td><td>Rotate left by n positions</td><td><code>list_rotate([a,b,c], 1)</code> → <code>[b,c,a]</code></td></tr>
+<tr><td><code>reverse(xs)</code></td><td></td><td>Reverse a list</td><td><code>reverse([1,2,3])</code> → <code>[3,2,1]</code></td></tr>
+<tr><td><code>isEmpty(xs)</code></td><td><code>null?</code>, <code>isNil</code></td><td>Check if list is empty</td><td><code>isEmpty([])</code> → <code>true</code></td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="string-operations"><a class="header" href="#string-operations">String Operations</a></h2>
+<h3 id="aggregation"><a class="header" href="#aggregation">Aggregation</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>sum(xs)</code></td><td></td><td>Sum of numeric list</td><td><code>sum([1, 2, 3])</code> → <code>6</code></td></tr>
+<tr><td><code>product(xs)</code></td><td></td><td>Product of numeric list</td><td><code>product([2, 3, 4])</code> → <code>24</code></td></tr>
+<tr><td><code>all(pred, xs)</code></td><td></td><td>True if pred holds for all elements</td><td><code>all(lambda x . x &gt; 0, [1,2,3])</code> → <code>true</code></td></tr>
+<tr><td><code>any(pred, xs)</code></td><td></td><td>True if pred holds for any element</td><td><code>any(lambda x . x &gt; 5, [1,2,3])</code> → <code>false</code></td></tr>
+<tr><td><code>foldr(f, z, xs)</code></td><td></td><td>Right fold</td><td><code>foldr(lambda x acc . x + acc, 0, [1,2,3])</code> → <code>6</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="vector-operations"><a class="header" href="#vector-operations">Vector Operations</a></h3>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Function</th><th>Description</th><th>Example</th></tr>
 </thead>
 <tbody>
-<tr><td><code>concat(a, b)</code></td><td>Concatenate strings</td><td><code>concat("hello", "world")</code> → <code>"helloworld"</code></td></tr>
-<tr><td><code>strlen(s)</code></td><td>String length</td><td><code>strlen("hello")</code> → <code>5</code></td></tr>
-<tr><td><code>contains(s, sub)</code></td><td>Check substring</td><td><code>contains("hello", "ell")</code> → <code>true</code></td></tr>
-<tr><td><code>substr(s, start, len)</code></td><td>Extract substring</td><td><code>substr("hello", 1, 3)</code> → <code>"ell"</code></td></tr>
-<tr><td><code>replace(s, old, new)</code></td><td>Replace substring</td><td><code>replace("hello", "l", "L")</code> → <code>"heLLo"</code></td></tr>
+<tr><td><code>vec_add(xs, ys)</code></td><td>Element-wise addition</td><td><code>vec_add([1,2], [3,4])</code> → <code>[4,6]</code></td></tr>
 </tbody>
 </table>
 </div>
+<h2 id="string-operations"><a class="header" href="#string-operations">String Operations</a></h2>
+<h3 id="basic-string-functions"><a class="header" href="#basic-string-functions">Basic String Functions</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>concat(a, b, ...)</code></td><td></td><td>Concatenate strings</td><td><code>concat("hello", " ", "world")</code> → <code>"hello world"</code></td></tr>
+<tr><td><code>strlen(s)</code></td><td></td><td>String length</td><td><code>strlen("hello")</code> → <code>5</code></td></tr>
+<tr><td><code>contains(s, sub)</code></td><td></td><td>Check substring</td><td><code>contains("hello", "ell")</code> → <code>true</code></td></tr>
+<tr><td><code>substr(s, start, len)</code></td><td><code>substring</code></td><td>Extract substring</td><td><code>substr("hello", 1, 3)</code> → <code>"ell"</code></td></tr>
+<tr><td><code>replace(s, old, new)</code></td><td></td><td>Replace first occurrence</td><td><code>replace("hello", "l", "L")</code> → <code>"heLlo"</code></td></tr>
+<tr><td><code>replaceAll(s, old, new)</code></td><td></td><td>Replace all occurrences</td><td><code>replaceAll("hello", "l", "L")</code> → <code>"heLLo"</code></td></tr>
+<tr><td><code>str_eq(a, b)</code></td><td></td><td>String equality</td><td><code>str_eq("abc", "abc")</code> → <code>true</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="search-and-access"><a class="header" href="#search-and-access">Search and Access</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>indexOf(s, sub)</code></td><td>Find index of substring (-1 if not found)</td><td><code>indexOf("hello", "ll")</code> → <code>2</code></td></tr>
+<tr><td><code>charAt(s, i)</code></td><td>Get character at index (0-based)</td><td><code>charAt("hello", 1)</code> → <code>"e"</code></td></tr>
+<tr><td><code>hasPrefix(s, prefix)</code></td><td>Check if string starts with prefix</td><td><code>hasPrefix("hello", "he")</code> → <code>true</code></td></tr>
+<tr><td><code>hasSuffix(s, suffix)</code></td><td>Check if string ends with suffix</td><td><code>hasSuffix("hello", "lo")</code> → <code>true</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="trimming"><a class="header" href="#trimming">Trimming</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>trim(s)</code></td><td>Remove leading and trailing whitespace</td><td><code>trim("  hi  ")</code> → <code>"hi"</code></td></tr>
+<tr><td><code>trimLeft(s)</code></td><td>Remove leading whitespace</td><td><code>trimLeft("  hi")</code> → <code>"hi"</code></td></tr>
+<tr><td><code>trimRight(s)</code></td><td>Remove trailing whitespace</td><td><code>trimRight("hi  ")</code> → <code>"hi"</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="character-classification"><a class="header" href="#character-classification">Character Classification</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>isAscii(s)</code></td><td>All chars printable ASCII</td><td><code>isAscii("hello")</code> → <code>true</code></td></tr>
+<tr><td><code>isDigits(s)</code></td><td>All chars are digits</td><td><code>isDigits("123")</code> → <code>true</code></td></tr>
+<tr><td><code>isAlpha(s)</code></td><td>All chars are alphabetic</td><td><code>isAlpha("abc")</code> → <code>true</code></td></tr>
+<tr><td><code>isAlphaNum(s)</code></td><td>All chars are alphanumeric</td><td><code>isAlphaNum("abc123")</code> → <code>true</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="conversion"><a class="header" href="#conversion">Conversion</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>intToStr(n)</code></td><td><code>int_to_str</code>, <code>fromInt</code></td><td>Number to string</td><td><code>intToStr(42)</code> → <code>"42"</code></td></tr>
+<tr><td><code>strToInt(s)</code></td><td><code>str_to_int</code>, <code>toInt</code></td><td>String to number (-1 if invalid)</td><td><code>strToInt("42")</code> → <code>42</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="line-operations"><a class="header" href="#line-operations">Line Operations</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>splitLines(s)</code></td><td>Split into list by newlines</td><td><code>splitLines("a\nb\nc")</code> → <code>["a", "b", "c"]</code></td></tr>
+<tr><td><code>countLines(s)</code></td><td>Count lines</td><td><code>countLines("a\nb\nc")</code> → <code>3</code></td></tr>
+<tr><td><code>nthLine(s, n)</code></td><td>Get nth line (0-indexed)</td><td><code>nthLine("a\nb\nc", 1)</code> → <code>"b"</code></td></tr>
+<tr><td><code>foldLines(f, init, s)</code></td><td>Fold over lines with accumulator</td><td>See below</td></tr>
+</tbody>
+</table>
+</div>
+<h4 id="foldlines"><a class="header" href="#foldlines">foldLines</a></h4>
+<p>Iterate over lines of a string without building a list:</p>
+<pre><code class="language-kleis">// Count non-empty lines
+foldLines(lambda line acc . if strlen(line) &gt; 0 then acc + 1 else acc, 0, source)
+</code></pre>
 <h2 id="matrix-operations-basic"><a class="header" href="#matrix-operations-basic">Matrix Operations (Basic)</a></h2>
 <p>For advanced operations (eigenvalues, SVD), see <a href="./lapack.html">LAPACK Functions</a>.</p>
 <h3 id="matrix-creation"><a class="header" href="#matrix-creation">Matrix Creation</a></h3>
@@ -412,7 +515,7 @@ let p = Pair(1, "a") in snd(p)  // → "a"
 <tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
 </thead>
 <tbody>
-<tr><td><code>matrix(rows, cols, elements)</code></td><td></td><td>Create matrix</td><td><code>matrix(2, 2, [1,2,3,4])</code></td></tr>
+<tr><td><code>matrix([[row1], [row2], ...])</code></td><td></td><td>Create matrix from nested list</td><td><code>matrix([[1,2],[3,4]])</code></td></tr>
 <tr><td><code>eye(n)</code></td><td><code>identity(n)</code></td><td>Identity matrix</td><td><code>eye(3)</code></td></tr>
 <tr><td><code>zeros(m, n)</code></td><td></td><td>Zero matrix</td><td><code>zeros(2, 3)</code></td></tr>
 <tr><td><code>ones(m, n)</code></td><td></td><td>Matrix of ones</td><td><code>ones(2, 3)</code></td></tr>
@@ -498,6 +601,254 @@ let p = Pair(1, "a") in snd(p)  // → "a"
 </tbody>
 </table>
 </div>
+<h3 id="matrix-power-and-assembly"><a class="header" href="#matrix-power-and-assembly">Matrix Power and Assembly</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>mpow(A, k)</code></td><td><code>matrix_pow</code></td><td>Matrix power A^k (integer k, uses binary exponentiation)</td></tr>
+<tr><td><code>assemble_matrix(n, entries)</code></td><td></td><td>Build n×n from sparse <code>[row, col, value]</code> triples (scatter-add)</td></tr>
+<tr><td><code>assemble_vector(n, entries)</code></td><td></td><td>Build length-n vector from sparse <code>[index, value]</code> pairs</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="complex-number-operations"><a class="header" href="#complex-number-operations">Complex Number Operations</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>complex_add(z1, z2)</code></td><td><code>cadd</code></td><td>Complex addition</td></tr>
+<tr><td><code>complex_sub(z1, z2)</code></td><td><code>csub</code></td><td>Complex subtraction</td></tr>
+<tr><td><code>complex_mul(z1, z2)</code></td><td><code>cmul</code></td><td>Complex multiplication</td></tr>
+<tr><td><code>conj(z)</code></td><td><code>conjugate</code>, <code>complex_conj</code></td><td>Complex conjugate</td></tr>
+<tr><td><code>abs(z)</code></td><td></td><td>Magnitude |z| (works for complex)</td></tr>
+<tr><td><code>abs_sq(z)</code></td><td><code>complex_abs_squared</code></td><td>|z|² = a² + b²</td></tr>
+<tr><td><code>Re(z)</code></td><td><code>re</code>, <code>real_part</code>, <code>real</code></td><td>Real part</td></tr>
+<tr><td><code>Im(z)</code></td><td><code>im</code>, <code>imag_part</code>, <code>imag</code></td><td>Imaginary part</td></tr>
+</tbody>
+</table>
+</div>
+<p>Complex numbers are represented as <code>complex(re, im)</code> expressions. The imaginary unit <code>i</code> is available as a constant.</p>
+<h2 id="complex-matrix-operations"><a class="header" href="#complex-matrix-operations">Complex Matrix Operations</a></h2>
+<p>Operations on complex matrices represented as <code>(RealPart, ImagPart)</code> pairs.</p>
+<h3 id="creation"><a class="header" href="#creation">Creation</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cmat_zero(m, n)</code></td><td>Zero complex matrix</td></tr>
+<tr><td><code>cmat_eye(n)</code></td><td>Complex identity matrix</td></tr>
+<tr><td><code>cmat_from_real(A)</code></td><td>Promote real matrix to complex (A, 0)</td></tr>
+<tr><td><code>cmat_from_imag(B)</code></td><td>Pure imaginary matrix (0, B)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="access"><a class="header" href="#access">Access</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cmat_real(M)</code></td><td><code>real_part_matrix</code></td><td>Extract real part</td></tr>
+<tr><td><code>cmat_imag(M)</code></td><td><code>imag_part_matrix</code></td><td>Extract imaginary part</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="arithmetic"><a class="header" href="#arithmetic">Arithmetic</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cmat_add(M1, M2)</code></td><td>Complex matrix addition</td></tr>
+<tr><td><code>cmat_sub(M1, M2)</code></td><td>Complex matrix subtraction</td></tr>
+<tr><td><code>cmat_mul(M1, M2)</code></td><td>Complex matrix multiplication</td></tr>
+<tr><td><code>cmat_scale_real(r, M)</code></td><td>Scale by real scalar</td></tr>
+<tr><td><code>cmat_conj(M)</code></td><td>Element-wise conjugate</td></tr>
+<tr><td><code>cmat_transpose(M)</code></td><td>Transpose</td></tr>
+<tr><td><code>cmat_dagger(M)</code></td><td>Conjugate transpose (Hermitian adjoint)</td></tr>
+<tr><td><code>cmat_trace(M)</code></td><td>Complex trace</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="advanced-requires-numerical-feature"><a class="header" href="#advanced-requires-numerical-feature">Advanced (requires <code>numerical</code> feature)</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cmat_eigenvalues(M)</code></td><td>Complex eigenvalues</td></tr>
+<tr><td><code>cmat_eig(M)</code></td><td>Full eigendecomposition</td></tr>
+<tr><td><code>cmat_svd(M)</code></td><td>Singular value decomposition</td></tr>
+<tr><td><code>cmat_solve(M, b)</code></td><td>Solve complex linear system</td></tr>
+<tr><td><code>cmat_inv(M)</code></td><td>Complex matrix inverse</td></tr>
+<tr><td><code>cmat_qr(M)</code></td><td>QR decomposition</td></tr>
+<tr><td><code>cmat_det(M)</code></td><td>Complex determinant</td></tr>
+<tr><td><code>cmat_expm(M)</code></td><td>Complex matrix exponential</td></tr>
+<tr><td><code>cmat_mpow(M, k)</code></td><td>Complex matrix power</td></tr>
+<tr><td><code>cmat_rank(M)</code></td><td>Complex matrix rank</td></tr>
+<tr><td><code>cmat_cond(M)</code></td><td>Complex condition number</td></tr>
+<tr><td><code>cmat_norm(M)</code></td><td>Complex Frobenius norm</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="realification"><a class="header" href="#realification">Realification</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>realify(M)</code></td><td>Embed complex n×n into real 2n×2n: <code>[[A, -B], [B, A]]</code></td></tr>
+<tr><td><code>complexify(R)</code></td><td>Extract complex n×n from real 2n×2n block structure</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="random-number-generation"><a class="header" href="#random-number-generation">Random Number Generation</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>random(count)</code></td><td>Uniform random values in [0, 1] (seed=42)</td><td><code>random(5)</code> → <code>[0.38..., ...]</code></td></tr>
+<tr><td><code>random(count, seed)</code></td><td>Reproducible uniform random</td><td><code>random(5, 123)</code></td></tr>
+<tr><td><code>random_normal(count)</code></td><td>Normal distribution N(0, 1)</td><td><code>random_normal(100)</code></td></tr>
+<tr><td><code>random_normal(count, seed)</code></td><td>Reproducible normal random</td><td><code>random_normal(100, 42)</code></td></tr>
+<tr><td><code>random_normal(count, seed, scale)</code></td><td>N(0, scale) distribution</td><td><code>random_normal(100, 42, 0.5)</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Uses a deterministic LCG (Linear Congruential Generator) with Box-Muller transform for normal distribution. Same seed always produces same sequence.</p>
+<h2 id="ode-solver"><a class="header" href="#ode-solver">ODE Solver</a></h2>
+<pre><code class="language-kleis">ode45(f, y0, t_span)
+ode45(f, y0, t_span, dt)
+</code></pre>
+<p>Dormand-Prince 5(4) adaptive-step ODE integrator.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Type</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>f</code></td><td>Lambda <code>(t, y) → [dy/dt...]</code></td><td>Dynamics function</td></tr>
+<tr><td><code>y0</code></td><td>List</td><td>Initial state vector</td></tr>
+<tr><td><code>t_span</code></td><td><code>[t0, t1]</code></td><td>Time interval</td></tr>
+<tr><td><code>dt</code></td><td>Number (optional)</td><td>Initial step size (default 0.1)</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Returns:</strong> List of <code>[t, [y0, y1, ...]]</code> pairs (trajectory).</p>
+<h3 id="example-harmonic-oscillator"><a class="header" href="#example-harmonic-oscillator">Example: Harmonic Oscillator</a></h3>
+<pre><code class="language-kleis">// x'' = -x  →  y = [x, x']  →  dy/dt = [x', -x]
+let f = lambda t y . [nth(y, 1), negate(nth(y, 0))]
+let traj = ode45(f, [1, 0], [0, 10], 0.05)
+// traj is [[0, [1, 0]], [0.05, [0.998, -0.05]], ...]
+</code></pre>
+<h2 id="plotting-and-diagrams"><a class="header" href="#plotting-and-diagrams">Plotting and Diagrams</a></h2>
+<p>The <code>diagram</code> function creates SVG visualizations from plot elements.</p>
+<h3 id="core-function"><a class="header" href="#core-function">Core Function</a></h3>
+<pre><code class="language-kleis">diagram(options, element1, element2, ...)
+</code></pre>
+<p><code>options</code> is a string of key-value pairs: <code>"title=My Plot; xlabel=x; ylabel=y; width=600; height=400"</code></p>
+<h3 id="plot-elements"><a class="header" href="#plot-elements">Plot Elements</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>plot(xs, ys, options)</code></td><td>Line plot</td></tr>
+<tr><td><code>scatter(xs, ys, options)</code></td><td>Scatter plot</td></tr>
+<tr><td><code>bar(xs, heights, options)</code></td><td>Vertical bar chart</td></tr>
+<tr><td><code>hbar(xs, heights, options)</code></td><td>Horizontal bar chart</td></tr>
+<tr><td><code>stem(xs, ys, options)</code></td><td>Stem plot (vertical)</td></tr>
+<tr><td><code>hstem(xs, ys, options)</code></td><td>Stem plot (horizontal)</td></tr>
+<tr><td><code>fill_between(xs, y_lower, y_upper, options)</code></td><td>Filled region between curves</td></tr>
+<tr><td><code>stacked_area(xs, ys_list, options)</code></td><td>Stacked area chart</td></tr>
+<tr><td><code>boxplot(data, options)</code></td><td>Box-and-whisker plot (vertical)</td></tr>
+<tr><td><code>hboxplot(data, options)</code></td><td>Box-and-whisker plot (horizontal)</td></tr>
+<tr><td><code>heatmap(matrix, options)</code></td><td>Heatmap / color mesh</td></tr>
+<tr><td><code>contour(matrix, options)</code></td><td>Contour plot</td></tr>
+<tr><td><code>quiver(xs, ys, us, vs, options)</code></td><td>Vector field</td></tr>
+<tr><td><code>path(commands, options)</code></td><td>SVG path element</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="axis-control"><a class="header" href="#axis-control">Axis Control</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>yaxis(options)</code></td><td>Configure secondary Y axis</td></tr>
+<tr><td><code>xaxis(options)</code></td><td>Configure secondary X axis</td></tr>
+<tr><td><code>place(element, options)</code></td><td>Position an element manually</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="example-1"><a class="header" href="#example-1">Example</a></h3>
+<pre><code class="language-kleis">let xs = linspace(0, 6.28, 100)
+let ys = list_map(lambda x . sin(x), xs)
+diagram("title=Sine Wave; xlabel=x; ylabel=sin(x)",
+    plot(xs, ys, "color=blue; label=sin"))
+</code></pre>
+<h2 id="typst-export-functions"><a class="header" href="#typst-export-functions">Typst Export Functions</a></h2>
+<p>Functions for generating Typst document fragments from Kleis data.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>export_typst(expr)</code></td><td>Export expression as Typst code</td></tr>
+<tr><td><code>export_typst_fragment(expr)</code></td><td>Export as Typst fragment (no document wrapper)</td></tr>
+<tr><td><code>table_typst(headers, rows)</code></td><td>Generate Typst table from data</td></tr>
+<tr><td><code>table_typst_raw(headers, rows)</code></td><td>Raw Typst table string</td></tr>
+<tr><td><code>typst_raw(code)</code></td><td>Emit raw Typst code string</td></tr>
+<tr><td><code>render_to_typst(editor_ast)</code></td><td>Render Editor AST node to Typst</td></tr>
+<tr><td><code>lighten(color, amount)</code></td><td>Typst color manipulation helper</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="fft--signal-processing"><a class="header" href="#fft--signal-processing">FFT / Signal Processing</a></h2>
+<p>Requires <code>numerical</code> feature.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>dft(xs)</code></td><td>Discrete Fourier Transform</td><td><code>dft([1, 0, -1, 0])</code></td></tr>
+<tr><td><code>fft(xs)</code></td><td>Fast Fourier Transform (power-of-2 optimized)</td><td><code>fft(signal)</code></td></tr>
+<tr><td><code>idft(Xs)</code></td><td>Inverse DFT</td><td><code>idft(spectrum)</code></td></tr>
+<tr><td><code>ifft(Xs)</code></td><td>Inverse FFT</td><td><code>ifft(spectrum)</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Input/output are lists of complex numbers represented as <code>[re, im]</code> pairs.</p>
+<h2 id="file-io"><a class="header" href="#file-io">File I/O</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>readFile(path)</code></td><td>Read file contents as string</td><td><code>readFile("data.csv")</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Note:</strong> Paths are relative to the working directory. Returns an error if the file cannot be read.</p>
 <h2 id="review-context"><a class="header" href="#review-context">Review Context</a></h2>
 <p>These zero-argument functions are available inside review policy files.
 They return the intent and file path set by the current <code>check_code</code>,
@@ -544,8 +895,9 @@ They return the intent and file path set by the current <code>check_code</code>,
 <h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
 <ul>
 <li><a href="./operators.html">Operators</a> - Operator reference</li>
-<li><a href="./lapack.html">LAPACK Functions</a> - Numerical linear algebra</li>
+<li><a href="./lapack.html">LAPACK Functions</a> - Numerical linear algebra (eigenvalues, SVD, QR, Cholesky, etc.)</li>
 <li><a href="../chapters/19-matrices.html">Matrices</a> - Matrix chapter</li>
+<li><a href="../chapters/14-complex-numbers.html">Complex Numbers</a> - Complex number chapter</li>
 </ul>
 
                     </main>

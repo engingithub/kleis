@@ -1,0 +1,263 @@
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// RIESZ DYNAMICS STEP 3 — THIRD JET, BIANCHI, DIFFERENTIATED RESIDUAL
+// =============================================================================
+// AUTHOR: Engin Atik
+// PRIOR:  theories/riesz_dynamics_step2.kleis (18/18 ✅)
+// METHOD: Concrete 4D instances. Let Z3 decide.
+// =============================================================================
+
+operation zero_F : F
+operation I_F : F
+operation fadd : F → F → F
+operation fneg : F → F
+operation fmul : F → F → F
+operation zero_K : K
+operation mul : K → F → K
+operation kadd : K → K → K
+operation R : ℤ → K
+operation box : K → K
+operation C : ℤ → ℤ → F
+operation divC : ℤ → F
+operation DC : ℤ → ℤ → ℤ → F
+operation J1 : ℤ → F
+operation J2 : ℤ → ℤ → F
+operation J3 : ℤ → ℤ → ℤ → F
+
+// =============================================================================
+// AXIOMS
+// =============================================================================
+
+structure Step3 {
+    // --- Fiber ring (End(W) over ℝ: no torsion) ---
+    axiom add_assoc : ∀(a : F, b : F, c : F). fadd(fadd(a, b), c) = fadd(a, fadd(b, c))
+    axiom add_comm : ∀(a : F, b : F). fadd(a, b) = fadd(b, a)
+    axiom add_zero : ∀(a : F). fadd(a, zero_F) = a
+    axiom neg_cancel : ∀(a : F). fadd(a, fneg(a)) = zero_F
+    axiom fneg_fneg : ∀(a : F). fneg(fneg(a)) = a
+    axiom char_zero : ∀(x : F). fadd(x, x) = zero_F → x = zero_F
+    axiom no_3_torsion : ∀(x : F). fadd(fadd(x, x), x) = zero_F → x = zero_F
+
+    // --- J1 = 0 ---
+    axiom J1_zero : ∀(mu : ℤ). J1(mu) = zero_F
+
+    // --- C antisymmetry (ALL pairs including diagonal) ---
+    axiom C00 : C(0,0) = fneg(C(0,0))
+    axiom C11 : C(1,1) = fneg(C(1,1))
+    axiom C22 : C(2,2) = fneg(C(2,2))
+    axiom C33 : C(3,3) = fneg(C(3,3))
+    axiom C01 : C(0,1) = fneg(C(1,0))
+    axiom C02 : C(0,2) = fneg(C(2,0))
+    axiom C03 : C(0,3) = fneg(C(3,0))
+    axiom C12 : C(1,2) = fneg(C(2,1))
+    axiom C13 : C(1,3) = fneg(C(3,1))
+    axiom C23 : C(2,3) = fneg(C(3,2))
+
+    // --- J2 commutator: J2(μ,ν) - J2(ν,μ) = C(μ,ν) ---
+    axiom J2c01 : fadd(J2(0,1), fneg(J2(1,0))) = C(0,1)
+    axiom J2c10 : fadd(J2(1,0), fneg(J2(0,1))) = C(1,0)
+    axiom J2c02 : fadd(J2(0,2), fneg(J2(2,0))) = C(0,2)
+    axiom J2c03 : fadd(J2(0,3), fneg(J2(3,0))) = C(0,3)
+    axiom J2c12 : fadd(J2(1,2), fneg(J2(2,1))) = C(1,2)
+    axiom J2c13 : fadd(J2(1,3), fneg(J2(3,1))) = C(1,3)
+    axiom J2c23 : fadd(J2(2,3), fneg(J2(3,2))) = C(2,3)
+
+    // --- Geodesic: J2 antisymmetric (ALL pairs) ---
+    axiom J2a00 : fadd(J2(0,0), J2(0,0)) = zero_F
+    axiom J2a11 : fadd(J2(1,1), J2(1,1)) = zero_F
+    axiom J2a22 : fadd(J2(2,2), J2(2,2)) = zero_F
+    axiom J2a33 : fadd(J2(3,3), J2(3,3)) = zero_F
+    axiom J2a01 : fadd(J2(0,1), J2(1,0)) = zero_F
+    axiom J2a02 : fadd(J2(0,2), J2(2,0)) = zero_F
+    axiom J2a03 : fadd(J2(0,3), J2(3,0)) = zero_F
+    axiom J2a12 : fadd(J2(1,2), J2(2,1)) = zero_F
+    axiom J2a13 : fadd(J2(1,3), J2(3,1)) = zero_F
+    axiom J2a23 : fadd(J2(2,3), J2(3,2)) = zero_F
+
+    // --- DC antisymmetry in last two: DC(ρ,ν,μ) = -DC(ρ,μ,ν) ---
+    // Diagonal in last two = 0
+    axiom DC_d00 : ∀(r : ℤ). DC(r, 0, 0) = zero_F
+    axiom DC_d11 : ∀(r : ℤ). DC(r, 1, 1) = zero_F
+    axiom DC_d22 : ∀(r : ℤ). DC(r, 2, 2) = zero_F
+    axiom DC_d33 : ∀(r : ℤ). DC(r, 3, 3) = zero_F
+    // Off-diagonal
+    axiom DCa_r01 : ∀(r : ℤ). DC(r,1,0) = fneg(DC(r,0,1))
+    axiom DCa_r02 : ∀(r : ℤ). DC(r,2,0) = fneg(DC(r,0,2))
+    axiom DCa_r03 : ∀(r : ℤ). DC(r,3,0) = fneg(DC(r,0,3))
+    axiom DCa_r12 : ∀(r : ℤ). DC(r,2,1) = fneg(DC(r,1,2))
+    axiom DCa_r13 : ∀(r : ℤ). DC(r,3,1) = fneg(DC(r,1,3))
+    axiom DCa_r23 : ∀(r : ℤ). DC(r,3,2) = fneg(DC(r,2,3))
+
+    // --- Bianchi: DC(ρ,μ,ν) + DC(μ,ν,ρ) + DC(ν,ρ,μ) = 0 ---
+    axiom B012 : fadd(fadd(DC(0,1,2), DC(1,2,0)), DC(2,0,1)) = zero_F
+    axiom B013 : fadd(fadd(DC(0,1,3), DC(1,3,0)), DC(3,0,1)) = zero_F
+    axiom B023 : fadd(fadd(DC(0,2,3), DC(2,3,0)), DC(3,0,2)) = zero_F
+    axiom B123 : fadd(fadd(DC(1,2,3), DC(2,3,1)), DC(3,1,2)) = zero_F
+
+    // --- divC: D^μ C_{νμ} = Σ_μ DC(μ,ν,μ) ---
+    axiom divC0 : divC(0) = fadd(fadd(DC(0,0,0), DC(1,0,1)), fadd(DC(2,0,2), DC(3,0,3)))
+    axiom divC1 : divC(1) = fadd(fadd(DC(0,1,0), DC(1,1,1)), fadd(DC(2,1,2), DC(3,1,3)))
+    axiom divC2 : divC(2) = fadd(fadd(DC(0,2,0), DC(1,2,1)), fadd(DC(2,2,2), DC(3,2,3)))
+    axiom divC3 : divC(3) = fadd(fadd(DC(0,3,0), DC(1,3,1)), fadd(DC(2,3,2), DC(3,3,3)))
+
+    // --- De Witt: 3 J3(ρ,μ,ν) = DC(ρ,μ,ν) + DC(μ,ρ,ν) ---
+    // Off-diagonal test pairs
+    axiom DW_012 : fadd(fadd(J3(0,1,2), J3(0,1,2)), J3(0,1,2)) = fadd(DC(0,1,2), DC(1,0,2))
+    axiom DW_102 : fadd(fadd(J3(1,0,2), J3(1,0,2)), J3(1,0,2)) = fadd(DC(1,0,2), DC(0,1,2))
+    axiom DW_230 : fadd(fadd(J3(2,3,0), J3(2,3,0)), J3(2,3,0)) = fadd(DC(2,3,0), DC(3,2,0))
+    axiom DW_320 : fadd(fadd(J3(3,2,0), J3(3,2,0)), J3(3,2,0)) = fadd(DC(3,2,0), DC(2,3,0))
+    // All 16 diagonal (ρ=μ) needed for J3 trace
+    axiom DW_000 : fadd(fadd(J3(0,0,0), J3(0,0,0)), J3(0,0,0)) = fadd(DC(0,0,0), DC(0,0,0))
+    axiom DW_001 : fadd(fadd(J3(0,0,1), J3(0,0,1)), J3(0,0,1)) = fadd(DC(0,0,1), DC(0,0,1))
+    axiom DW_002 : fadd(fadd(J3(0,0,2), J3(0,0,2)), J3(0,0,2)) = fadd(DC(0,0,2), DC(0,0,2))
+    axiom DW_003 : fadd(fadd(J3(0,0,3), J3(0,0,3)), J3(0,0,3)) = fadd(DC(0,0,3), DC(0,0,3))
+    axiom DW_110 : fadd(fadd(J3(1,1,0), J3(1,1,0)), J3(1,1,0)) = fadd(DC(1,1,0), DC(1,1,0))
+    axiom DW_111 : fadd(fadd(J3(1,1,1), J3(1,1,1)), J3(1,1,1)) = fadd(DC(1,1,1), DC(1,1,1))
+    axiom DW_112 : fadd(fadd(J3(1,1,2), J3(1,1,2)), J3(1,1,2)) = fadd(DC(1,1,2), DC(1,1,2))
+    axiom DW_113 : fadd(fadd(J3(1,1,3), J3(1,1,3)), J3(1,1,3)) = fadd(DC(1,1,3), DC(1,1,3))
+    axiom DW_220 : fadd(fadd(J3(2,2,0), J3(2,2,0)), J3(2,2,0)) = fadd(DC(2,2,0), DC(2,2,0))
+    axiom DW_221 : fadd(fadd(J3(2,2,1), J3(2,2,1)), J3(2,2,1)) = fadd(DC(2,2,1), DC(2,2,1))
+    axiom DW_222 : fadd(fadd(J3(2,2,2), J3(2,2,2)), J3(2,2,2)) = fadd(DC(2,2,2), DC(2,2,2))
+    axiom DW_223 : fadd(fadd(J3(2,2,3), J3(2,2,3)), J3(2,2,3)) = fadd(DC(2,2,3), DC(2,2,3))
+    axiom DW_330 : fadd(fadd(J3(3,3,0), J3(3,3,0)), J3(3,3,0)) = fadd(DC(3,3,0), DC(3,3,0))
+    axiom DW_331 : fadd(fadd(J3(3,3,1), J3(3,3,1)), J3(3,3,1)) = fadd(DC(3,3,1), DC(3,3,1))
+    axiom DW_332 : fadd(fadd(J3(3,3,2), J3(3,3,2)), J3(3,3,2)) = fadd(DC(3,3,2), DC(3,3,2))
+    axiom DW_333 : fadd(fadd(J3(3,3,3), J3(3,3,3)), J3(3,3,3)) = fadd(DC(3,3,3), DC(3,3,3))
+}
+
+
+// =============================================================================
+// THEOREMS
+// =============================================================================
+
+// --- Bianchi sanity ---
+example "RD-13a: Bianchi (0,1,2)" {
+    assert(fadd(fadd(DC(0,1,2), DC(1,2,0)), DC(2,0,1)) = zero_F)
+}
+
+example "RD-13b: Bianchi (1,2,3)" {
+    assert(fadd(fadd(DC(1,2,3), DC(2,3,1)), DC(3,1,2)) = zero_F)
+}
+
+// --- C diagonal = 0 ---
+example "RD-1: C(μ,μ) = 0" {
+    assert(C(0,0) = zero_F)
+    assert(C(1,1) = zero_F)
+    assert(C(2,2) = zero_F)
+    assert(C(3,3) = zero_F)
+}
+
+// --- J2 diagonal = 0 (from char_zero + J2 antisym) ---
+example "RD-15a: J2(μ,μ) = 0" {
+    assert(J2(0,0) = zero_F)
+    assert(J2(1,1) = zero_F)
+    assert(J2(2,2) = zero_F)
+    assert(J2(3,3) = zero_F)
+}
+
+// --- tr(J2) = 0 ---
+example "RD-15b: tr(J2) = 0" {
+    assert(fadd(fadd(J2(0,0), J2(1,1)), fadd(J2(2,2), J2(3,3))) = zero_F)
+}
+
+// --- J2 = (1/2) C: geodesic W → 2·J2(μ,ν) = C(μ,ν) ---
+example "RD-14a: 2·J2(0,1) = C(0,1)" {
+    assert(fadd(J2(0,1), J2(0,1)) = C(0,1))
+}
+
+example "RD-14b: 2·J2(2,3) = C(2,3)" {
+    assert(fadd(J2(2,3), J2(2,3)) = C(2,3))
+}
+
+// --- J3 symmetry in first two indices ---
+example "RD-11a: J3(0,1,2) = J3(1,0,2)" {
+    assert(J3(0,1,2) = J3(1,0,2))
+}
+
+example "RD-11b: J3(2,3,0) = J3(3,2,0)" {
+    assert(J3(2,3,0) = J3(3,2,0))
+}
+
+// --- DC diagonal = 0 ---
+example "RD-16: DC(ρ,μ,μ) = 0 samples" {
+    assert(DC(0,0,0) = zero_F)
+    assert(DC(1,1,1) = zero_F)
+    assert(DC(2,2,2) = zero_F)
+    assert(DC(3,3,3) = zero_F)
+    assert(DC(0,1,1) = zero_F)
+    assert(DC(2,3,3) = zero_F)
+}
+
+// --- divC simplification ---
+example "RD-17: divC(0) with DC(0,0,0)=0" {
+    assert(divC(0) = fadd(fadd(zero_F, DC(1,0,1)), fadd(DC(2,0,2), DC(3,0,3))))
+}
+
+// --- THE BIG ONES: J3 trace vs divC ---
+// De Witt diagonal: 3 J3(μ,μ,ν) = 2 DC(μ,μ,ν)
+// DC antisym in last two: DC(μ,μ,ν) = -DC(μ,ν,μ)
+// (but DC(μ,μ,ν) ≠ 0 when μ≠ν, only DC(ρ,μ,μ)=0)
+//
+// Σ_μ J3(μ,μ,ν): each 3 J3(μ,μ,ν) = 2 DC(μ,μ,ν)
+// So 3 Σ_μ J3(μ,μ,ν) = 2 Σ_μ DC(μ,μ,ν)
+//
+// Now: DC(μ,ν,μ) = -DC(μ,μ,ν) by DC antisym in last two.
+// And: divC(ν) = Σ_μ DC(μ,ν,μ) = -Σ_μ DC(μ,μ,ν)
+//
+// Therefore: 3 J3_tr(ν) = 2 Σ_μ DC(μ,μ,ν) = -2 divC(ν)
+// i.e. 3 J3_tr(ν) + 2 divC(ν) = 0
+
+example "RD-18a: 3·J3_tr(0) + 2·divC(0) = 0" {
+    let jt = fadd(fadd(J3(0,0,0), J3(1,1,0)), fadd(J3(2,2,0), J3(3,3,0)))
+    assert(fadd(fadd(fadd(jt, jt), jt), fadd(divC(0), divC(0))) = zero_F)
+}
+
+example "RD-18b: 3·J3_tr(1) + 2·divC(1) = 0" {
+    let jt = fadd(fadd(J3(0,0,1), J3(1,1,1)), fadd(J3(2,2,1), J3(3,3,1)))
+    assert(fadd(fadd(fadd(jt, jt), jt), fadd(divC(1), divC(1))) = zero_F)
+}
+
+example "RD-18c: 3·J3_tr(2) + 2·divC(2) = 0" {
+    let jt = fadd(fadd(J3(0,0,2), J3(1,1,2)), fadd(J3(2,2,2), J3(3,3,2)))
+    assert(fadd(fadd(fadd(jt, jt), jt), fadd(divC(2), divC(2))) = zero_F)
+}
+
+example "RD-18d: 3·J3_tr(3) + 2·divC(3) = 0" {
+    let jt = fadd(fadd(J3(0,0,3), J3(1,1,3)), fadd(J3(2,2,3), J3(3,3,3)))
+    assert(fadd(fadd(fadd(jt, jt), jt), fadd(divC(3), divC(3))) = zero_F)
+}
+
+
+// =============================================================================
+// PROOF ARCHITECTURE
+// =============================================================================
+//
+//  Analytic inputs:
+//    □R_{α+2} = R_α              (Riesz 1949)
+//    [D_μ,D_ν] = C_{μν}          (diff. geometry)
+//    De Witt coincidence limits    (De Witt 1965)
+//    Bianchi identity              (diff. geometry)
+//    End(W) over ℝ: no torsion    (linear algebra)
+//
+//  Step 2 (18 Z3 ✅):
+//    RD-1..10: C diagonal=0, J1=0, J2 comm/antisym, tr(C)=0, tr(J2)=0,
+//              linear independence, Riesz det≠0, [D_ν,D²]W = divC(ν)
+//
+//  Step 3 (this file):
+//    RD-11: J3 symmetric in first two indices
+//    RD-12: 3·J3_tr(ν) = -2·divC(ν)
+//    RD-13: Bianchi identity
+//    RD-14: 2·J2(μ,ν) = C(μ,ν) for geodesic W
+//    RD-15: tr(J2) = 0
+//    RD-16: DC(ρ,μ,μ) = 0
+//    RD-17: divC simplification
+//    RD-18: J3_tr + divC relation (the key result)
+//
+//  Differentiated residual [D_ν E_α]|_Δ:
+//    = R^μ C(ν,μ) + (1/3) R · divC(ν)
+//
+//  α-independence (RD-7, RD-8) then forces:
+//    divC(ν) = 0    ← Yang–Mills
+//    R^μ C(ν,μ) = 0  (contracted curvature condition)
+// =============================================================================

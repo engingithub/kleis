@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -208,7 +208,7 @@ workflow is different:</p>
 human nor the agent could have produced as efficiently alone.</p>
 <h2 id="the-kleis-theory-mcp"><a class="header" href="#the-kleis-theory-mcp">The kleis-theory MCP</a></h2>
 <p>The theory-building workflow is powered by a Model Context Protocol server that
-exposes nine tools:</p>
+exposes eleven tools:</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -220,6 +220,8 @@ exposes nine tools:</p>
 <tr><td><code>submit_data</code></td><td>Add algebraic data types</td></tr>
 <tr><td><code>try_structure</code></td><td>Dry-run a submission without modifying the theory</td></tr>
 <tr><td><code>evaluate</code></td><td>Evaluate an expression or verify a proposition via Z3</td></tr>
+<tr><td><code>simplify</code></td><td>Simplify an expression via equality saturation (e-graphs)</td></tr>
+<tr><td><code>simplify_deep</code></td><td>Deep branch-aware simplification with interleaved expansion</td></tr>
 <tr><td><code>describe_schema</code></td><td>List everything currently loaded</td></tr>
 <tr><td><code>list_session</code></td><td>Show the history of agent submissions</td></tr>
 <tr><td><code>load_theory</code></td><td>Reset and load a saved theory</td></tr>
@@ -344,33 +346,26 @@ stating it as an axiom.</p>
 <h3 id="step-6-nullspace"><a class="header" href="#step-6-nullspace">Step 6: Nullspace</a></h3>
 <p>The nullspace of a kernel is the set of flows it kills:</p>
 <pre><code class="language-kleis">structure Nullspace {
-    operation in_null : GreenKernel -&gt; Flow -&gt; Bool
-    axiom null_def : ∀(G : GreenKernel, a : Flow).
-        implies(in_null(G, a), apply_kernel(G, a) = field_zero)
-    axiom null_intro : ∀(G : GreenKernel, a : Flow).
-        implies(apply_kernel(G, a) = field_zero, in_null(G, a))
-    axiom null_closed_add : ∀(G : GreenKernel, a b : Flow).
-        implies(is_admissible(G),
-            implies(and(in_null(G, a), in_null(G, b)),
-                in_null(G, flow_add(a, b))))
-    axiom null_closed_smul : ∀(G : GreenKernel, c : ℂ, a : Flow).
-        implies(is_admissible(G),
-            implies(in_null(G, a), in_null(G, flow_smul(c, a))))
+    operation in_nullspace : GreenKernel -&gt; Flow -&gt; Bool
+    axiom nullspace_intro : ∀(G : GreenKernel, a : Flow).
+        implies(apply_kernel(G, a) = field_zero, in_nullspace(G, a))
+    axiom nullspace_elim : ∀(G : GreenKernel, a : Flow).
+        implies(in_nullspace(G, a), apply_kernel(G, a) = field_zero)
 }
 </code></pre>
 <p>More derived theorems:</p>
 <pre><code>evaluate: ∀(G : GreenKernel, a b : Flow).
-    implies(and(is_admissible(G), and(in_null(G, a), in_null(G, b))),
+    implies(and(is_admissible(G), and(in_nullspace(G, a), in_nullspace(G, b))),
         equiv(G, a, b))
 → ✅ VERIFIED (nullspace elements are projectively equivalent)
 
-evaluate: ∀(G : GreenKernel). in_null(G, flow_zero)
+evaluate: ∀(G : GreenKernel). in_nullspace(G, flow_zero)
 → ❌ UNKNOWN
 </code></pre>
 <p>The second query returns Unknown. Why? Because <code>kernel_maps_zero</code> only applies
 to <strong>admissible</strong> kernels. The correct formulation is:</p>
 <pre><code>evaluate: ∀(G : GreenKernel).
-    implies(is_admissible(G), in_null(G, flow_zero))
+    implies(is_admissible(G), in_nullspace(G, flow_zero))
 → ✅ VERIFIED
 </code></pre>
 <p>This is not a failure — it’s the system working as intended. Z3 caught a
@@ -387,7 +382,7 @@ the theorist: your axioms don’t support this claim as stated.</p>
 </code></pre>
 <pre><code>evaluate: ∀(G1 G2 : GreenKernel).
     implies(and(is_admissible(G1), is_admissible(G2)),
-        in_null(compose_kernel(G1, G2), flow_zero))
+        in_nullspace(compose_kernel(G1, G2), flow_zero))
 → ✅ VERIFIED
 </code></pre>
 <p>Z3 chains the reasoning: two admissible kernels compose to an admissible kernel
@@ -571,12 +566,88 @@ facts, different theorem.</p>
 walkthrough now performs legal reasoning. The substrate is the same:
 structures, axioms, Z3 verification. The domain changed; the method
 did not.</p>
+<h2 id="simplification"><a class="header" href="#simplification">Simplification</a></h2>
+<p>Large formulas — especially those produced by iterative Bellman pre-image
+calculations — can grow to hundreds of thousands of AST nodes. Passing them
+directly to Z3 is impractical: the solver spends all its time expanding
+uninterpreted function calls before it can begin reasoning. The kleis-theory
+MCP provides two simplification tools that reduce formula size before
+verification.</p>
+<h3 id="simplify--equality-saturation"><a class="header" href="#simplify--equality-saturation"><code>simplify</code> — Equality Saturation</a></h3>
+<p>The basic simplifier sends an expression through an e-graph (equality
+saturation via the <code>egg</code> library). It applies rewrite rules for:</p>
+<ul>
+<li>Boolean algebra (<code>true ∧ x → x</code>, <code>false ∨ x → x</code>, double negation)</li>
+<li>Arithmetic identities (<code>x + 0 → x</code>, <code>x * 1 → x</code>)</li>
+<li>Bitvector constant folding (<code>bvand(bvconst(5, 8), bvconst(3, 8)) → bvconst(1, 8)</code>)</li>
+<li>Conditional elimination (<code>if true then a else b → a</code>)</li>
+</ul>
+<pre><code>simplify: logical_and(true, logical_or(false, x))
+→ x (6 → 1 nodes, saturated)
+</code></pre>
+<p>Parameters:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Default</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>expression</code></td><td>(required)</td><td>The Kleis expression to simplify</td></tr>
+<tr><td><code>node_limit</code></td><td>10000</td><td>Maximum e-graph nodes before extraction</td></tr>
+<tr><td><code>iter_limit</code></td><td>10</td><td>Maximum rewrite iterations</td></tr>
+<tr><td><code>time_limit_secs</code></td><td>5</td><td>Wall-clock timeout per call</td></tr>
+</tbody>
+</table>
+</div>
+<p>The simplifier treats all function calls as opaque — it does not expand
+<code>define</code> bodies. This makes it fast but limits its reach: <code>f(x)</code> remains
+<code>f(x)</code> even if <code>f</code> is a simple arithmetic expression.</p>
+<h3 id="simplify_deep--branch-aware-simplification"><a class="header" href="#simplify_deep--branch-aware-simplification"><code>simplify_deep</code> — Branch-Aware Simplification</a></h3>
+<p>When <code>simplify</code> is not enough — because the formula contains deeply nested
+function calls that hide arithmetic under layers of composition — use
+<code>simplify_deep</code>. This tool implements a fused expand-decompose-simplify
+walker (ADR-038):</p>
+<ol>
+<li><strong>Walk</strong> the expression tree depth-first, post-order</li>
+<li><strong>Decompose</strong> at logical boundaries (∧, ∨, ¬, →, quantifiers, conditionals, let-bindings)</li>
+<li><strong>Expand</strong> function calls on demand (substitute parameters into the body)</li>
+<li><strong>Simplify</strong> arithmetic leaf chunks via <code>egg</code></li>
+<li><strong>Reassemble</strong> the simplified branches</li>
+</ol>
+<p>Functions in the <code>opaque</code> set are never expanded — they represent
+domain-specific state that should remain symbolic (e.g., board state
+accessors in a game theory formalization).</p>
+<pre><code>simplify_deep: k2_place_bv(bvconst(1, 3))
+  opaque: ["depth_bv", "stack_bv", "surface_bv", "reserve_bv", "ply_count_bv", "to_move_bv"]
+→ 4 → 189357 nodes (489 egg calls, 246 expansions, depth 47)
+</code></pre>
+<p>The key property: <strong>peak memory is bounded by tree depth × leaf chunk size</strong>,
+not by the total expanded formula. A formula that would be 500 million nodes
+if fully expanded can be simplified branch-by-branch in under 1 GB.</p>
+<p>Parameters:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Default</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>expression</code></td><td>(required)</td><td>The Kleis expression to simplify</td></tr>
+<tr><td><code>opaque</code></td><td><code>[]</code></td><td>Functions that should never be expanded</td></tr>
+<tr><td><code>node_limit</code></td><td>10000</td><td>Maximum e-graph nodes per leaf chunk</td></tr>
+<tr><td><code>iter_limit</code></td><td>10</td><td>Maximum rewrite iterations per leaf chunk</td></tr>
+<tr><td><code>time_limit_secs</code></td><td>5</td><td>Maximum wall time per leaf chunk</td></tr>
+</tbody>
+</table>
+</div>
+<p>For large formulas, <code>simplify_deep</code> may take minutes or hours. When running
+via the MCP, use the shell-pipe technique to avoid client-side timeouts
+(see the long-running MCP operations skill).</p>
 <h2 id="what-makes-this-different"><a class="header" href="#what-makes-this-different">What Makes This Different</a></h2>
 <h3 id="from-a-chat-about-math"><a class="header" href="#from-a-chat-about-math">From a Chat About Math</a></h3>
 <p>A language model can talk about admissible kernels all day. It can generate
 plausible-sounding theorems. But it cannot <strong>verify</strong> them. With kleis-theory,
 every claim the agent makes passes through Z3. When the agent proposed
-<code>in_null(G, flow_zero)</code> without the admissibility precondition, Z3 said no.
+<code>in_nullspace(G, flow_zero)</code> without the admissibility precondition, Z3 said no.
 The agent had to correct its reasoning.</p>
 <h3 id="from-a-traditional-proof-assistant"><a class="header" href="#from-a-traditional-proof-assistant">From a Traditional Proof Assistant</a></h3>
 <p>In Lean, Coq, or Isabelle, the human writes everything. The assistant checks.
@@ -644,10 +715,10 @@ the starting point for a future theory session:</p>
 <tr><td>1</td><td><code>equiv(G, a, a)</code> — reflexivity</td><td>✅ Verified</td></tr>
 <tr><td>2</td><td><code>equiv(G, a, b) → equiv(G, b, a)</code> — symmetry</td><td>✅ Verified</td></tr>
 <tr><td>3</td><td><code>equiv(G, a, b) ∧ equiv(G, b, c) → equiv(G, a, c)</code> — transitivity</td><td>✅ Verified</td></tr>
-<tr><td>4</td><td><code>in_null(G, a) ∧ in_null(G, b) → equiv(G, a, b)</code> — null equivalence</td><td>✅ Verified</td></tr>
-<tr><td>5</td><td><code>is_admissible(G) → in_null(G, flow_zero)</code> — zero in nullspace</td><td>✅ Verified</td></tr>
+<tr><td>4</td><td><code>in_nullspace(G, a) ∧ in_nullspace(G, b) → equiv(G, a, b)</code> — null equivalence</td><td>✅ Verified</td></tr>
+<tr><td>5</td><td><code>is_admissible(G) → in_nullspace(G, flow_zero)</code> — zero in nullspace</td><td>✅ Verified</td></tr>
 <tr><td>6</td><td>Composed admissible kernels preserve nullspace of zero</td><td>✅ Verified</td></tr>
-<tr><td>7</td><td><code>in_null(G, flow_zero)</code> without admissibility precondition</td><td>❌ Unknown</td></tr>
+<tr><td>7</td><td><code>in_nullspace(G, flow_zero)</code> without admissibility precondition</td><td>❌ Unknown</td></tr>
 </tbody>
 </table>
 </div>
@@ -660,7 +731,7 @@ interactive theory building productive.</p>
 scripts/theory.sh off     # Disable
 scripts/theory.sh status  # Check
 </code></pre>
-<p>When enabled, the nine tools become available to the AI agent in Cursor.</p>
+<p>When enabled, the eleven tools become available to any MCP client.</p>
 <h2 id="whats-next"><a class="header" href="#whats-next">What’s Next</a></h2>
 <p>The theory file is the beginning, not the end. Future sessions can:</p>
 <ul>

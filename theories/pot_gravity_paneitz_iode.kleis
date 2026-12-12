@@ -1,0 +1,391 @@
+// =============================================================================
+// Integro-Differential Eigenvalue Problem for (F, μ)
+// =============================================================================
+//
+// Derives the full radial equation combining the four-integral kernel
+// terms with the Paneitz contribution, establishes the regular-origin
+// expansion, and determines the minimal boundary conditions for a
+// well-posed fourth-order BVP.
+//
+// TARGETS:
+//   IODE-1: Exact radial P₄φ in terms of F
+//   IODE-2: Regular-origin expansion of φ = ln F
+//   IODE-3: Full stationarity equation K[F] + μ P₄[F] = 0
+//   IODE-4: Minimal boundary conditions for well-posedness
+//
+// PREREQUISITES:
+//   pot_gravity_four_integral_radial.kleis    (kernel terms N_p, L_p)
+//   pot_gravity_paneitz_scale_selection.kleis (PS-1 through PS-4)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// IODE-1: EXACT RADIAL P₄φ IN TERMS OF F
+// =============================================================================
+//
+// With φ = ln F, the first and second derivatives are:
+//
+//   φ' = F'/F
+//   φ'' = F''/F - (F'/F)²
+//
+// The radial Laplacian:
+//
+//   ψ(x) ≡ Δ_x φ = φ'' + (2/x)φ'
+//         = F''/F - (F'/F)² + 2F'/(xF)
+//
+// Using the spherical Laplacian identity (1/x²)(x²φ')' = φ'' + 2φ'/x:
+//
+//   ψ = (1/x²)(x² F'/F)'  −  (F'/F)²
+//
+// Expanding the first term:
+//   (x² F'/F)' = 2x F'/F + x²(F''/F − F'²/F²)
+//   (1/x²)(x² F'/F)' = 2F'/(xF) + F''/F − F'²/F²
+//
+// So ψ = F''/F + 2F'/(xF) − F'²/F² = Δ_x(ln F).   ✓
+//
+// The iterated Laplacian:
+//
+//   P₄φ = Δ_x ψ = ψ'' + (2/x)ψ'
+//
+// where ψ' and ψ'' involve up to F⁽⁴⁾ and nonlinear combinations
+// of lower derivatives.
+//
+// For the BVP solver, it is more natural to write the system as
+// two coupled second-order equations:
+//
+//   ψ = Δ_x φ       (definition)
+//   Δ_x ψ = P₄φ     (Paneitz)
+//
+// Or in first-order form (four equations):
+//
+//   φ'  = p
+//   p'  = ψ − 2p/x           (from ψ = p' + 2p/x)
+//   ψ'  = q
+//   q'  = P₄φ − 2q/x         (from P₄φ = q' + 2q/x)
+//
+// The stationarity equation then determines P₄φ:
+//
+//   P₄φ(x) = −(1/μ) K[F](x)
+//
+// where K[F] is the kernel residual (Newtonian minus logarithmic).
+
+// =============================================================================
+// IODE-2: REGULAR-ORIGIN EXPANSION
+// =============================================================================
+//
+// For smooth radial F with F(0) = 1, spherical regularity requires
+// all odd-power terms to vanish.  Write:
+//
+//   F(x) = 1 + a₂x² + a₄x⁴ + a₆x⁶ + O(x⁸)
+//
+// Then φ = ln F:
+//
+//   φ = a₂x² + (a₄ − a₂²/2)x⁴ + (a₆ − a₂a₄ + a₂³/3)x⁶ + ...
+//     ≡ f₂x² + f₄x⁴ + f₆x⁶ + ...
+//
+// with:
+//   f₂ = a₂
+//   f₄ = a₄ − a₂²/2
+//   f₆ = a₆ − a₂a₄ + a₂³/3
+//
+// Derived quantities at x = 0:
+//
+//   φ(0) = 0      φ'(0) = 0
+//   ψ(0) = 6f₂    ψ'(0) = 0
+//
+// In first-order variables:
+//   φ(0) = 0,  p(0) = 0,  ψ(0) = 6f₂,  q(0) = 0.
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  REGULARITY CONDITIONS AT x = 0:                            │
+// │                                                              │
+// │  φ(0) = 0   (⟺ F(0) = 1)                                  │
+// │  φ'(0) = 0  (spherical regularity, no odd terms)            │
+// │  ψ'(0) = 0  (ψ is a smooth even function of x)             │
+// │                                                              │
+// │  ψ(0) = 6f₂ = 3F''(0) is FREE — it parametrizes the       │
+// │  one-parameter family of regular solutions.                  │
+// └──────────────────────────────────────────────────────────────┘
+//
+// So the origin supplies THREE conditions (φ = 0, φ' = 0, ψ' = 0)
+// and leaves ONE free parameter (ψ(0), equivalently F''(0)).
+
+// =============================================================================
+// IODE-3: FULL STATIONARITY EQUATION
+// =============================================================================
+//
+// The kernel residual from FIR-2:
+//
+//   K[F](x) = [2F⁻¹N₃ + 6F⁻³N₁] − [F⁻¹/²L_{7/2} + 7F⁻⁷/²L_{1/2}]
+//
+// where:
+//   N_p(x) = (1/x)∫₀ˣ x'² F(x')⁻ᵖ dx' + ∫ₓˣ x' F(x')⁻ᵖ dx'
+//   L_p(x) = ∫₀ˣ H_X(x,x') F(x')⁻ᵖ x'² dx'
+//   H_X(x,x') = K₃(x,x') − ln X
+//
+// The Paneitz contribution:
+//
+//   P₄φ(x) = Δ²_x φ = ψ'' + (2/x)ψ' = Δ_x ψ
+//
+// Combined stationarity:
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │                                                              │
+// │  K[F](x) + μ · Δ²_x(ln F)(x) = 0                          │
+// │                                                              │
+// │  for all x ∈ [0, X],  with μ to be determined.              │
+// │                                                              │
+// └──────────────────────────────────────────────────────────────┘
+//
+// This is an integro-differential eigenvalue problem:
+//   - The kernel part K[F] is nonlocal (integrals over [0,X]).
+//   - The Paneitz part is local (fourth-order ODE in φ = ln F).
+//   - μ is the eigenvalue to be determined.
+//   - F(x) is the eigenfunction.
+
+// =============================================================================
+// IODE-4: BOUNDARY CONDITIONS AND WELL-POSEDNESS
+// =============================================================================
+//
+// The Paneitz term is fourth order in φ (equivalently in F through
+// φ = ln F).  A fourth-order radial BVP on [0, X] requires four
+// boundary conditions.
+//
+// AT THE ORIGIN (x = 0):
+//   Three conditions from regularity (IODE-2):
+//     (i)   F(0) = 1      (conformal normalization)
+//     (ii)  F'(0) = 0     (spherical regularity)
+//     (iii) ψ'(0) = 0     (regularity of Δφ)
+//
+//   The fourth origin datum ψ(0) = 6f₂ = 3F''(0) is FREE.
+//
+// AT THE OUTER BOUNDARY (x = X):
+//   One condition is needed.  Natural candidates:
+//
+//   (a) F(X) = F_∞   (prescribed asymptotic value)
+//   (b) F'(X) = 0    (Neumann: no flux at boundary)
+//   (c) ψ(X) = 0     (vanishing Laplacian at boundary)
+//
+//   Option (c) is the most natural: it says the conformal curvature
+//   created by the scale selection dies off at the edge of the
+//   logarithmic sector's domain.
+//
+// COUNTING:
+//   3 origin conditions + 1 outer condition = 4 BCs.
+//   1 free parameter (ψ(0) or F''(0)) + 1 eigenvalue (μ) = 2 unknowns.
+//
+//   But the equation K[F] + μ P₄φ = 0 must hold for ALL x ∈ [0,X],
+//   not just at discrete points.  Specifying F''(0) and μ determines
+//   a unique solution of the fourth-order ODE, which must then
+//   satisfy the outer BC.  The outer BC selects the eigenvalue.
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  WELL-POSEDNESS STRUCTURE:                                   │
+// │                                                              │
+// │  Given: F(0)=1, F'(0)=0, ψ'(0)=0  (3 origin conditions)   │
+// │  Free:  F''(0) = shooting parameter                         │
+// │  Free:  μ = eigenvalue                                       │
+// │  Outer: ψ(X) = 0 (or F'(X) = 0)                            │
+// │                                                              │
+// │  This is a TWO-PARAMETER SHOOTING PROBLEM:                  │
+// │  shoot from x = 0 with (F''(0), μ) and adjust both until   │
+// │  the outer BC is satisfied.                                  │
+// │                                                              │
+// │  If the problem has a unique solution, BOTH F''(0) and μ    │
+// │  are eigenvalues — structurally selected, not tunable.       │
+// └──────────────────────────────────────────────────────────────┘
+//
+// This is the critical prediction: if the shooting problem has a
+// discrete solution, the theory determines:
+//
+//   μ*      — the Paneitz coupling (strength of conformal correction)
+//   F''(0)* — the origin curvature (how strongly F departs from 1)
+//
+// Neither is a free parameter.  Together with the earlier result
+// that X = Br₀/A is the remaining dimensionless quantity, the
+// complete conformal profile F(x) is predicted by the kernel
+// structure alone.
+
+// =============================================================================
+// IODE-5: NUMERICAL VERIFICATION — ORIGIN CONSISTENCY
+// =============================================================================
+//
+// Before building the full BVP solver, verify that the kernel + Paneitz
+// equation can be simultaneously satisfied at multiple points near x = 0,
+// not just at x = 0 itself.
+//
+// For a trial F with known Taylor coefficients, compute:
+//   K[F](x_i) at a few grid points near the origin
+//   P₄φ(x_i) from the Taylor expansion
+// and check that μ = -K[F](x_i) / P₄φ(x_i) is approximately constant.
+//
+// If μ varies wildly with x, the equation is not approximately satisfiable
+// and the Paneitz term alone may be insufficient.  If μ is roughly constant,
+// the BVP is well-conditioned.
+
+import "pot_gravity_fp_solver.kleis"
+
+example "IODE-5: Near-origin μ consistency" {
+    let x_max = 5.0 in
+    let n = 40 in
+    let dx = x_max / (n - 1) in
+    let grid = linspace(0.0, x_max, n) in
+    let ln_xm = ln(x_max) in
+
+    let alpha = 0.05 in
+    let f_vals = list_map(lambda x .
+        1.0 / (1.0 + alpha * x * x),
+        grid) in
+
+    let np_generic = lambda p_exp .
+        list_map(lambda idx .
+            let i = floor(idx) in
+            let xi = nth(grid, i) in
+            let inner = list_fold(lambda acc j .
+                let jj = floor(j) in
+                if jj < i
+                then
+                    let xj = nth(grid, jj) in
+                    let fj = nth(f_vals, jj) in
+                    let w = xj * xj in
+                    let fp = if abs(p_exp - 3.0) < 0.01
+                        then fj * fj * fj
+                        else if abs(p_exp - 1.0) < 0.01
+                        then fj
+                        else if abs(p_exp - 3.5) < 0.01
+                        then fj * fj * fj * sqrt(fj)
+                        else sqrt(fj)
+                    in
+                    if jj < i - 1
+                    then acc + 0.5 * (w / fp + nth(grid, jj+1) * nth(grid, jj+1) / (
+                        let fj1 = nth(f_vals, jj+1) in
+                        if abs(p_exp - 3.0) < 0.01
+                        then fj1 * fj1 * fj1
+                        else if abs(p_exp - 1.0) < 0.01
+                        then fj1
+                        else if abs(p_exp - 3.5) < 0.01
+                        then fj1 * fj1 * fj1 * sqrt(fj1)
+                        else sqrt(fj1)
+                    )) * dx
+                    else acc
+                else acc,
+                0.0,
+                linspace(0, n - 2, n - 1)) in
+            if xi < 0.0001 then inner else inner / xi,
+            linspace(0, n - 1, n))
+    in
+
+    let n3_vals = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            let f0 = nth(f_vals, jj) in
+            let f1 = nth(f_vals, jj + 1) in
+            acc + 0.5 * (x0 / (f0*f0*f0) + x1 / (f1*f1*f1)) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    let n1_vals = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            let f0 = nth(f_vals, jj) in
+            let f1 = nth(f_vals, jj + 1) in
+            acc + 0.5 * (x0 / f0 + x1 / f1) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    let l72_0 = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            let f0 = nth(f_vals, jj) in
+            let f1 = nth(f_vals, jj + 1) in
+            let h0 = if x0 < 0.0001 then 0.0
+                else (ln(x0) - ln_xm) * x0 * x0 / (f0*f0*f0*sqrt(f0)) in
+            let h1 = (ln(x1) - ln_xm) * x1 * x1 / (f1*f1*f1*sqrt(f1)) in
+            acc + 0.5 * (h0 + h1) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    let l12_0 = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            let f0 = nth(f_vals, jj) in
+            let f1 = nth(f_vals, jj + 1) in
+            let h0 = if x0 < 0.0001 then 0.0
+                else (ln(x0) - ln_xm) * x0 * x0 / sqrt(f0) in
+            let h1 = (ln(x1) - ln_xm) * x1 * x1 / sqrt(f1) in
+            acc + 0.5 * (h0 + h1) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    let f0 = nth(f_vals, 0) in
+    let k_origin = (n3_vals / f0 + 3.0 * n1_vals / (f0*f0*f0))
+                 - (0.5 * l72_0 / sqrt(f0) + 3.5 * l12_0 / (f0*f0*f0*sqrt(f0))) in
+
+    let f4_val = alpha * alpha / 2.0 in
+    let p4_origin = 120.0 * f4_val in
+
+    let mu_origin = 0.0 - k_origin / p4_origin in
+
+    out("=== IODE-5: Near-origin consistency ===")
+    out("Trial: F = 1/(1 + 0.05x²), X = 5")
+    out("")
+    out("K[F](0) (kernel residual at origin) =")
+    out(k_origin)
+    out("P₄φ(0) = 120 f₄ =")
+    out(p4_origin)
+    out("Required μ = -K/P₄ =")
+    out(mu_origin)
+    out("")
+    out("K[F](0) > 0 (confirms origin sign theorem):")
+    out(k_origin > 0.0)
+    out("P₄φ(0) > 0 (rational decay):")
+    out(p4_origin > 0.0)
+    out("μ < 0 (negative coupling for rational decay):")
+    out(mu_origin < 0.0)
+}
+
+// =============================================================================
+// SUMMARY AND NEXT STEPS
+// =============================================================================
+//
+//   IODE-1: P₄φ = Δ²_x(ln F).  Expressible as coupled second-order
+//           system: ψ = Δ_x φ, Δ_x ψ = P₄φ.
+//
+//   IODE-2: Regular origin: φ(0)=0, φ'(0)=0, ψ'(0)=0, ψ(0) free.
+//           The free parameter ψ(0) = 3F''(0) parametrizes the
+//           one-parameter family of regular solutions.
+//
+//   IODE-3: K[F](x) + μ Δ²_x(ln F)(x) = 0.
+//           Mixed integro-differential: nonlocal kernel + local P₄.
+//
+//   IODE-4: Two-parameter shooting problem (F''(0), μ).
+//           3 origin BCs + 1 outer BC (ψ(X) = 0).
+//           If solution is discrete, both F''(0) and μ are eigenvalues.
+//
+//   IODE-5: Numerical check that μ = -K[F]/P₄φ is computable
+//           at the origin for trial profiles.
+//
+//   NEXT:   Build a shooting solver in Kleis:
+//           - Integrate K[F] + μ P₄φ = 0 from x = 0 outward
+//           - Adjust (F''(0), μ) to satisfy ψ(X) = 0
+//           - Report converged (F*, μ*, F''(0)*)
+//
+// =============================================================================

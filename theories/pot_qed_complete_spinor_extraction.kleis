@@ -1,0 +1,238 @@
+// =============================================================================
+// QED-SPIN-0: COMPLETE SPINORIAL OPERATOR EXTRACTION
+// =============================================================================
+//
+// TARGET
+// ------
+// Audit the provenance map
+//
+//   K_spin(x,y)  --->  { principal symbol, connection, Phi }
+//
+// for a first-order spinorial operator
+//
+//   D = A^mu nabla_mu + Phi.
+//
+// This is an identifiability audit, not a derivation of a preferred Phi.
+// It separates:
+//
+//   (a) reconstructibility of data from the kernel/transporter;
+//   (b) admissibility of those data as coefficients of Phi;
+//   (c) identification of any coefficient multiplying an admitted term.
+//
+// CORPUS/PAPER COMPATIBILITY AUDIT
+// --------------------------------
+// [Stationary Action from Projection Coherence]
+//   Full Hadamard-data recovery of P is stated for the scalar normally
+//   hyperbolic class.  The paper explicitly leaves gauge fields and fermions
+//   open.  QED-SPIN-0 does not transfer that scalar theorem to spinors.
+//
+// [Clifford Algebra from Kernel Geometry]
+//   The operator is written D = A^mu nabla_mu + (lower order).  The theorem
+//   identifies the first-order principal symbol (up to the documented sign),
+//   not Phi.  QED-SPIN-0 makes that scope boundary explicit.
+//
+// [Connection Structure from Kernel Equivariance]
+//   The first transporter jet has the connection transformation law and
+//   second-order loop/path data carry curvature.  The paper explicitly claims
+//   no Lagrangian, covariant derivative, or dynamics.  Availability of
+//   curvature is therefore not a theorem that curvature enters Phi.
+//
+// No conflict with those papers is introduced here.  This file formalizes the
+// open map left between them.
+//
+// EPISTEMIC DIVISION
+// ------------------
+// Layer A (paper/theory audit): symbol, connection-law, and curvature data are
+// reconstructible at their stated levels; a complete Phi extraction rule is
+// absent from the current corpus.
+//
+// Layer B (completion hypotheses): three possible Phi outcomes are represented
+// without privileging one:
+//   M0  Phi = m I
+//   M1  Phi = m I + kappa sigma.F, with kappa free
+//   M2  Phi = m I + c_K sigma.F, with c_K kernel-fixed
+//
+// Layer C (Kleis/Z3): all three completions are compatible with the current
+// provenance map, and reconstructible curvature does not decide entry into
+// Phi or identify its coefficient.
+//
+// Run:
+//   kleis test theories/pot_qed_complete_spinor_extraction.kleis
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// Provenance levels.  -1 denotes no identified source in the present corpus.
+define source_unidentified = -1
+define source_kernel_singularity = 0
+define source_first_transporter_jet = 1
+define source_second_loop_data = 2
+
+// Operator components.
+operation component_symbol : SpinComponent
+operation component_connection_law : SpinComponent
+operation component_curvature : SpinComponent
+operation component_phi : SpinComponent
+operation identified_source : SpinComponent → ℤ
+
+// Audited provenance map.
+define corpus_source_symbol = source_kernel_singularity
+define corpus_source_connection = source_first_transporter_jet
+define corpus_source_curvature = source_second_loop_data
+define corpus_source_phi = source_unidentified
+
+// Three non-privileged completion outcomes for Phi.
+define model_mass_only = 0
+define model_pauli_free = 1
+define model_pauli_kernel_fixed = 2
+
+define recognized_completion(model) =
+    model ≥ model_mass_only ∧ model ≤ model_pauli_kernel_fixed
+
+// The present corpus has no complete Phi rule, so it cannot distinguish the
+// three completion outcomes.  This definition records the audited gap rather
+// than turning one completion into an axiom.
+define corpus_phi_rule_present = false
+
+define compatible_with_current_corpus(model) =
+    model ≥ model_mass_only ∧ model ≤ model_pauli_kernel_fixed
+
+define curvature_enters_phi(model) =
+    model ≥ model_pauli_free
+
+define pauli_coefficient_identified(model) =
+    model ≠ model_pauli_free
+
+// =============================================================================
+// SPIN0-1: PROVENANCE MAP
+// =============================================================================
+
+example "SPIN0-1a: principal symbol has kernel-singularity provenance" {
+    assert(
+        identified_source(component_symbol) = corpus_source_symbol
+        → identified_source(component_symbol) = source_kernel_singularity)
+}
+
+example "SPIN0-1b: connection law has first-jet provenance" {
+    assert(
+        identified_source(component_connection_law) = corpus_source_connection
+        → identified_source(component_connection_law) = source_first_transporter_jet)
+}
+
+example "SPIN0-1c: curvature has second-loop provenance" {
+    assert(
+        identified_source(component_curvature) = corpus_source_curvature
+        → identified_source(component_curvature) = source_second_loop_data)
+}
+
+example "SPIN0-1d: Phi has no identified extraction source" {
+    assert(
+        identified_source(component_phi) = corpus_source_phi
+        → identified_source(component_phi) = source_unidentified)
+}
+
+example "SPIN0-1e: identified symbol does not identify Phi" {
+    assert(
+        identified_source(component_symbol) = source_kernel_singularity
+        ∧ identified_source(component_phi) = source_unidentified
+        → identified_source(component_symbol) ≠ identified_source(component_phi))
+}
+
+// =============================================================================
+// SPIN0-2: THREE PHI COMPLETIONS REMAIN COMPATIBLE
+// =============================================================================
+
+example "SPIN0-2a: mass-only completion is compatible" {
+    assert(compatible_with_current_corpus(model_mass_only))
+}
+
+example "SPIN0-2b: free-Pauli completion is compatible" {
+    assert(compatible_with_current_corpus(model_pauli_free))
+}
+
+example "SPIN0-2c: kernel-fixed Pauli completion is compatible" {
+    assert(compatible_with_current_corpus(model_pauli_kernel_fixed))
+}
+
+example "SPIN0-2d: compatible completions are pairwise distinct" {
+    assert(
+        model_mass_only ≠ model_pauli_free
+        ∧ model_mass_only ≠ model_pauli_kernel_fixed
+        ∧ model_pauli_free ≠ model_pauli_kernel_fixed)
+}
+
+// =============================================================================
+// SPIN0-3: RECONSTRUCTIBILITY IS NOT ADMISSIBILITY
+// =============================================================================
+// Curvature is available from transporter data in every completion.  Whether
+// it enters Phi differs across completions.
+
+example "SPIN0-3a: mass-only model reconstructs curvature but excludes it from Phi" {
+    assert(
+        corpus_source_curvature = source_second_loop_data
+        ∧ compatible_with_current_corpus(model_mass_only)
+        → ¬curvature_enters_phi(model_mass_only))
+}
+
+example "SPIN0-3b: free-Pauli model admits reconstructed curvature into Phi" {
+    assert(
+        corpus_source_curvature = source_second_loop_data
+        ∧ compatible_with_current_corpus(model_pauli_free)
+        → curvature_enters_phi(model_pauli_free))
+}
+
+example "SPIN0-3c: kernel-fixed model admits reconstructed curvature into Phi" {
+    assert(
+        corpus_source_curvature = source_second_loop_data
+        ∧ compatible_with_current_corpus(model_pauli_kernel_fixed)
+        → curvature_enters_phi(model_pauli_kernel_fixed))
+}
+
+// =============================================================================
+// SPIN0-4: ADMISSIBILITY IS NOT COEFFICIENT IDENTIFICATION
+// =============================================================================
+
+example "SPIN0-4a: free-Pauli completion admits term without identifying kappa" {
+    assert(
+        curvature_enters_phi(model_pauli_free)
+        → ¬pauli_coefficient_identified(model_pauli_free))
+}
+
+example "SPIN0-4b: kernel-fixed completion admits and identifies coefficient" {
+    assert(
+        curvature_enters_phi(model_pauli_kernel_fixed)
+        → pauli_coefficient_identified(model_pauli_kernel_fixed))
+}
+
+example "SPIN0-4c: present corpus cannot choose free versus fixed Pauli coefficient" {
+    assert(
+        compatible_with_current_corpus(model_pauli_free)
+        ∧ compatible_with_current_corpus(model_pauli_kernel_fixed)
+        ∧ ¬pauli_coefficient_identified(model_pauli_free)
+        ∧ pauli_coefficient_identified(model_pauli_kernel_fixed))
+}
+
+// =============================================================================
+// QED-SPIN-0 RESULT: COMPLETE-EXTRACTION IDENTIFIABILITY OBSTRUCTION
+// =============================================================================
+//
+// Provenance map currently earned:
+//
+//   kernel singularity          ---> principal symbol A(xi)
+//   first transporter jet       ---> connection transformation law
+//   second loop/path data       ---> curvature F
+//   ?                           ---> lower-order Phi
+//
+// Because the final arrow is absent, three scientifically distinct models are
+// compatible with the same present corpus:
+//
+//   Phi = m I
+//   Phi = m I + kappa sigma.F        (kappa unidentified)
+//   Phi = m I + c_K sigma.F          (c_K kernel-identified)
+//
+// Thus the Pauli coefficient is presently an unidentified realization
+// parameter.  The next theorem must analyze the spinorial Green/Hadamard
+// coefficient recursion itself.  It must not infer a Phi rule merely from the
+// availability of curvature or from the first order of the principal symbol.
+//

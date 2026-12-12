@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -229,9 +229,9 @@ sinh(x)     cosh(x)     tanh(x)
 </code></pre>
 <h3 id="exponential-and-logarithmic"><a class="header" href="#exponential-and-logarithmic">Exponential and Logarithmic</a></h3>
 <pre><code class="language-kleis">exp(x)      // e^x
-ln(x)       // natural log
-log(x)      // base-10 log
-log(b, x)   // log base b of x
+ln(x)       // natural log (alias: log)
+log10(x)    // base-10 log
+log2(x)     // base-2 log
 </code></pre>
 <h3 id="other"><a class="header" href="#other">Other</a></h3>
 <pre><code class="language-kleis">sqrt(x)     // square root
@@ -266,14 +266,17 @@ define inc(x) = x + 1
 define result = apply_twice(inc, 5)   // Result: 7
 </code></pre>
 <h2 id="partial-application-and-currying"><a class="header" href="#partial-application-and-currying">Partial Application and Currying</a></h2>
-<p>With lambda expressions, you can create curried functions:</p>
+<p>With lambda expressions, you can create curried functions. Currying works through symbolic beta-reduction:</p>
 <pre><code class="language-kleis">// Curried addition
 define add = λ x . λ y . x + y
 
 // Partial application creates specialized functions
-define add5 = add(5)           // λ y . 5 + y
-define eight = add5(3)         // Result: 8
+define add5 = add(5)           // reduces to: λ y . 5 + y
+define eight = add5(3)         // reduces to: 5 + 3
 </code></pre>
+<blockquote>
+<p><strong>Note:</strong> Curried application works through Kleis’s symbolic reduction engine. For concrete numeric results, prefer multi-parameter functions: <code>define add(x, y) = x + y</code>.</p>
+</blockquote>
 <h2 id="named-arguments-v096"><a class="header" href="#named-arguments-v096">Named Arguments (v0.96)</a></h2>
 <p>For plotting and numeric functions, Kleis supports named arguments (keyword arguments):</p>
 <pre><code class="language-kleis">// Named arguments come after positional arguments
@@ -286,15 +289,15 @@ diagram(
 )
 </code></pre>
 <h3 id="syntax"><a class="header" href="#syntax">Syntax</a></h3>
-<p>Named arguments use <code>=</code> (not <code>==</code>) and must come after all positional arguments:</p>
-<pre><code class="language-kleis">// ✅ Valid: positional first, then named
+<p>Named arguments use <code>=</code> (not <code>==</code>) and should come after all positional arguments:</p>
+<pre><code class="language-kleis">// ✅ Recommended: positional first, then named
 f(a, b, x = 1, y = 2)
 
 // ✅ Valid: all named
 f(x = 1, y = 2)
 
-// ❌ Invalid: positional after named
-f(x = 1, a, b)      // Error!
+// ⚠️ Avoid: positional after named (confusing, may misbehave)
+f(x = 1, a, b)
 </code></pre>
 <h3 id="parser-transformation"><a class="header" href="#parser-transformation">Parser Transformation</a></h3>
 <p>Named arguments are <strong>syntactic sugar</strong>. The parser transforms them into a <code>record</code> expression:</p>

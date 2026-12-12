@@ -37,13 +37,12 @@ Example blocks serve three purposes:
 Use the `kleis test` command:
 
 ```bash
-$ kleis test examples/math/complex_demo.kleis
+$ kleis test examples/control/eigenvalues.kleis
 
-✅ complex arithmetic basics
-✅ euler's formula
-✅ quadratic roots
+✅ Mass-Spring-Damper Stability
+✅ Inverted Pendulum (Unstable Open-Loop)
 
-3/3 examples passed
+✅ 2 examples passed
 ```
 
 Failed assertions show details:
@@ -52,9 +51,9 @@ Failed assertions show details:
 $ kleis test broken.kleis
 
 ❌ my test
-   Assertion failed: expected Const("20"), got Const("15")
+   Assertion disproved by Z3. Counterexample: 
 
-0/1 examples passed (1 failed)
+❌ 0/1 examples passed (1 failed)
 ```
 
 ## Assert Statement

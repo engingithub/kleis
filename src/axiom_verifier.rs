@@ -636,7 +636,12 @@ impl<'r> AxiomVerifier<'r> {
         // unconstrained universal quantifiers that cause Z3 to explode.
 
         // Step 2b: Check axiom consistency (once per verifier lifetime)
-        if !self.consistency_checked {
+        // KLEIS_Z3_SKIP_CONSISTENCY=1 bypasses this check — use when axioms
+        // are mechanically generated and the consistency check produces false
+        // positives due to aggressive MBQI over-instantiation with many axioms.
+        let skip_consistency =
+            std::env::var("KLEIS_Z3_SKIP_CONSISTENCY").unwrap_or_default() == "1";
+        if !skip_consistency && !self.consistency_checked {
             self.consistency_checked = true;
             match self.backend.check_consistency() {
                 Ok(true) => {
@@ -650,7 +655,7 @@ impl<'r> AxiomVerifier<'r> {
                     self.axioms_consistent = None;
                 }
             }
-        } else if self.axioms_consistent == Some(false) {
+        } else if !skip_consistency && self.axioms_consistent == Some(false) {
             return Ok(VerificationResult::InconsistentAxioms);
         }
 

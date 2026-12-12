@@ -1,5 +1,12 @@
 # Creating Documents with Kleis
 
+## Trade-book support in the working tree
+
+`stdlib/templates/kdp_trade_book.kleis` adds a 6×9 KDP print layout and a digital
+layout, with front matter, chapters and shared typography. The arXiv template
+also respects unnumbered headings. These additions were inspected on 2026-12-11;
+this documentation review did not regenerate or visually validate their PDFs.
+
 Kleis provides a complete document generation system for creating publication-quality theses, dissertations, and papers. Unlike traditional approaches where documents are separate from code, in Kleis **your document IS a program**.
 
 ## The Philosophy: Document = Program
@@ -54,11 +61,11 @@ import "stdlib/templates/arxiv_paper.kleis"
 
 // Define your paper
 define my_paper = arxiv_paper(
-    "My Amazing Research",                    // title
-    ["Alice Smith", "Bob Jones"],             // authors
-    ["MIT", "Stanford"],                      // affiliations
-    "We present groundbreaking results...",   // abstract
-    ["machine learning", "verification"],     // keywords
+    "My Amazing Research",
+    [Author("Alice Smith", "1"), Author("Bob Jones", "2")],
+    [Affiliation(1, "MIT", "Cambridge, MA"), Affiliation(2, "Stanford", "Stanford, CA")],
+    "We present groundbreaking results...",
+    "machine learning, verification",
     [
         ArxivSection("Introduction", "We begin by..."),
         ArxivEquation("eq:main", "$ f(x) = x^2 + 1 $"),

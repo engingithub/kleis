@@ -1,0 +1,104 @@
+onsager:
+  type: article
+  title: "Crystal Statistics. I. A Two-Dimensional Model with an Order-Disorder Transition"
+  author:
+    - Onsager, Lars
+  date: 1944
+  page-range: 117-149
+  volume: 65
+  issue: 3-4
+  parent:
+    type: periodical
+    title: Physical Review
+
+kw:
+  type: article
+  title: "Statistics of the Two-Dimensional Ferromagnet. Part I"
+  author:
+    - Kramers, Hendrik A.
+    - Wannier, Gregory H.
+  date: 1941
+  page-range: 252-262
+  volume: 60
+  issue: 3
+  parent:
+    type: periodical
+    title: Physical Review
+
+schultz:
+  type: article
+  title: "Two-Dimensional Ising Model as a Soluble Problem of Many Fermions"
+  author:
+    - Schultz, Theodore D.
+    - Mattis, Daniel C.
+    - Lieb, Elliott H.
+  date: 1964
+  page-range: 856-871
+  volume: 36
+  issue: 3
+  parent:
+    type: periodical
+    title: Reviews of Modern Physics
+
+baxter:
+  type: book
+  title: "Exactly Solved Models in Statistical Mechanics"
+  author:
+    - Baxter, Rodney J.
+  date: 1982
+  publisher: Academic Press
+
+shao:
+  type: article
+  title: "What's Done Cannot Be Undone: TASI Lectures on Non-Invertible Symmetries"
+  author:
+    - Shao, Shu-Heng
+  date: 2024
+  serial-number: "arXiv:2308.00747"
+  parent:
+    type: periodical
+    title: arXiv preprint
+
+atik-gr:
+  type: article
+  title: "Reading General Relativity Through the Projection Kernel"
+  author:
+    - Atik, Engin
+  date: 2026
+  url: https://kleis.io/papers
+  parent:
+    type: periodical
+    title: Kleis Research
+
+atik-em:
+  type: article
+  title: "Classical Electrodynamics as a Projected Ontology"
+  author:
+    - Atik, Engin
+  date: 2026
+  url: https://kleis.io/papers
+  parent:
+    type: periodical
+    title: Kleis Research
+
+atik-qft:
+  type: article
+  title: "Perturbative QFT in the K-Q Framework"
+  author:
+    - Atik, Engin
+  date: 2026
+  url: https://kleis.io/papers
+  parent:
+    type: periodical
+    title: Kleis Research
+
+atik-factor:
+  type: article
+  title: "Non-Unique Factorization of Projection Kernels"
+  author:
+    - Atik, Engin
+  date: 2026
+  url: https://kleis.io/papers
+  parent:
+    type: periodical
+    title: Kleis Research

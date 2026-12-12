@@ -147,7 +147,11 @@ define typst_arxiv_heading_setup =
 // Section headings (level 1)
 #show heading.where(level: 1): it => {
   v(1em)
-  text(size: 12pt, weight: \"bold\")[#counter(heading).display() #it.body]
+  if it.numbering != none {
+    text(size: 12pt, weight: \"bold\")[#counter(heading).display() #it.body]
+  } else {
+    text(size: 12pt, weight: \"bold\")[#it.body]
+  }
   v(0.5em)
 }
 

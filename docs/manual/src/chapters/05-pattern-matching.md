@@ -79,6 +79,8 @@ define sign(n) =
     }
 ```
 
+> **Implementation note:** Guard syntax parses correctly and literal guards (`True`/`False`) are evaluated at runtime. Comparison guards (like `x < 0`) are recognized by the parser but are not yet fully evaluated during pattern matching — they currently pass unconditionally. Full guard evaluation is planned.
+
 ## As-Patterns
 
 Bind the whole match while also destructuring:

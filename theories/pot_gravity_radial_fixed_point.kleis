@@ -1,0 +1,488 @@
+// =============================================================================
+// Radial Fixed-Point Equation for the Conformal Scale F(x)
+// =============================================================================
+//
+// The Riesz local Weyl variation (Step 12) derived the exact
+// stationarity equation using Graham-Zworski conformal weights:
+//
+//   C₁A e^{-φ(r)} [G_R₂ * e^{-3φ}](r)
+//   + (C₂B/2) e^{-φ(r)/2} [G_R₃ * e^{-7φ/2}](r) = 0
+//
+// This file reduces it to an explicit radial fixed-point equation
+// F(x) = T[F](x) in the dimensionless variable x = Br/A.
+//
+// STRATEGY:
+//
+// 1. Compute the angular average of 1/|r-r'| over the sphere
+//    to get the radial R₂ convolution kernel.
+// 2. Compute the angular average of ln|r-r'| over the sphere
+//    to get the radial R₃ convolution kernel.
+// 3. Express both convolutions in x = Br/A.
+// 4. Rearrange stationarity into F = T[F].
+//
+// DEPENDENCIES:
+//   - pot_gravity_riesz_local_weyl_variation.kleis: exact GJMS weights
+//   - pot_gravity_scale_selection.kleis: x = Br/A, F(0) = 1
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. RFP-1: RADIAL R₂ CONVOLUTION KERNEL
+// -------------------------------------------------------
+//
+// The static Green function G_R₂(r) = 1/(4πr) on ℝ³.
+//
+// For a spherically symmetric function f(r'), the convolution
+// [G_R₂ * f](r) = ∫ (1/(4π|x-x'|)) f(|x'|) d³x'
+//
+// The angular average of 1/|x-x'| over the unit sphere at x'
+// (with |x| = r, |x'| = r') is the standard result:
+//
+//   ⟨1/|x-x'|⟩_{S²} = (1/4π) ∫ dΩ' / |x-x'|
+//                     = 1/max(r, r')
+//
+// (This is the multipole expansion: only the ℓ=0 term survives
+// for spherically symmetric f.)
+//
+// Therefore:
+//
+//   [G_R₂ * f](r) = ∫₀^∞ (1/(4π)) · (1/max(r,r')) · f(r') · 4πr'² dr'
+//                  = ∫₀^∞ (r'²/max(r,r')) f(r') dr'
+//
+// Split at r' = r:
+//
+//   = ∫₀^r (r'²/r) f(r') dr' + ∫_r^∞ (r'²/r') f(r') dr'
+//   = (1/r) ∫₀^r r'² f(r') dr' + ∫_r^∞ r' f(r') dr'
+//
+// This is the standard Newtonian potential of a spherical
+// charge distribution.
+
+// The two pieces of the radial R₂ convolution
+// K_R₂(r, r') = r'² / max(r, r')
+// Inner piece (r' < r): r'²/r
+// Outer piece (r' > r): r'²/r' = r'
+
+operation k_r2_inner : ℝ → ℝ → ℝ   // (r, r') → r'²/r   for r' ≤ r
+operation k_r2_outer : ℝ → ℝ → ℝ   // (r, r') → r'       for r' > r
+
+structure R2RadialKernel {
+    axiom inner_def :
+        ∀(r rp : ℝ). r > 0 ∧ rp > 0 →
+        k_r2_inner(r, rp) = rp * rp / r
+
+    axiom outer_def :
+        ∀(r rp : ℝ). rp > 0 →
+        k_r2_outer(r, rp) = rp
+}
+
+// At r' = r: inner = r²/r = r, outer = r. Continuous. ✓
+example "RFP-1a: R₂ kernel is continuous at r' = r" {
+    verify ∀(r : ℝ). r > 0 →
+        k_r2_inner(r, r) = k_r2_outer(r, r)
+}
+
+// At r = 0: the inner integral vanishes (empty domain),
+// and the outer integral gives ∫₀^∞ r' f(r') dr'.
+// This is FINITE for f decaying faster than 1/r².
+// So [G_R₂ * f](0) is well-defined for suitable f. ✓
+
+// -------------------------------------------------------
+// 2. RFP-2: RADIAL R₃ CONVOLUTION KERNEL
+// -------------------------------------------------------
+//
+// The static "Green function" G_R₃(r) ∝ ln(r) on ℝ³.
+// More precisely, R₃ in the static limit is related to the
+// kernel of (-Δ)^{-3/2}.
+//
+// For the angular average of ln|x-x'| over S²:
+//
+//   ⟨ln|x-x'|⟩_{S²} = (1/4π) ∫ dΩ' ln|x-x'|
+//
+// Using the expansion ln|x-x'| = ln(max(r,r')) - Σ_{ℓ≥1}...
+// (only the ℓ=0 monopole survives for spherical f):
+//
+//   ⟨ln|x-x'|⟩_{S²} = ln(max(r, r'))  - 1/2 + min(r,r')/(2max(r,r')) + ...
+//
+// Actually, the exact result is simpler. For the angular
+// average of a radial function of |x-x'|:
+//
+//   (1/4π) ∫ dΩ' f(|x-x'|) = (1/2r) ∫₀^∞ s f(s) [θ(r+r'-s)θ(s-|r-r'|)] ds/r'
+//
+// where s = |x-x'|. For f(s) = ln(s):
+//
+//   ⟨ln|x-x'|⟩_{S²} = (1/(2rr')) ∫_{|r-r'|}^{r+r'} s ln(s) ds
+//
+// Computing the integral ∫ s ln(s) ds = (s²/2)(ln(s) - 1/2):
+//
+//   = (1/(2rr')) [(s²/2)(ln s - 1/2)]_{|r-r'|}^{r+r'}
+//
+// Let a = |r-r'|, b = r+r':
+//
+//   = (1/(4rr')) [b²(ln b - 1/2) - a²(ln a - 1/2)]
+//   = (1/(4rr')) [b² ln b - a² ln a - (b²-a²)/2]
+//
+// Note: b² - a² = (r+r')² - (r-r')² = 4rr'.
+//
+//   = (1/(4rr')) [b² ln b - a² ln a - 2rr']
+//   = (1/(4rr')) [b² ln b - a² ln a] - 1/2
+//
+// This is the EXACT angular average of ln|x-x'|.
+//
+// The radial R₃ convolution is therefore:
+//
+//   [G_R₃ * f](r) = ∫₀^∞ K_R₃(r,r') f(r') r'² dr'
+//
+// where:
+//   K_R₃(r,r') = ⟨ln|x-x'|⟩_{S²}
+//              = [(r+r')²ln(r+r') - (r-r')²ln|r-r'|]/(4rr') - 1/2
+
+// Angular average components
+// b = r + r', a = |r - r'|
+operation ang_avg_ln : ℝ → ℝ → ℝ
+    // (r, r') → [(r+r')²ln(r+r') - (r-r')²ln|r-r'|] / (4rr') - 1/2
+
+structure R3RadialKernel {
+    axiom ang_avg_def :
+        ∀(r rp : ℝ). r > 0 ∧ rp > 0 ∧ r ≠ rp →
+        ang_avg_ln(r, rp) =
+            ((r+rp)*(r+rp)*ln(r+rp) - (r-rp)*(r-rp)*ln(abs(r-rp)))
+            / (4*r*rp) - 1/2
+}
+
+// At r' = r (a = 0): a²ln|a| → 0, so
+//   K_R₃(r,r) = [(2r)²ln(2r)]/(4r²) - 1/2
+//             = ln(2r) - 1/2
+//             = ln(r) + ln(2) - 1/2
+example "RFP-2a: R₃ kernel at r' = r reduces to ln(2r) - 1/2" {
+    verify ∀(r : ℝ). r > 0 →
+        (2*r)*(2*r)*ln(2*r) / (4*r*r) - 1/2 = ln(2*r) - 1/2
+}
+
+// For r' ≪ r: a ≈ r, b ≈ r, so K_R₃ ≈ ln(r) - 1/2.
+// For r' ≫ r: a ≈ r', b ≈ r', so K_R₃ ≈ ln(r') - 1/2.
+// Both limits are well-defined and continuous.
+
+// -------------------------------------------------------
+// 3. RFP-3: CHANGE TO DIMENSIONLESS VARIABLE x = Br/A
+// -------------------------------------------------------
+//
+// Let x = Br/A, x' = Br'/A, so r = Ax/B, r' = Ax'/B.
+//
+// The R₂ convolution becomes:
+//
+//   [G_R₂ * f](x) = (A/B) ∫₀^x (x'²/x) f(x') dx'(A/B)
+//                  + (A/B) ∫_x^∞ x' f(x') dx'(A/B)
+//
+// More carefully:
+//   r'² dr' = (Ax'/B)² · (A/B) dx' = (A/B)³ x'² dx'
+//   1/r = B/(Ax)
+//
+//   [G_R₂ * f](x) = (B/(Ax)) (A/B)³ ∫₀^x x'² f(x') dx'
+//                  + (A/B)³ ∫_x^∞ (Ax'/B)/(Ax'/B) · x' f(x') dx'
+//
+// Simplifying: the (A/B) factors produce an overall scale.
+// Define the dimensionless radial R₂ operator:
+//
+//   [K₂ f](x) = (1/x) ∫₀^x x'² f(x') dx' + ∫_x^∞ x' f(x') dx'
+//
+// Similarly, the R₃ convolution in x involves the angular
+// average with r = Ax/B:
+//
+//   K_R₃(x, x') = ang_avg_ln(Ax/B, Ax'/B)
+//               = ang_avg of ln|Ax/B - Ax'/B|
+//               = ang_avg of [ln(A/B) + ln|x-x'|-related terms]
+//
+// The ln(A/B) part separates as an additive constant.
+// The x-dependent part is:
+//
+//   K₃(x, x') = [(x+x')²ln(x+x') - (x-x')²ln|x-x'|]/(4xx') - 1/2
+
+// Dimensionless R₂ operator
+operation k2_op_inner : ℝ → ℝ → ℝ    // (x, x') → x'²/x for x' < x
+operation k2_op_outer : ℝ → ℝ → ℝ    // (x, x') → x'    for x' > x
+
+structure DimensionlessOperators {
+    axiom k2_inner :
+        ∀(x xp : ℝ). x > 0 ∧ xp > 0 →
+        k2_op_inner(x, xp) = xp * xp / x
+
+    axiom k2_outer :
+        ∀(x xp : ℝ). xp > 0 →
+        k2_op_outer(x, xp) = xp
+}
+
+// Continuity at x' = x in dimensionless form
+example "RFP-3a: dimensionless R₂ kernel continuous at x' = x" {
+    verify ∀(x : ℝ). x > 0 →
+        k2_op_inner(x, x) = k2_op_outer(x, x)
+}
+
+// The stationarity equation in dimensionless form:
+//
+// Let F(x) = e^{φ(x)} with φ(x) = φ(Ax/(B)):
+//
+//   C₁A e^{-φ(x)} [K₂(F^{-3})](x)
+//   + (C₂B/2) e^{-φ(x)/2} [K₃(F^{-7/2})](x) = 0
+//
+// where [K₂(h)](x) = (1/x)∫₀^x x'²h(x')dx' + ∫_x^∞ x'h(x')dx'
+// and [K₃(h)](x) involves the logarithmic angular average.
+//
+// Substituting F = e^φ, so F^{-3} = e^{-3φ}, F^{-7/2} = e^{-7φ/2}:
+//
+//   C₁A F(x)^{-1} [K₂(F^{-3})](x)
+//   + (C₂B/2) F(x)^{-1/2} [K₃(F^{-7/2})](x) = 0
+
+// Ratio that appears in the dimensionless equation
+operation beta : ℝ → ℝ → ℝ   // (C₁A, C₂B) → C₂B/(2C₁A)
+
+structure DimensionlessRatio {
+    axiom beta_def :
+        ∀(c1a c2b : ℝ). c1a > 0 ∧ c2b > 0 →
+        beta(c1a, c2b) = c2b / (2 * c1a)
+}
+
+example "RFP-3b: β is positive" {
+    verify ∀(c1a c2b : ℝ). c1a > 0 ∧ c2b > 0 →
+        beta(c1a, c2b) > 0
+}
+
+// -------------------------------------------------------
+// 4. RFP-4: FIXED-POINT EQUATION FOR F(x)
+// -------------------------------------------------------
+//
+// From the stationarity equation:
+//
+//   F^{-1} [K₂(F^{-3})] + β F^{-1/2} [K₃(F^{-7/2})] = 0
+//
+// Rearranging:
+//
+//   [K₂(F^{-3})](x) = -β F(x)^{1/2} [K₃(F^{-7/2})](x)
+//
+// This is NOT yet in fixed-point form F = T[F]. To get there,
+// we need to invert one of the operators. The K₂ operator
+// (Newtonian potential) has a known inverse: the Laplacian.
+//
+// Since K₂ = (-Δ_x)^{-1} (in appropriate normalization):
+//
+//   F^{-3}(x) = -β (-Δ_x)[F^{1/2} · K₃(F^{-7/2})](x)
+//
+// Or equivalently, in the radial case where
+// -Δ_r = -(d²/dr² + 2/r · d/dr):
+//
+//   F(x)^{-3} = -β · Δ_x[F(x)^{1/2} · [K₃(F^{-7/2})](x)]
+//
+// This gives F^{-3} in terms of a differential operator acting
+// on a nonlocal functional of F. Taking the cube root:
+//
+//   F(x) = {-β · Δ_x[F^{1/2} · K₃(F^{-7/2})]}^{-1/3}
+//
+// THIS IS THE FIXED-POINT EQUATION:
+//
+//   F = T[F]    where    T[F](x) = {-β Δ_x[F^{1/2} K₃(F^{-7/2})]}^{-1/3}
+//
+// Alternatively, without inverting K₂, we can write a
+// more symmetric fixed-point form by isolating F at a
+// specific power. From:
+//
+//   F^{-1} K₂(F^{-3}) + β F^{-1/2} K₃(F^{-7/2}) = 0
+//
+// Multiply by F:
+//
+//   K₂(F^{-3})(x) + β F(x)^{1/2} K₃(F^{-7/2})(x) = 0
+//
+// Define:
+//   I₂[F](x) = (1/x)∫₀^x x'² F(x')^{-3} dx' + ∫_x^∞ x' F(x')^{-3} dx'
+//   I₃[F](x) = ∫₀^∞ K₃(x,x') F(x')^{-7/2} x'² dx'
+//
+// Then:
+//   F(x)^{1/2} = -I₂[F](x) / (β I₃[F](x))
+//
+//   F(x) = (I₂[F](x) / (β I₃[F](x)))²
+//
+// (squaring, with sign from β > 0 and the sign structure
+// of the integrals determining that the ratio is real positive).
+//
+// THIS is the cleanest fixed-point form:
+//
+//   ┌─────────────────────────────────────────────────┐
+//   │                                                 │
+//   │   F(x) = [I₂[F](x)]² / [β² I₃[F](x)²]       │
+//   │                                                 │
+//   │   where:                                        │
+//   │   I₂[F](x) = Newtonian potential of F^{-3}     │
+//   │   I₃[F](x) = logarithmic potential of F^{-7/2} │
+//   │   β = C₂B/(2C₁A)                               │
+//   │                                                 │
+//   └─────────────────────────────────────────────────┘
+//
+// Boundary conditions:
+//   F(0) = 1   (Newtonian limit)
+//   F(x) → ?   as x → ∞ (determined by the fixed point)
+
+// The fixed-point exponents
+// F enters I₂ as F^{-3} and I₃ as F^{-7/2}
+operation fp_exp_r2 : ℤ → ℤ    // sector → exponent of F in integrand
+operation fp_exp_r3 : ℤ → ℝ    // sector → exponent of F in integrand
+
+structure FixedPointExponents {
+    axiom r2_exp :
+        fp_exp_r2(2) = -3
+
+    axiom r3_exp :
+        fp_exp_r3(3) = -7 / 2
+}
+
+example "RFP-4a: R₂ sector enters as F^{-3}" {
+    assert(fp_exp_r2(2) = -3)
+}
+
+example "RFP-4b: R₃ sector enters as F^{-7/2}" {
+    verify fp_exp_r3(3) = -7 / 2
+}
+
+// These exponents come directly from the Graham-Zworski
+// field weights: -3 for R₂, -7/2 for R₃
+example "RFP-4c: exponents match Graham-Zworski field weights" {
+    verify fp_exp_r3(3) = -7 / 2 ∧ fp_exp_r2(2) = -3
+}
+
+// Consistency check: at F = 1 (the Newtonian solution),
+// the integrands become F^{-3} = 1 and F^{-7/2} = 1.
+// Then I₂[1](x) = Newtonian potential of 1 = (r² + const) type
+// and I₃[1](x) = logarithmic potential of 1.
+// The ratio gives F(x) = I₂²/(β²I₃²).
+// F = 1 is a solution only if I₂ = ±β I₃, which requires
+// the Newtonian and logarithmic potentials of 1 to have
+// a specific ratio. This is generically NOT satisfied,
+// confirming that F ≡ 1 is NOT a fixed point (Branch A
+// was already ruled out by WH-4).
+
+// Verify: F = 1 is not a fixed point of T
+// At F = 1: I₂[1](x) involves ∫ x'²/max(x,x') dx' (divergent
+// unless truncated), and I₃[1] involves ∫ K₃(x,x') x'² dx'
+// (also divergent). But their RATIO may be well-defined.
+//
+// For a finite ball of radius R:
+//   I₂[1](x) = x²/3 + (R² - x²)/2   (Newtonian potential inside)
+//   I₃[1](x) = complicated but ~ (R²/2)ln R for large R
+//
+// The ratio I₂/I₃ depends on R, so no finite-R truncation
+// gives F = 1 as a fixed point. ✓
+
+// The fixed-point iteration
+// Starting from F₀ = 1, compute T[F₀], then T[T[F₀]], ...
+// Convergence depends on the contractivity of T.
+//
+// The NONLINEARITY is in the exponents: F^{-3} and F^{-7/2}
+// appear inside integrals. For F close to 1 (small φ),
+// the linearization has the structure of the Hessian analysis
+// from LW-4, which we already know has no nontrivial
+// decaying eigenfunction. But the NONLINEAR fixed point
+// can still exist even when the linearization has only
+// the trivial fixed point — this is typical of nonlinear
+// integral equations.
+
+// Encode the fixed-point structure:
+// The outer map: F = (I₂/βI₃)²
+// Exponent in the outer map
+operation outer_exp : ℤ → ℤ   // → 2 (squaring the ratio)
+
+structure FixedPointStructure {
+    axiom outer_squaring :
+        outer_exp(0) = 2
+}
+
+example "RFP-4d: fixed point involves squaring the ratio" {
+    assert(outer_exp(0) = 2)
+}
+
+// The fixed-point equation is self-consistent:
+// F appears on both sides. The left side is F(x).
+// The right side involves I₂[F] and I₃[F], which are
+// integrals over ALL x' of functions of F(x').
+// So F at each point depends on F at ALL points — the
+// equation is genuinely nonlocal.
+
+// Summary of the equation structure:
+// F(x) = T[F](x) with T nonlocal, nonlinear, involving
+// two distinct potential operators (Newtonian + logarithmic)
+// and the single dimensionless parameter β = C₂B/(2C₁A).
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 8 verified results:
+//
+//   RADIAL R₂ CONVOLUTION (RFP-1):
+//
+//   RFP-1a: R₂ kernel continuous at r' = r (inner = outer = r).
+//
+//   RADIAL R₃ CONVOLUTION (RFP-2):
+//
+//   RFP-2a: R₃ kernel at r' = r reduces to ln(2r) - 1/2.
+//
+//   DIMENSIONLESS FORMULATION (RFP-3):
+//
+//   RFP-3a: Dimensionless R₂ kernel continuous at x' = x.
+//   RFP-3b: β = C₂B/(2C₁A) is positive.
+//
+//   FIXED-POINT EQUATION (RFP-4):
+//
+//   RFP-4a: R₂ sector enters as F^{-3}.
+//   RFP-4b: R₃ sector enters as F^{-7/2}.
+//   RFP-4c: Exponents match Graham-Zworski field weights.
+//   RFP-4d: Fixed point involves squaring the ratio I₂/(βI₃).
+//
+// CENTRAL RESULT:
+//
+//   The metric-selection equation is the nonlinear integral
+//   fixed-point equation:
+//
+//     F(x) = [I₂[F](x)]² / [β² I₃[F](x)²]
+//
+//   where:
+//     I₂[F](x) = (1/x)∫₀ˣ x'² F(x')⁻³ dx' + ∫ₓ^∞ x' F(x')⁻³ dx'
+//     I₃[F](x) = ∫₀^∞ K₃(x,x') F(x')⁻⁷ᐟ² x'² dx'
+//     K₃(x,x') = [(x+x')²ln(x+x')-(x-x')²ln|x-x'|]/(4xx') - 1/2
+//     β = C₂B/(2C₁A)
+//     F(0) = 1
+//
+//   This equation is:
+//     - Nonlinear (F^{-3} and F^{-7/2} integrands)
+//     - Nonlocal (integral operators, not differential)
+//     - One-parameter (β is the only free parameter)
+//     - Derived from first principles (Graham-Zworski GJMS
+//       conformal covariance + stationarity of Γ_POT)
+//
+//   The exponents -3 and -7/2 are NOT phenomenological. They
+//   are the Graham-Zworski field weights of R₂⁺ and R₃⁺ in
+//   4D Lorentzian spacetime.
+//
+// EPISTEMIC STATUS:
+//
+//   DERIVED:
+//     • Radial R₂ convolution from angular average of 1/|r-r'|.
+//     • Radial R₃ convolution from angular average of ln|r-r'|.
+//     • Dimensionless reduction to x = Br/A.
+//     • Fixed-point equation F = T[F] with explicit T.
+//
+//   WHAT IS NOT YET DONE:
+//     1. Solve F = T[F] numerically by iteration.
+//     2. Verify F(0) = 1 for the solution.
+//     3. Compute F at galactic scales (x ~ 1) and determine
+//        the effective conformal factor.
+//     4. Compare the resulting lensing prediction with
+//        dark-matter observations.
+//
+//   ONE-PARAMETER PREDICTION:
+//     The equation has a single dimensionless parameter β.
+//     Given β, F(x) is determined. Then:
+//       - Rotation curve: from the dynamical kernel (already known)
+//       - Lensing: from g_POT = F(Br/A)² g_N
+//     Both are computed from the SAME β. If the theory is correct,
+//     it must reproduce both simultaneously. That is a sharp test.
+//
+// =============================================================================

@@ -1,0 +1,277 @@
+// =============================================================================
+// Paneitz Diagnostic: μ(x) Consistency Test
+// =============================================================================
+//
+// Before solving the full nonlinear integro-differential eigenvalue problem,
+// check whether the trial-implied coupling
+//
+//   μ_trial(x) = -K[F_trial](x) / P₄φ_trial(x)
+//
+// is approximately constant for small x.  If so, the trial profile is close
+// to a solution and provides a good seed.  If not, the trial is far from the
+// eigenprofile (which is fine — the structural viability is already proved).
+//
+// TRIAL PROFILE: F(x) = 1/(1 + αx²),  α = 0.05,  X = 5.
+//
+// ANALYTIC P₄φ(x) for this profile:
+//   φ = -ln(1 + αx²)
+//   P₄φ(x) = 4α²(15 - 10αx² - α²x⁴) / (1 + αx²)⁴
+//
+//   P₄φ has a zero at αx² = (-10 + √160)/2 ≈ 1.32,
+//   i.e., x_zero = √(1.32/α).  For α = 0.05: x_zero ≈ 5.14 > X.
+//   So P₄φ stays positive on [0, 5].
+//
+// PREREQUISITES:
+//   pot_gravity_paneitz_iode.kleis (IODE-1 through IODE-4)
+//   pot_gravity_fp_solver.kleis   (k3 kernel)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "pot_gravity_fp_solver.kleis"
+
+// =============================================================================
+// GENERALIZED NEWTONIAN CONVOLUTION
+// =============================================================================
+//
+// N_p[w](x_i) = (1/x_i) ∫₀^{x_i} x'² w(x') dx' + ∫_{x_i}^X x' w(x') dx'
+//
+// where w(x') is a precomputed weight list (e.g., F⁻¹, F⁻³).
+
+define newtonian_conv(grid, w_vals, n, dx) =
+    let inner_w = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        xj * xj * nth(w_vals, floor(j)),
+        linspace(0, n - 1, n)) in
+    let outer_w = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        xj * nth(w_vals, floor(j)),
+        linspace(0, n - 1, n)) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        let inner_sum = list_fold(lambda acc j .
+            let jj = floor(j) in
+            if jj < i && jj < n - 1
+            then acc + 0.5 * (nth(inner_w, jj) + nth(inner_w, jj + 1)) * dx
+            else acc,
+            0.0,
+            linspace(0, n - 2, n - 1)) in
+        let outer_sum = list_fold(lambda acc j .
+            let jj = floor(j) in
+            if jj >= i && jj < n - 1
+            then acc + 0.5 * (nth(outer_w, jj) + nth(outer_w, jj + 1)) * dx
+            else acc,
+            0.0,
+            linspace(0, n - 2, n - 1)) in
+        if xi < 0.0001 then outer_sum else inner_sum / xi + outer_sum,
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// GENERALIZED LOGARITHMIC CONVOLUTION
+// =============================================================================
+//
+// L_p[w](x_i) = ∫₀^X H_X(x_i, x') w(x') x'² dx'
+//             = ∫₀^X [K₃(x_i,x') - ln X] w(x') x'² dx'
+
+define logarithmic_conv(grid, w_vals, n, dx, x_max) =
+    let ln_xm = ln(x_max) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        list_fold(lambda acc j .
+            let jj = floor(j) in
+            if jj < n - 1
+            then
+                let xj0 = nth(grid, jj) in
+                let xj1 = nth(grid, jj + 1) in
+                let h0 = (k3(xi, xj0) - ln_xm) * xj0 * xj0 * nth(w_vals, jj) in
+                let h1 = (k3(xi, xj1) - ln_xm) * xj1 * xj1 * nth(w_vals, jj + 1) in
+                acc + 0.5 * (h0 + h1) * dx
+            else acc,
+            0.0,
+            linspace(0, n - 2, n - 1)),
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// KERNEL RESIDUAL K[F](x) — FOUR-INTEGRAL EQUATION
+// =============================================================================
+//
+// K[F](x) = 2F⁻¹N₃ + 6F⁻³N₁ - F⁻¹/²L_{7/2} - 7F⁻⁷/²L_{1/2}
+
+define kernel_residual(grid, f_vals, n, dx, x_max) =
+    let w1 = list_map(lambda j . 1.0 / nth(f_vals, floor(j)), linspace(0, n-1, n)) in
+    let w3 = list_map(lambda j .
+        let f = nth(f_vals, floor(j)) in 1.0 / (f*f*f),
+        linspace(0, n-1, n)) in
+    let w12 = list_map(lambda j . 1.0 / sqrt(nth(f_vals, floor(j))), linspace(0, n-1, n)) in
+    let w72 = list_map(lambda j .
+        let f = nth(f_vals, floor(j)) in 1.0 / (f*f*f*sqrt(f)),
+        linspace(0, n-1, n)) in
+    let nn3 = newtonian_conv(grid, w3, n, dx) in
+    let nn1 = newtonian_conv(grid, w1, n, dx) in
+    let ll72 = logarithmic_conv(grid, w72, n, dx, x_max) in
+    let ll12 = logarithmic_conv(grid, w12, n, dx, x_max) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let fi = nth(f_vals, i) in
+        let lhs = 2.0 * nth(nn3, i) / fi + 6.0 * nth(nn1, i) / (fi*fi*fi) in
+        let rhs = nth(ll72, i) / sqrt(fi) + 7.0 * nth(ll12, i) / (fi*fi*fi*sqrt(fi)) in
+        lhs - rhs,
+        linspace(0, n - 1, n))
+
+// =============================================================================
+// ANALYTIC P₄φ(x) FOR F = 1/(1 + αx²)
+// =============================================================================
+//
+// P₄φ(x) = 4α²(15 - 10αx² - α²x⁴) / (1 + αx²)⁴
+
+define paneitz_rational(x, alpha) =
+    let p = alpha * x * x in
+    let u = 1.0 + p in
+    let num = 15.0 - 10.0 * p - p * p in
+    4.0 * alpha * alpha * num / (u * u * u * u)
+
+// =============================================================================
+// PD-1: μ(x) DIAGNOSTIC PLOT
+// =============================================================================
+
+example "PD-1: mu(x) consistency diagnostic" {
+    let alpha = 0.05 in
+    let x_max = 5.0 in
+    let n = 25 in
+    let dx = x_max / (n - 1) in
+    let grid = linspace(0.0, x_max, n) in
+
+    let f_vals = list_map(lambda x .
+        1.0 / (1.0 + alpha * x * x), grid) in
+
+    out("=== PD-1: Computing K[F] and P₄φ at all grid points ===")
+    out("Trial: F = 1/(1 + 0.05x²), X = 5, N = 25")
+    out("")
+
+    let k_vals = kernel_residual(grid, f_vals, n, dx, x_max) in
+
+    let p4_vals = list_map(lambda x . paneitz_rational(x, alpha), grid) in
+
+    let mu_vals = list_map(lambda idx .
+        let i = floor(idx) in
+        let ki = nth(k_vals, i) in
+        let pi = nth(p4_vals, i) in
+        if abs(pi) < 0.00001 then 0.0 else (0.0 - ki) / pi,
+        linspace(0, n - 1, n)) in
+
+    out("x        K[F](x)        P₄φ(x)         μ(x)")
+    out("---      ------         ------          ----")
+
+    let _ = list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        if xi < 1.01 || abs(xi - 2.0) < 0.3 || abs(xi - 3.0) < 0.3
+        then
+            let _ = out(xi) in
+            let _ = out(nth(k_vals, i)) in
+            let _ = out(nth(p4_vals, i)) in
+            let _ = out(nth(mu_vals, i)) in
+            out("---")
+        else 0,
+        linspace(0, n - 1, n)) in
+
+    diagram(
+        plot(grid, mu_vals, color = "blue", label = "mu(x) = -K/P4"),
+        title = "Paneitz coupling diagnostic",
+        xlabel = "x",
+        ylabel = "mu_trial(x)",
+        width = 14,
+        height = 8
+    )
+
+    let mu0 = nth(mu_vals, 0) in
+    let mu_at_1 = nth(mu_vals, floor(1.0 / dx)) in
+    let ratio = if abs(mu0) > 0.001 then mu_at_1 / mu0 else 0.0 in
+    out("")
+    out("μ(0) =")
+    out(mu0)
+    out("μ(x≈1) =")
+    out(mu_at_1)
+    out("μ(1)/μ(0) ratio =")
+    out(ratio)
+    out("(ratio near 1 = good seed; far from 1 = trial far from eigenprofile)")
+}
+
+// =============================================================================
+// PD-2: ORIGIN DETAIL — μ(x) FOR x ∈ [0, 0.5]
+// =============================================================================
+
+example "PD-2: mu(x) near-origin detail" {
+    let alpha = 0.05 in
+    let x_max = 5.0 in
+    let n = 40 in
+    let dx = x_max / (n - 1) in
+    let grid = linspace(0.0, x_max, n) in
+
+    let f_vals = list_map(lambda x .
+        1.0 / (1.0 + alpha * x * x), grid) in
+
+    let k_vals = kernel_residual(grid, f_vals, n, dx, x_max) in
+    let p4_vals = list_map(lambda x . paneitz_rational(x, alpha), grid) in
+
+    let mu_vals = list_map(lambda idx .
+        let i = floor(idx) in
+        let ki = nth(k_vals, i) in
+        let pi = nth(p4_vals, i) in
+        if abs(pi) < 0.00001 then 0.0 else (0.0 - ki) / pi,
+        linspace(0, n - 1, n)) in
+
+    let near_grid = list_map(lambda idx .
+        let i = floor(idx) in
+        nth(grid, i),
+        linspace(0, 7, 8)) in
+    let near_mu = list_map(lambda idx .
+        let i = floor(idx) in
+        nth(mu_vals, i),
+        linspace(0, 7, 8)) in
+
+    diagram(
+        plot(near_grid, near_mu, color = "red", label = "mu(x) near origin"),
+        title = "mu(x) for x in [0, 0.9]",
+        xlabel = "x",
+        ylabel = "mu_trial(x)",
+        width = 14,
+        height = 8
+    )
+
+    out("=== PD-2: Near-origin μ detail ===")
+    out("x values and μ values for first 8 grid points:")
+    let _ = list_map(lambda idx .
+        let i = floor(idx) in
+        let _ = out(nth(grid, i)) in
+        let _ = out(nth(mu_vals, i)) in
+        out(""),
+        linspace(0, 7, 8)) in
+    0
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+//   PD-1: Full μ(x) = -K[F]/P₄φ profile on [0, X].
+//         Shows whether trial F is close to a solution (μ ≈ const)
+//         or far (μ varies widely).
+//
+//   PD-2: Near-origin detail on [0, ~1].
+//         If μ is roughly flat here, the local structure is well-behaved
+//         even if the global profile deviates.
+//
+//   INTERPRETATION:
+//     If μ(x) varies: trial is far from eigenprofile, but Paneitz
+//     viability is NOT affected (structural no-go is already removed).
+//     The actual eigenprofile (F*, μ*) must be found by global solve.
+//
+//   NEXT: Global solve of K[F] + μ Δ²(ln F) = 0 as nonlinear
+//         integro-differential BVP, either by fixed-point iteration
+//         (freeze K[F], solve ODE for φ, update F, repeat) or by
+//         full discretization of the residual system.
+//
+// =============================================================================

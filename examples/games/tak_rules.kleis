@@ -1,0 +1,679 @@
+// ============================================================================
+// Tak (4×4): Pure Syntactic Rules
+// ============================================================================
+//
+// The complete formal specification of 4×4 Tak as a constraint system.
+// No strategy, no heuristics — only the boundary conditions from which
+// the representation discovery pipeline will extract structural invariants.
+//
+// Board encoding: 16 cells in a 4×4 grid
+//    0  1  2  3    (North edge, row 0)
+//    4  5  6  7    (row 1)
+//    8  9 10 11    (row 2)
+//   12 13 14 15    (South edge, row 3)
+//
+// West edge: cells 0, 4, 8, 12
+// East edge: cells 3, 7, 11, 15
+//
+// Each cell's SURFACE state is encoded as an integer:
+//   0 = empty
+//   1 = White flat stone (counts for White road)
+//   2 = Black flat stone (counts for Black road)
+//   3 = White standing stone (wall — blocks roads, blocks stacking)
+//   4 = Black standing stone (wall — blocks roads, blocks stacking)
+//
+// 4×4 Tak: 15 stones per player, NO capstones, carry limit = 4.
+//
+// Win condition: connected path of controlled flat stones from one edge
+// to the opposite edge (N-S or E-W). Secondary: flat count majority
+// when board fills or reserves exhausted.
+//
+// ============================================================================
+
+structure Tak4 {
+
+    // =====================================================================
+    // Board Surface State
+    // =====================================================================
+
+    // surface(cell) gives the top piece type at that cell
+    operation surface : ℤ → ℤ
+
+    // Surface values are bounded
+    axiom surface_range :
+        ∀(c : ℤ). c ≥ 0 ∧ c < 16 →
+            surface(c) ≥ 0 ∧ surface(c) ≤ 4
+
+    // =====================================================================
+    // Grid Topology: Orthogonal Adjacency
+    // =====================================================================
+    //
+    // Two cells are adjacent iff they share an edge (orthogonal, no diagonal).
+    // Cell i at (row, col) = (i/4, i mod 4).
+    // Adjacent to (r,c): (r±1,c) and (r,c±1) within bounds.
+    //
+    // Encoded as a concrete function: adj(i, j) = 1 iff adjacent.
+    // Total: 24 adjacent pairs (each edge counted once per direction).
+
+    operation adj : ℤ × ℤ → ℤ
+
+    // Row 0 horizontal
+    axiom adj_01 : adj(0, 1) = 1
+    axiom adj_10 : adj(1, 0) = 1
+    axiom adj_12 : adj(1, 2) = 1
+    axiom adj_21 : adj(2, 1) = 1
+    axiom adj_23 : adj(2, 3) = 1
+    axiom adj_32 : adj(3, 2) = 1
+
+    // Row 1 horizontal
+    axiom adj_45 : adj(4, 5) = 1
+    axiom adj_54 : adj(5, 4) = 1
+    axiom adj_56 : adj(5, 6) = 1
+    axiom adj_65 : adj(6, 5) = 1
+    axiom adj_67 : adj(6, 7) = 1
+    axiom adj_76 : adj(7, 6) = 1
+
+    // Row 2 horizontal
+    axiom adj_89 : adj(8, 9) = 1
+    axiom adj_98 : adj(9, 8) = 1
+    axiom adj_910 : adj(9, 10) = 1
+    axiom adj_109 : adj(10, 9) = 1
+    axiom adj_1011 : adj(10, 11) = 1
+    axiom adj_1110 : adj(11, 10) = 1
+
+    // Row 3 horizontal
+    axiom adj_1213 : adj(12, 13) = 1
+    axiom adj_1312 : adj(13, 12) = 1
+    axiom adj_1314 : adj(13, 14) = 1
+    axiom adj_1413 : adj(14, 13) = 1
+    axiom adj_1415 : adj(14, 15) = 1
+    axiom adj_1514 : adj(15, 14) = 1
+
+    // Column 0 vertical
+    axiom adj_04 : adj(0, 4) = 1
+    axiom adj_40 : adj(4, 0) = 1
+    axiom adj_48 : adj(4, 8) = 1
+    axiom adj_84 : adj(8, 4) = 1
+    axiom adj_812 : adj(8, 12) = 1
+    axiom adj_128 : adj(12, 8) = 1
+
+    // Column 1 vertical
+    axiom adj_15v : adj(1, 5) = 1
+    axiom adj_51 : adj(5, 1) = 1
+    axiom adj_59 : adj(5, 9) = 1
+    axiom adj_95 : adj(9, 5) = 1
+    axiom adj_913 : adj(9, 13) = 1
+    axiom adj_139 : adj(13, 9) = 1
+
+    // Column 2 vertical
+    axiom adj_26 : adj(2, 6) = 1
+    axiom adj_62 : adj(6, 2) = 1
+    axiom adj_610 : adj(6, 10) = 1
+    axiom adj_106 : adj(10, 6) = 1
+    axiom adj_1014 : adj(10, 14) = 1
+    axiom adj_1410 : adj(14, 10) = 1
+
+    // Column 3 vertical
+    axiom adj_37 : adj(3, 7) = 1
+    axiom adj_73 : adj(7, 3) = 1
+    axiom adj_711 : adj(7, 11) = 1
+    axiom adj_117 : adj(11, 7) = 1
+    axiom adj_1115 : adj(11, 15) = 1
+    axiom adj_1511 : adj(15, 11) = 1
+
+    // All other pairs have adj = 0
+    axiom adj_default :
+        ∀(i : ℤ). ∀(j : ℤ). i ≥ 0 ∧ i < 16 ∧ j ≥ 0 ∧ j < 16 ∧
+            adj(i, j) ≠ 1 → adj(i, j) = 0
+
+    // =====================================================================
+    // Edge Membership
+    // =====================================================================
+
+    operation on_north : ℤ → ℤ
+    operation on_south : ℤ → ℤ
+    operation on_west : ℤ → ℤ
+    operation on_east : ℤ → ℤ
+
+    axiom north_edge : ∀(c : ℤ). (on_north(c) = 1) ⟺ (c ≥ 0 ∧ c ≤ 3)
+    axiom south_edge : ∀(c : ℤ). (on_south(c) = 1) ⟺ (c ≥ 12 ∧ c ≤ 15)
+    axiom west_edge : ∀(c : ℤ). (on_west(c) = 1) ⟺ (c = 0 ∨ c = 4 ∨ c = 8 ∨ c = 12)
+    axiom east_edge : ∀(c : ℤ). (on_east(c) = 1) ⟺ (c = 3 ∨ c = 7 ∨ c = 11 ∨ c = 15)
+
+    // =====================================================================
+    // Road Control
+    // =====================================================================
+    //
+    // A cell contributes to a player's road iff:
+    //   - The surface is that player's FLAT stone (not wall)
+    // Walls block roads. Empty cells block roads.
+
+    operation road_cell : ℤ × ℤ → ℤ   // road_cell(player, cell) = 1 iff road-contributing
+
+    axiom road_white :
+        ∀(c : ℤ). c ≥ 0 ∧ c < 16 →
+            ((road_cell(1, c) = 1) ⟺ (surface(c) = 1))
+
+    axiom road_black :
+        ∀(c : ℤ). c ≥ 0 ∧ c < 16 →
+            ((road_cell(2, c) = 1) ⟺ (surface(c) = 2))
+
+    // =====================================================================
+    // Minimal Road Masks (Structural Constants)
+    // =====================================================================
+    //
+    // On a 4×4 grid, the MINIMAL roads are:
+    //   N-S: the 4 columns (each has 4 cells, one per row)
+    //   E-W: the 4 rows (each has 4 cells, one per column)
+    //
+    // These 8 minimal paths are the structural constants of the game —
+    // the analog of TTT's 8 winning masks.
+    //
+    // Encoded as 16-bit integers (bit i set means cell i is in the path).
+
+    operation road_mask : ℤ → ℤ
+
+    // N-S minimal roads (columns)
+    axiom rm0 : road_mask(0) = 4369     // Col 0: cells 0,4,8,12  = 2^0 + 2^4 + 2^8 + 2^12
+    axiom rm1 : road_mask(1) = 8738     // Col 1: cells 1,5,9,13  = 2^1 + 2^5 + 2^9 + 2^13
+    axiom rm2 : road_mask(2) = 17476    // Col 2: cells 2,6,10,14 = 2^2 + 2^6 + 2^10 + 2^14
+    axiom rm3 : road_mask(3) = 34952    // Col 3: cells 3,7,11,15 = 2^3 + 2^7 + 2^11 + 2^15
+
+    // E-W minimal roads (rows)
+    axiom rm4 : road_mask(4) = 15       // Row 0: cells 0,1,2,3   = 2^0 + 2^1 + 2^2 + 2^3
+    axiom rm5 : road_mask(5) = 240      // Row 1: cells 4,5,6,7   = 2^4 + 2^5 + 2^6 + 2^7
+    axiom rm6 : road_mask(6) = 3840     // Row 2: cells 8,9,10,11 = 2^8 + 2^9 + 2^10 + 2^11
+    axiom rm7 : road_mask(7) = 61440    // Row 3: cells 12,13,14,15 = 2^12 + 2^13 + 2^14 + 2^15
+
+    // =====================================================================
+    // Bit Operations (16-bit, for road mask arithmetic)
+    // =====================================================================
+
+    operation bit : ℤ × ℤ → ℤ
+
+    axiom bit0  : ∀(x : ℤ). bit(x, 0) = mod(x, 2)
+    axiom bit1  : ∀(x : ℤ). bit(x, 1) = mod(div(x, 2), 2)
+    axiom bit2  : ∀(x : ℤ). bit(x, 2) = mod(div(x, 4), 2)
+    axiom bit3  : ∀(x : ℤ). bit(x, 3) = mod(div(x, 8), 2)
+    axiom bit4  : ∀(x : ℤ). bit(x, 4) = mod(div(x, 16), 2)
+    axiom bit5  : ∀(x : ℤ). bit(x, 5) = mod(div(x, 32), 2)
+    axiom bit6  : ∀(x : ℤ). bit(x, 6) = mod(div(x, 64), 2)
+    axiom bit7  : ∀(x : ℤ). bit(x, 7) = mod(div(x, 128), 2)
+    axiom bit8  : ∀(x : ℤ). bit(x, 8) = mod(div(x, 256), 2)
+    axiom bit9  : ∀(x : ℤ). bit(x, 9) = mod(div(x, 512), 2)
+    axiom bit10 : ∀(x : ℤ). bit(x, 10) = mod(div(x, 1024), 2)
+    axiom bit11 : ∀(x : ℤ). bit(x, 11) = mod(div(x, 2048), 2)
+    axiom bit12 : ∀(x : ℤ). bit(x, 12) = mod(div(x, 4096), 2)
+    axiom bit13 : ∀(x : ℤ). bit(x, 13) = mod(div(x, 8192), 2)
+    axiom bit14 : ∀(x : ℤ). bit(x, 14) = mod(div(x, 16384), 2)
+    axiom bit15 : ∀(x : ℤ). bit(x, 15) = mod(div(x, 32768), 2)
+
+    // Bitwise AND for 16-bit integers
+    operation bit_and : ℤ × ℤ → ℤ
+
+    axiom bit_and_def :
+        ∀(x : ℤ). ∀(y : ℤ).
+            bit_and(x, y) =
+                bit(x, 0) * bit(y, 0) +
+                bit(x, 1) * bit(y, 1) * 2 +
+                bit(x, 2) * bit(y, 2) * 4 +
+                bit(x, 3) * bit(y, 3) * 8 +
+                bit(x, 4) * bit(y, 4) * 16 +
+                bit(x, 5) * bit(y, 5) * 32 +
+                bit(x, 6) * bit(y, 6) * 64 +
+                bit(x, 7) * bit(y, 7) * 128 +
+                bit(x, 8) * bit(y, 8) * 256 +
+                bit(x, 9) * bit(y, 9) * 512 +
+                bit(x, 10) * bit(y, 10) * 1024 +
+                bit(x, 11) * bit(y, 11) * 2048 +
+                bit(x, 12) * bit(y, 12) * 4096 +
+                bit(x, 13) * bit(y, 13) * 8192 +
+                bit(x, 14) * bit(y, 14) * 16384 +
+                bit(x, 15) * bit(y, 15) * 32768
+
+    // Popcount for 16-bit integers
+    operation popcount : ℤ → ℤ
+
+    axiom popcount_def :
+        ∀(x : ℤ). popcount(x) =
+            bit(x, 0) + bit(x, 1) + bit(x, 2) + bit(x, 3) +
+            bit(x, 4) + bit(x, 5) + bit(x, 6) + bit(x, 7) +
+            bit(x, 8) + bit(x, 9) + bit(x, 10) + bit(x, 11) +
+            bit(x, 12) + bit(x, 13) + bit(x, 14) + bit(x, 15)
+
+    // =====================================================================
+    // Road Board (surface projected to bitmask)
+    // =====================================================================
+    //
+    // For road detection, project the surface state into a 16-bit integer
+    // per player: bit i = 1 iff player controls cell i for road purposes.
+
+    operation road_board : ℤ → ℤ   // road_board(player) = 16-bit road mask
+
+    axiom road_board_white :
+        ∀(p : ℤ). p = 1 →
+            road_board(p) =
+                (if surface(0) = 1 then 1 else 0) +
+                (if surface(1) = 1 then 2 else 0) +
+                (if surface(2) = 1 then 4 else 0) +
+                (if surface(3) = 1 then 8 else 0) +
+                (if surface(4) = 1 then 16 else 0) +
+                (if surface(5) = 1 then 32 else 0) +
+                (if surface(6) = 1 then 64 else 0) +
+                (if surface(7) = 1 then 128 else 0) +
+                (if surface(8) = 1 then 256 else 0) +
+                (if surface(9) = 1 then 512 else 0) +
+                (if surface(10) = 1 then 1024 else 0) +
+                (if surface(11) = 1 then 2048 else 0) +
+                (if surface(12) = 1 then 4096 else 0) +
+                (if surface(13) = 1 then 8192 else 0) +
+                (if surface(14) = 1 then 16384 else 0) +
+                (if surface(15) = 1 then 32768 else 0)
+
+    axiom road_board_black :
+        ∀(p : ℤ). p = 2 →
+            road_board(p) =
+                (if surface(0) = 2 then 1 else 0) +
+                (if surface(1) = 2 then 2 else 0) +
+                (if surface(2) = 2 then 4 else 0) +
+                (if surface(3) = 2 then 8 else 0) +
+                (if surface(4) = 2 then 16 else 0) +
+                (if surface(5) = 2 then 32 else 0) +
+                (if surface(6) = 2 then 64 else 0) +
+                (if surface(7) = 2 then 128 else 0) +
+                (if surface(8) = 2 then 256 else 0) +
+                (if surface(9) = 2 then 512 else 0) +
+                (if surface(10) = 2 then 1024 else 0) +
+                (if surface(11) = 2 then 2048 else 0) +
+                (if surface(12) = 2 then 4096 else 0) +
+                (if surface(13) = 2 then 8192 else 0) +
+                (if surface(14) = 2 then 16384 else 0) +
+                (if surface(15) = 2 then 32768 else 0)
+
+    // =====================================================================
+    // Win Detection (Minimal Road Completion)
+    // =====================================================================
+    //
+    // A player wins by road if their road_board fully covers any road_mask.
+    // This detects MINIMAL road wins. Non-minimal roads (zig-zag) are
+    // handled by the connectivity-based win detection below.
+
+    operation has_minimal_road : ℤ → ℤ   // has_minimal_road(player) = 1 if won
+
+    axiom minimal_road_def :
+        ∀(p : ℤ). (p = 1 ∨ p = 2) →
+            ((has_minimal_road(p) = 1) ⟺
+                (bit_and(road_board(p), road_mask(0)) = road_mask(0) ∨
+                 bit_and(road_board(p), road_mask(1)) = road_mask(1) ∨
+                 bit_and(road_board(p), road_mask(2)) = road_mask(2) ∨
+                 bit_and(road_board(p), road_mask(3)) = road_mask(3) ∨
+                 bit_and(road_board(p), road_mask(4)) = road_mask(4) ∨
+                 bit_and(road_board(p), road_mask(5)) = road_mask(5) ∨
+                 bit_and(road_board(p), road_mask(6)) = road_mask(6) ∨
+                 bit_and(road_board(p), road_mask(7)) = road_mask(7)))
+
+    // =====================================================================
+    // Win Detection (General Road via Connectivity)
+    // =====================================================================
+    //
+    // A general road need not be a minimal path — it can zig-zag.
+    // We detect this via bounded reachability: player p has a road from
+    // North to South iff there exists a cell on the North edge reachable
+    // from a cell on the South edge through adjacent controlled cells.
+    //
+    // For Z3 tractability, we encode reachability via a "coloring" witness:
+    // a set of cells forming the road (encoded as a 16-bit mask).
+
+    operation has_road_ns : ℤ → ℤ   // N-S road exists for player
+    operation has_road_ew : ℤ → ℤ   // E-W road exists for player
+
+    // Connectivity-based road axiom (N-S): topological ordering
+    // A connected road from north {0,1,2,3} to south {12,13,14,15} exists
+    // iff there exist 16 binary indicator vars (r_i: cell i in road) and
+    // 16 bounded label vars (l_i: distance from north edge) such that:
+    //   - Some r_i=1 on north edge AND some r_j=1 on south edge
+    //   - Each r_i=1 cell is owned by p (road_cell)
+    //   - North-edge road cells get label 0 (sources)
+    //   - Non-north road cells have an adjacent road cell with smaller label
+    axiom road_ns_connectivity :
+        ∀(p : ℤ). (p = 1 ∨ p = 2) →
+            ((has_road_ns(p) = 1) ⟺
+                ∃(r0 : ℤ). ∃(r1 : ℤ). ∃(r2 : ℤ). ∃(r3 : ℤ).
+                ∃(r4 : ℤ). ∃(r5 : ℤ). ∃(r6 : ℤ). ∃(r7 : ℤ).
+                ∃(r8 : ℤ). ∃(r9 : ℤ). ∃(r10 : ℤ). ∃(r11 : ℤ).
+                ∃(r12 : ℤ). ∃(r13 : ℤ). ∃(r14 : ℤ). ∃(r15 : ℤ).
+                ∃(l0 : ℤ). ∃(l1 : ℤ). ∃(l2 : ℤ). ∃(l3 : ℤ).
+                ∃(l4 : ℤ). ∃(l5 : ℤ). ∃(l6 : ℤ). ∃(l7 : ℤ).
+                ∃(l8 : ℤ). ∃(l9 : ℤ). ∃(l10 : ℤ). ∃(l11 : ℤ).
+                ∃(l12 : ℤ). ∃(l13 : ℤ). ∃(l14 : ℤ). ∃(l15 : ℤ).
+                    r0 ≥ 0 ∧ r0 ≤ 1 ∧ r1 ≥ 0 ∧ r1 ≤ 1 ∧ r2 ≥ 0 ∧ r2 ≤ 1 ∧ r3 ≥ 0 ∧ r3 ≤ 1 ∧
+                    r4 ≥ 0 ∧ r4 ≤ 1 ∧ r5 ≥ 0 ∧ r5 ≤ 1 ∧ r6 ≥ 0 ∧ r6 ≤ 1 ∧ r7 ≥ 0 ∧ r7 ≤ 1 ∧
+                    r8 ≥ 0 ∧ r8 ≤ 1 ∧ r9 ≥ 0 ∧ r9 ≤ 1 ∧ r10 ≥ 0 ∧ r10 ≤ 1 ∧ r11 ≥ 0 ∧ r11 ≤ 1 ∧
+                    r12 ≥ 0 ∧ r12 ≤ 1 ∧ r13 ≥ 0 ∧ r13 ≤ 1 ∧ r14 ≥ 0 ∧ r14 ≤ 1 ∧ r15 ≥ 0 ∧ r15 ≤ 1 ∧
+                    l0 ≥ 0 ∧ l0 ≤ 15 ∧ l1 ≥ 0 ∧ l1 ≤ 15 ∧ l2 ≥ 0 ∧ l2 ≤ 15 ∧ l3 ≥ 0 ∧ l3 ≤ 15 ∧
+                    l4 ≥ 0 ∧ l4 ≤ 15 ∧ l5 ≥ 0 ∧ l5 ≤ 15 ∧ l6 ≥ 0 ∧ l6 ≤ 15 ∧ l7 ≥ 0 ∧ l7 ≤ 15 ∧
+                    l8 ≥ 0 ∧ l8 ≤ 15 ∧ l9 ≥ 0 ∧ l9 ≤ 15 ∧ l10 ≥ 0 ∧ l10 ≤ 15 ∧ l11 ≥ 0 ∧ l11 ≤ 15 ∧
+                    l12 ≥ 0 ∧ l12 ≤ 15 ∧ l13 ≥ 0 ∧ l13 ≤ 15 ∧ l14 ≥ 0 ∧ l14 ≤ 15 ∧ l15 ≥ 0 ∧ l15 ≤ 15 ∧
+                    // Touches north AND south
+                    (r0 = 1 ∨ r1 = 1 ∨ r2 = 1 ∨ r3 = 1) ∧
+                    (r12 = 1 ∨ r13 = 1 ∨ r14 = 1 ∨ r15 = 1) ∧
+                    // Ownership: road cells controlled by p
+                    (r0 = 0 ∨ road_cell(p, 0) = 1) ∧ (r1 = 0 ∨ road_cell(p, 1) = 1) ∧
+                    (r2 = 0 ∨ road_cell(p, 2) = 1) ∧ (r3 = 0 ∨ road_cell(p, 3) = 1) ∧
+                    (r4 = 0 ∨ road_cell(p, 4) = 1) ∧ (r5 = 0 ∨ road_cell(p, 5) = 1) ∧
+                    (r6 = 0 ∨ road_cell(p, 6) = 1) ∧ (r7 = 0 ∨ road_cell(p, 7) = 1) ∧
+                    (r8 = 0 ∨ road_cell(p, 8) = 1) ∧ (r9 = 0 ∨ road_cell(p, 9) = 1) ∧
+                    (r10 = 0 ∨ road_cell(p, 10) = 1) ∧ (r11 = 0 ∨ road_cell(p, 11) = 1) ∧
+                    (r12 = 0 ∨ road_cell(p, 12) = 1) ∧ (r13 = 0 ∨ road_cell(p, 13) = 1) ∧
+                    (r14 = 0 ∨ road_cell(p, 14) = 1) ∧ (r15 = 0 ∨ road_cell(p, 15) = 1) ∧
+                    // Source labels: north edge gets label 0
+                    (r0 = 0 ∨ l0 = 0) ∧ (r1 = 0 ∨ l1 = 0) ∧
+                    (r2 = 0 ∨ l2 = 0) ∧ (r3 = 0 ∨ l3 = 0) ∧
+                    // Connectivity: non-north cells (row-major adjacency)
+                    (r4 = 0 ∨ (l4 > 0 ∧ ((r0 = 1 ∧ l0 < l4) ∨ (r5 = 1 ∧ l5 < l4) ∨ (r8 = 1 ∧ l8 < l4)))) ∧
+                    (r5 = 0 ∨ (l5 > 0 ∧ ((r1 = 1 ∧ l1 < l5) ∨ (r4 = 1 ∧ l4 < l5) ∨ (r6 = 1 ∧ l6 < l5) ∨ (r9 = 1 ∧ l9 < l5)))) ∧
+                    (r6 = 0 ∨ (l6 > 0 ∧ ((r2 = 1 ∧ l2 < l6) ∨ (r5 = 1 ∧ l5 < l6) ∨ (r7 = 1 ∧ l7 < l6) ∨ (r10 = 1 ∧ l10 < l6)))) ∧
+                    (r7 = 0 ∨ (l7 > 0 ∧ ((r3 = 1 ∧ l3 < l7) ∨ (r6 = 1 ∧ l6 < l7) ∨ (r11 = 1 ∧ l11 < l7)))) ∧
+                    (r8 = 0 ∨ (l8 > 0 ∧ ((r4 = 1 ∧ l4 < l8) ∨ (r9 = 1 ∧ l9 < l8) ∨ (r12 = 1 ∧ l12 < l8)))) ∧
+                    (r9 = 0 ∨ (l9 > 0 ∧ ((r5 = 1 ∧ l5 < l9) ∨ (r8 = 1 ∧ l8 < l9) ∨ (r10 = 1 ∧ l10 < l9) ∨ (r13 = 1 ∧ l13 < l9)))) ∧
+                    (r10 = 0 ∨ (l10 > 0 ∧ ((r6 = 1 ∧ l6 < l10) ∨ (r9 = 1 ∧ l9 < l10) ∨ (r11 = 1 ∧ l11 < l10) ∨ (r14 = 1 ∧ l14 < l10)))) ∧
+                    (r11 = 0 ∨ (l11 > 0 ∧ ((r7 = 1 ∧ l7 < l11) ∨ (r10 = 1 ∧ l10 < l11) ∨ (r15 = 1 ∧ l15 < l11)))) ∧
+                    (r12 = 0 ∨ (l12 > 0 ∧ ((r8 = 1 ∧ l8 < l12) ∨ (r13 = 1 ∧ l13 < l12)))) ∧
+                    (r13 = 0 ∨ (l13 > 0 ∧ ((r9 = 1 ∧ l9 < l13) ∨ (r12 = 1 ∧ l12 < l13) ∨ (r14 = 1 ∧ l14 < l13)))) ∧
+                    (r14 = 0 ∨ (l14 > 0 ∧ ((r10 = 1 ∧ l10 < l14) ∨ (r13 = 1 ∧ l13 < l14) ∨ (r15 = 1 ∧ l15 < l14)))) ∧
+                    (r15 = 0 ∨ (l15 > 0 ∧ ((r11 = 1 ∧ l11 < l15) ∨ (r14 = 1 ∧ l14 < l15)))))
+
+    // Connectivity-based road axiom (E-W): topological ordering
+    // Source = west {0,4,8,12}, target = east {3,7,11,15}
+    axiom road_ew_connectivity :
+        ∀(p : ℤ). (p = 1 ∨ p = 2) →
+            ((has_road_ew(p) = 1) ⟺
+                ∃(r0 : ℤ). ∃(r1 : ℤ). ∃(r2 : ℤ). ∃(r3 : ℤ).
+                ∃(r4 : ℤ). ∃(r5 : ℤ). ∃(r6 : ℤ). ∃(r7 : ℤ).
+                ∃(r8 : ℤ). ∃(r9 : ℤ). ∃(r10 : ℤ). ∃(r11 : ℤ).
+                ∃(r12 : ℤ). ∃(r13 : ℤ). ∃(r14 : ℤ). ∃(r15 : ℤ).
+                ∃(l0 : ℤ). ∃(l1 : ℤ). ∃(l2 : ℤ). ∃(l3 : ℤ).
+                ∃(l4 : ℤ). ∃(l5 : ℤ). ∃(l6 : ℤ). ∃(l7 : ℤ).
+                ∃(l8 : ℤ). ∃(l9 : ℤ). ∃(l10 : ℤ). ∃(l11 : ℤ).
+                ∃(l12 : ℤ). ∃(l13 : ℤ). ∃(l14 : ℤ). ∃(l15 : ℤ).
+                    r0 ≥ 0 ∧ r0 ≤ 1 ∧ r1 ≥ 0 ∧ r1 ≤ 1 ∧ r2 ≥ 0 ∧ r2 ≤ 1 ∧ r3 ≥ 0 ∧ r3 ≤ 1 ∧
+                    r4 ≥ 0 ∧ r4 ≤ 1 ∧ r5 ≥ 0 ∧ r5 ≤ 1 ∧ r6 ≥ 0 ∧ r6 ≤ 1 ∧ r7 ≥ 0 ∧ r7 ≤ 1 ∧
+                    r8 ≥ 0 ∧ r8 ≤ 1 ∧ r9 ≥ 0 ∧ r9 ≤ 1 ∧ r10 ≥ 0 ∧ r10 ≤ 1 ∧ r11 ≥ 0 ∧ r11 ≤ 1 ∧
+                    r12 ≥ 0 ∧ r12 ≤ 1 ∧ r13 ≥ 0 ∧ r13 ≤ 1 ∧ r14 ≥ 0 ∧ r14 ≤ 1 ∧ r15 ≥ 0 ∧ r15 ≤ 1 ∧
+                    l0 ≥ 0 ∧ l0 ≤ 15 ∧ l1 ≥ 0 ∧ l1 ≤ 15 ∧ l2 ≥ 0 ∧ l2 ≤ 15 ∧ l3 ≥ 0 ∧ l3 ≤ 15 ∧
+                    l4 ≥ 0 ∧ l4 ≤ 15 ∧ l5 ≥ 0 ∧ l5 ≤ 15 ∧ l6 ≥ 0 ∧ l6 ≤ 15 ∧ l7 ≥ 0 ∧ l7 ≤ 15 ∧
+                    l8 ≥ 0 ∧ l8 ≤ 15 ∧ l9 ≥ 0 ∧ l9 ≤ 15 ∧ l10 ≥ 0 ∧ l10 ≤ 15 ∧ l11 ≥ 0 ∧ l11 ≤ 15 ∧
+                    l12 ≥ 0 ∧ l12 ≤ 15 ∧ l13 ≥ 0 ∧ l13 ≤ 15 ∧ l14 ≥ 0 ∧ l14 ≤ 15 ∧ l15 ≥ 0 ∧ l15 ≤ 15 ∧
+                    // Touches west AND east
+                    (r0 = 1 ∨ r4 = 1 ∨ r8 = 1 ∨ r12 = 1) ∧
+                    (r3 = 1 ∨ r7 = 1 ∨ r11 = 1 ∨ r15 = 1) ∧
+                    // Ownership
+                    (r0 = 0 ∨ road_cell(p, 0) = 1) ∧ (r1 = 0 ∨ road_cell(p, 1) = 1) ∧
+                    (r2 = 0 ∨ road_cell(p, 2) = 1) ∧ (r3 = 0 ∨ road_cell(p, 3) = 1) ∧
+                    (r4 = 0 ∨ road_cell(p, 4) = 1) ∧ (r5 = 0 ∨ road_cell(p, 5) = 1) ∧
+                    (r6 = 0 ∨ road_cell(p, 6) = 1) ∧ (r7 = 0 ∨ road_cell(p, 7) = 1) ∧
+                    (r8 = 0 ∨ road_cell(p, 8) = 1) ∧ (r9 = 0 ∨ road_cell(p, 9) = 1) ∧
+                    (r10 = 0 ∨ road_cell(p, 10) = 1) ∧ (r11 = 0 ∨ road_cell(p, 11) = 1) ∧
+                    (r12 = 0 ∨ road_cell(p, 12) = 1) ∧ (r13 = 0 ∨ road_cell(p, 13) = 1) ∧
+                    (r14 = 0 ∨ road_cell(p, 14) = 1) ∧ (r15 = 0 ∨ road_cell(p, 15) = 1) ∧
+                    // Source labels: west edge gets label 0
+                    (r0 = 0 ∨ l0 = 0) ∧ (r4 = 0 ∨ l4 = 0) ∧
+                    (r8 = 0 ∨ l8 = 0) ∧ (r12 = 0 ∨ l12 = 0) ∧
+                    // Connectivity: non-west cells (row-major adjacency)
+                    (r1 = 0 ∨ (l1 > 0 ∧ ((r0 = 1 ∧ l0 < l1) ∨ (r2 = 1 ∧ l2 < l1) ∨ (r5 = 1 ∧ l5 < l1)))) ∧
+                    (r2 = 0 ∨ (l2 > 0 ∧ ((r1 = 1 ∧ l1 < l2) ∨ (r3 = 1 ∧ l3 < l2) ∨ (r6 = 1 ∧ l6 < l2)))) ∧
+                    (r3 = 0 ∨ (l3 > 0 ∧ ((r2 = 1 ∧ l2 < l3) ∨ (r7 = 1 ∧ l7 < l3)))) ∧
+                    (r5 = 0 ∨ (l5 > 0 ∧ ((r1 = 1 ∧ l1 < l5) ∨ (r4 = 1 ∧ l4 < l5) ∨ (r6 = 1 ∧ l6 < l5) ∨ (r9 = 1 ∧ l9 < l5)))) ∧
+                    (r6 = 0 ∨ (l6 > 0 ∧ ((r2 = 1 ∧ l2 < l6) ∨ (r5 = 1 ∧ l5 < l6) ∨ (r7 = 1 ∧ l7 < l6) ∨ (r10 = 1 ∧ l10 < l6)))) ∧
+                    (r7 = 0 ∨ (l7 > 0 ∧ ((r3 = 1 ∧ l3 < l7) ∨ (r6 = 1 ∧ l6 < l7) ∨ (r11 = 1 ∧ l11 < l7)))) ∧
+                    (r9 = 0 ∨ (l9 > 0 ∧ ((r5 = 1 ∧ l5 < l9) ∨ (r8 = 1 ∧ l8 < l9) ∨ (r10 = 1 ∧ l10 < l9) ∨ (r13 = 1 ∧ l13 < l9)))) ∧
+                    (r10 = 0 ∨ (l10 > 0 ∧ ((r6 = 1 ∧ l6 < l10) ∨ (r9 = 1 ∧ l9 < l10) ∨ (r11 = 1 ∧ l11 < l10) ∨ (r14 = 1 ∧ l14 < l10)))) ∧
+                    (r11 = 0 ∨ (l11 > 0 ∧ ((r7 = 1 ∧ l7 < l11) ∨ (r10 = 1 ∧ l10 < l11) ∨ (r15 = 1 ∧ l15 < l11)))) ∧
+                    (r13 = 0 ∨ (l13 > 0 ∧ ((r9 = 1 ∧ l9 < l13) ∨ (r12 = 1 ∧ l12 < l13) ∨ (r14 = 1 ∧ l14 < l13)))) ∧
+                    (r14 = 0 ∨ (l14 > 0 ∧ ((r10 = 1 ∧ l10 < l14) ∨ (r13 = 1 ∧ l13 < l14) ∨ (r15 = 1 ∧ l15 < l14)))) ∧
+                    (r15 = 0 ∨ (l15 > 0 ∧ ((r11 = 1 ∧ l11 < l15) ∨ (r14 = 1 ∧ l14 < l15)))))
+
+    // A player has won if they have any road (N-S or E-W)
+    operation has_won : ℤ → ℤ
+
+    axiom won_def :
+        ∀(p : ℤ). (p = 1 ∨ p = 2) →
+            ((has_won(p) = 1) ⟺ (has_road_ns(p) = 1 ∨ has_road_ew(p) = 1))
+
+    // =====================================================================
+    // Placement Rules
+    // =====================================================================
+    //
+    // A stone can be placed on any empty cell from the player's reserve.
+    // Types: flat (1 or 2) or wall (3 or 4).
+    // First move rule: each player places opponent's flat stone.
+
+    operation is_empty : ℤ → ℤ
+
+    axiom empty_def :
+        ∀(c : ℤ). c ≥ 0 ∧ c < 16 →
+            ((is_empty(c) = 1) ⟺ (surface(c) = 0))
+
+    operation reserve : ℤ → ℤ   // stones remaining for player
+
+    axiom reserve_range :
+        ∀(p : ℤ). (p = 1 ∨ p = 2) → reserve(p) ≥ 0 ∧ reserve(p) ≤ 15
+
+    // =====================================================================
+    // Stack State (for movement dynamics)
+    // =====================================================================
+    //
+    // Each cell has a stack. For movement analysis we track:
+    //   depth(cell) = total stones in stack (0 if empty)
+    //   white_in_stack(cell) = count of white stones in the stack
+    //   black_in_stack(cell) = count of black stones in the stack
+
+    operation depth : ℤ → ℤ
+    operation white_in_stack : ℤ → ℤ
+    operation black_in_stack : ℤ → ℤ
+
+    axiom depth_composition :
+        ∀(c : ℤ). c ≥ 0 ∧ c < 16 →
+            depth(c) = white_in_stack(c) + black_in_stack(c)
+
+    axiom empty_depth :
+        ∀(c : ℤ). c ≥ 0 ∧ c < 16 ∧ surface(c) = 0 → depth(c) = 0
+
+    // =====================================================================
+    // Movement Rules
+    // =====================================================================
+    //
+    // A player who controls a stack (their piece on top) can pick up
+    // 1..min(depth, 4) stones from the top, move in one orthogonal
+    // direction, dropping ≥1 stone on each cell traversed.
+    //
+    // Constraints:
+    //   - Cannot jump over walls (surface = 3 or 4) or capstones
+    //   - Must drop at least 1 stone per cell
+    //   - Straight line only (no turns)
+    //   - Cannot land on walls (in 4×4, no capstones to flatten them)
+    //
+    // Movement is the mechanism by which surface control changes
+    // WITHOUT placement — the key dynamic that makes Tak non-monotonic.
+
+    operation can_move : ℤ × ℤ → ℤ   // can_move(player, cell) = 1 if player controls
+
+    axiom can_move_def :
+        ∀(p : ℤ). ∀(c : ℤ). c ≥ 0 ∧ c < 16 ∧ (p = 1 ∨ p = 2) →
+            ((can_move(p, c) = 1) ⟺
+                ((p = 1 ∧ (surface(c) = 1 ∨ surface(c) = 3)) ∨
+                 (p = 2 ∧ (surface(c) = 2 ∨ surface(c) = 4))))
+
+    // =====================================================================
+    // Secondary Win Condition (Flat Count)
+    // =====================================================================
+    //
+    // When the board fills or a player exhausts reserves, the player
+    // with more flat stones controlling the board (on top of stacks
+    // or alone) wins.
+
+    operation flat_count : ℤ → ℤ   // flat_count(player) = controlled flat stones on surface
+
+    axiom flat_count_white :
+        flat_count(1) =
+            (if surface(0) = 1 then 1 else 0) +
+            (if surface(1) = 1 then 1 else 0) +
+            (if surface(2) = 1 then 1 else 0) +
+            (if surface(3) = 1 then 1 else 0) +
+            (if surface(4) = 1 then 1 else 0) +
+            (if surface(5) = 1 then 1 else 0) +
+            (if surface(6) = 1 then 1 else 0) +
+            (if surface(7) = 1 then 1 else 0) +
+            (if surface(8) = 1 then 1 else 0) +
+            (if surface(9) = 1 then 1 else 0) +
+            (if surface(10) = 1 then 1 else 0) +
+            (if surface(11) = 1 then 1 else 0) +
+            (if surface(12) = 1 then 1 else 0) +
+            (if surface(13) = 1 then 1 else 0) +
+            (if surface(14) = 1 then 1 else 0) +
+            (if surface(15) = 1 then 1 else 0)
+
+    axiom flat_count_black :
+        flat_count(2) =
+            (if surface(0) = 2 then 1 else 0) +
+            (if surface(1) = 2 then 1 else 0) +
+            (if surface(2) = 2 then 1 else 0) +
+            (if surface(3) = 2 then 1 else 0) +
+            (if surface(4) = 2 then 1 else 0) +
+            (if surface(5) = 2 then 1 else 0) +
+            (if surface(6) = 2 then 1 else 0) +
+            (if surface(7) = 2 then 1 else 0) +
+            (if surface(8) = 2 then 1 else 0) +
+            (if surface(9) = 2 then 1 else 0) +
+            (if surface(10) = 2 then 1 else 0) +
+            (if surface(11) = 2 then 1 else 0) +
+            (if surface(12) = 2 then 1 else 0) +
+            (if surface(13) = 2 then 1 else 0) +
+            (if surface(14) = 2 then 1 else 0) +
+            (if surface(15) = 2 then 1 else 0)
+
+    // =====================================================================
+    // Game Termination
+    // =====================================================================
+
+    operation board_full : ℤ → ℤ
+
+    axiom board_full_def :
+        (board_full(0) = 1) ⟺
+            (surface(0) ≠ 0 ∧ surface(1) ≠ 0 ∧ surface(2) ≠ 0 ∧ surface(3) ≠ 0 ∧
+             surface(4) ≠ 0 ∧ surface(5) ≠ 0 ∧ surface(6) ≠ 0 ∧ surface(7) ≠ 0 ∧
+             surface(8) ≠ 0 ∧ surface(9) ≠ 0 ∧ surface(10) ≠ 0 ∧ surface(11) ≠ 0 ∧
+             surface(12) ≠ 0 ∧ surface(13) ≠ 0 ∧ surface(14) ≠ 0 ∧ surface(15) ≠ 0)
+
+    operation is_terminal : ℤ → ℤ
+
+    axiom terminal_def :
+        (is_terminal(0) = 1) ⟺
+            (has_won(1) = 1 ∨ has_won(2) = 1 ∨
+             board_full(0) = 1 ∨ reserve(1) = 0 ∨ reserve(2) = 0)
+
+    // =====================================================================
+    // Turn Order
+    // =====================================================================
+
+    operation to_move : ℤ → ℤ   // 1 = White's turn, 2 = Black's turn
+
+    // First move: each player places opponent's flat stone
+    // After first two plies, normal play begins
+    operation ply_count : ℤ → ℤ
+
+    axiom first_move_rule :
+        ∀(n : ℤ). n = 0 →
+            (ply_count(n) ≤ 1 → to_move(n) = 1) ∧
+            (ply_count(n) = 1 → to_move(n) = 2)
+}
+
+// ============================================================================
+// Verification Examples
+// ============================================================================
+
+example "road_mask_column0" {
+    // Column 0: cells 0, 4, 8, 12 → bits 0, 4, 8, 12
+    // 2^0 + 2^4 + 2^8 + 2^12 = 1 + 16 + 256 + 4096 = 4369
+    assert(1 + 16 + 256 + 4096 = 4369)
+}
+
+example "road_mask_column1" {
+    // Column 1: cells 1, 5, 9, 13 → bits 1, 5, 9, 13
+    // 2^1 + 2^5 + 2^9 + 2^13 = 2 + 32 + 512 + 8192 = 8738
+    assert(2 + 32 + 512 + 8192 = 8738)
+}
+
+example "road_mask_column2" {
+    // Column 2: cells 2, 6, 10, 14 → bits 2, 6, 10, 14
+    // 2^2 + 2^6 + 2^10 + 2^14 = 4 + 64 + 1024 + 16384 = 17476
+    assert(4 + 64 + 1024 + 16384 = 17476)
+}
+
+example "road_mask_column3" {
+    // Column 3: cells 3, 7, 11, 15 → bits 3, 7, 11, 15
+    // 2^3 + 2^7 + 2^11 + 2^15 = 8 + 128 + 2048 + 32768 = 34952
+    assert(8 + 128 + 2048 + 32768 = 34952)
+}
+
+example "road_mask_row0" {
+    // Row 0: cells 0, 1, 2, 3 → bits 0, 1, 2, 3
+    // 2^0 + 2^1 + 2^2 + 2^3 = 1 + 2 + 4 + 8 = 15
+    assert(1 + 2 + 4 + 8 = 15)
+}
+
+example "road_mask_row3" {
+    // Row 3: cells 12, 13, 14, 15 → bits 12, 13, 14, 15
+    // 2^12 + 2^13 + 2^14 + 2^15 = 4096 + 8192 + 16384 + 32768 = 61440
+    assert(4096 + 8192 + 16384 + 32768 = 61440)
+}
+
+example "adjacency_count" {
+    // 4×4 grid has 24 orthogonal edges (each pair counted once per direction = 48 directed)
+    // Horizontal: 3 per row × 4 rows = 12 undirected = 24 directed
+    // Vertical: 3 per column × 4 columns = 12 undirected = 24 directed
+    // Total directed: 48
+    assert(3 * 4 + 3 * 4 = 24)
+    assert(24 * 2 = 48)
+}
+
+example "white_road_complete_col0" {
+    // If White controls column 0 (cells 0,4,8,12 all have surface=1),
+    // then road_board = 4369 and road_mask(0) = 4369.
+    // A complete road means the AND equals the mask.
+    // Verify: 4369 is the correct encoding
+    assert(4369 = 1 + 16 + 256 + 4096)
+    // bit 0 of 4369: mod(4369, 2) = 1
+    assert(mod(4369, 2) = 1)
+    // bit 4 of 4369: need integer division. Use: (4369 - mod(4369, 16)) / 16 gives floor.
+    // Simpler: 4369 = 1 + 16 + 256 + 4096, so bits 0,4,8,12 are set.
+    // Verify popcount = 4 by construction:
+    assert(1 + 1 + 1 + 1 = 4)
+}
+
+example "partial_road_3_of_4" {
+    // White has 3 of 4 cells in column 0 (cells 0, 4, 8 but not 12)
+    // road_board(1) has bits 0, 4, 8 set = 1 + 16 + 256 = 273
+    assert(1 + 16 + 256 = 273)
+    // road_mask(0) = 4369 (bits 0, 4, 8, 12)
+    // Overlap: bits 0, 4, 8 → 3 of 4 cells controlled
+    // The missing cell is 12 (bit 12 = 4096)
+    // One placement on cell 12 completes the road
+    assert(273 + 4096 = 4369)
+}
+
+example "road_masks_cover_all_cells" {
+    // The 8 minimal road masks together cover all 16 cells.
+    // N-S masks: 4369, 8738, 17476, 34952
+    // E-W masks: 15, 240, 3840, 61440
+    // Their OR should equal 65535 (all 16 bits set)
+    assert(4369 + 8738 + 17476 + 34952 = 65535)
+    assert(15 + 240 + 3840 + 61440 = 65535)
+}
+
+example "no_mask_overlap_ns" {
+    // N-S masks are disjoint (each column uses different cells)
+    // Column 0 uses bits 0,4,8,12 — Column 1 uses bits 1,5,9,13 — no overlap
+    // Verify by checking sums (disjoint bitmasks sum = OR)
+    assert(4369 + 8738 + 17476 + 34952 = 65535)
+}

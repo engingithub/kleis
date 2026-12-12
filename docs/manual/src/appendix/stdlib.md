@@ -1,6 +1,6 @@
 # Appendix: Standard Library Reference
 
-The Kleis standard library provides 30 files covering mathematics, physics, and computer science.
+The Kleis standard library provides 34 files covering mathematics, physics, and computer science.
 
 ## File Organization
 

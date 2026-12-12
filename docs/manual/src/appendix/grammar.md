@@ -1,19 +1,17 @@
 # Appendix A: Grammar Reference
 
-This appendix provides a reference to Kleis syntax based on the formal grammar specification (v0.99).
+This appendix provides a reference to Kleis syntax based on the formal grammar specification (v1.00).
 
-> **Complete Grammar:** See `docs/grammar/kleis_grammar_v099.md` for the full specification.
+> **Complete Grammar:** See `docs/grammar/kleis_grammar_v100.ebnf` for the full EBNF specification.
 >
-> **v0.99 (Feb 2026):** The grammar is mature. Recent additions include parametric types in quantifiers (v0.98) and `and`/`or`/`not` as ASCII equivalents for `∧`/`∨`/`¬` (v0.97).
+> **v1.00 (May 2026):** Full convergence audit against `kleis_parser.rs`. Added type ascription, tuples, product/forall types, dimension expressions, custom operators (30 Unicode symbols), named arguments, list patterns, set literals, `->` implication, `^T`/`^†` postfix, generic annotations, kind annotations, verify statements, where clauses. See the EBNF file for complete version history.
 
 ## Program Structure
 
 ```ebnf
-program ::= { declaration }
+program ::= { [ annotation ] declaration }
 
 declaration ::= importDecl              // v0.8: Module imports
-              | libraryAnnotation
-              | versionAnnotation
               | structureDef
               | implementsDef
               | dataDef
@@ -38,9 +36,13 @@ import "stdlib/complex.kleis"
 ## Annotations
 
 ```ebnf
-libraryAnnotation ::= "@library" "(" string ")"
-versionAnnotation ::= "@version" "(" string ")"
+annotation ::= "@" identifier [ "(" balancedContent ")" ]
 ```
+
+The parser accepts any `@name(...)` annotation and skips it. Common annotations:
+
+- `@library("stdlib/algebra")` — marks library membership
+- `@version("0.7")` — marks version
 
 Example:
 ```kleis
@@ -72,6 +74,8 @@ data Option(T) = None | Some(value : T)
 ```ebnf
 matchExpr ::= "match" expression "{" matchCases "}"
 
+matchCases ::= matchCase { [ "|" ] matchCase }   // "|" separator is optional
+
 matchCase ::= pattern [ "if" guardExpression ] "=>" expression   // v0.8: guards
 
 pattern ::= basePattern [ "as" identifier ]  // v0.8: as-patterns
@@ -81,9 +85,12 @@ basePattern ::= "_"                              // Wildcard
               | identifier [ "(" patternArgs ")" ]  // Constructor
               | number | string | boolean        // Constant
               | tuplePattern                     // v0.8: Tuple sugar
+              | listPattern                      // v0.98: List sugar
 
 tuplePattern ::= "()"                            // Unit
                | "(" pattern "," pattern { "," pattern } ")"  // Pair, Tuple3, etc.
+
+listPattern ::= "[" [ pattern { "," pattern } ] "]"   // Desugars to Cons/Nil
 ```
 
 Examples:
@@ -102,23 +109,35 @@ match list { Cons(h, t) as whole => process(whole) | Nil => empty }
 ## Structure Definitions
 
 ```ebnf
-structureDef ::= "structure" identifier "(" typeParams ")"
+structureDef ::= "structure" identifier [ "(" typeParams ")" ]
                  [ extendsClause ] [ overClause ]
                  "{" { structureMember } "}"
 
+typeParam ::= identifier [ ":" kindExpr ]   // e.g., T, N: Nat, F: Type → Type
+
 extendsClause ::= "extends" identifier [ "(" typeArgs ")" ]
-overClause ::= "over" "Field" "(" type ")"
+overClause ::= "over" identifier [ "(" typeArgs ")" ]
 
 structureMember ::= operationDecl
                   | elementDecl
                   | axiomDecl
                   | nestedStructure
                   | functionDef
+                  | fieldDecl
+
+elementDecl ::= "element" identifier ":" type
+axiomDecl ::= "axiom" identifier ":" proposition
+nestedStructure ::= "structure" identifier ":" type [ "{" { structureMember } "}" ]
+fieldDecl ::= identifier ":" type
 ```
 
-Example (aspirational - `over` and `extends` not yet implemented):
-```kleis example
-structure VectorSpace(V) over Field(F) extends AbelianGroup(V) {
+> **Note:** The `extends` and `over` clauses may appear in either order.
+> Both `structure Foo(X) extends Bar(X) over Baz(Y)` and
+> `structure Foo(X) over Baz(Y) extends Bar(X)` are valid.
+
+Example:
+```kleis
+structure VectorSpace(V) extends AbelianGroup(V) over Field(F) {
     operation (·) : F × V → V
     
     axiom scalar_distributive : ∀(a : F)(b : F)(v : V).
@@ -130,13 +149,20 @@ structure VectorSpace(V) over Field(F) extends AbelianGroup(V) {
 
 ```ebnf
 implementsDef ::= "implements" identifier "(" typeArgs ")"
-                  [ overClause ]
-                  [ "{" { implMember } "}" ]
+                  [ overClause ] [ whereClause ]
+                  "{" { implMember } "}"
+
+whereClause ::= "where" constraint { "," constraint }
+constraint ::= identifier "(" typeArgs ")"   // e.g., Field(ℝ), Ord(T)
 
 implMember ::= elementImpl | operationImpl | verifyStmt
 
-operationImpl ::= "operation" operatorSymbol "=" implementation
-                | "operation" operatorSymbol "(" params ")" "=" expression
+elementImpl ::= "element" identifier "=" expression
+
+operationImpl ::= "operation" operatorName "=" expression
+                | "operation" operatorName "(" params ")" "=" expression
+
+verifyStmt ::= "verify" identifier     // Verify a named axiom from the structure
 ```
 
 Example:
@@ -152,8 +178,8 @@ implements Ring(ℝ) {
 ## Function Definitions
 
 ```ebnf
-functionDef ::= "define" identifier [ typeAnnotation ] "=" expression
-              | "define" identifier "(" params ")" [ ":" type ] "=" expression
+functionDef ::= "define" operatorName [ ":" type ] "=" expression
+              | "define" operatorName "(" params ")" [ ":" type ] "=" expression
 
 param ::= identifier [ ":" type ]
 ```
@@ -165,26 +191,84 @@ define square(x) = x * x
 define add(x: ℝ, y: ℝ) : ℝ = x + y
 ```
 
+## Operation Declarations
+
+```ebnf
+operationDecl ::= "operation" operatorName ":" type
+
+operatorName ::= identifier
+               | "(" operatorSymbol ")"   // e.g., (+), (×), (⊗)
+
+operatorSymbol ::= "+" | "-" | "*" | "/" | "^" | "×" | "·" | "•"
+                 | "=" | "<" | ">" | "≤" | "≥" | "≠"
+                 | "∧" | "∨" | "¬" | "⟹"
+                 | "∘" | "⊗" | "⊕" | "⊙"
+```
+
+Operation declarations appear at top level or inside structures to declare typed operations without implementation.
+
+## Example Blocks (v0.93)
+
+```ebnf
+exampleBlock ::= "example" string "{" { exampleStatement } "}"
+
+exampleStatement ::= exampleLet
+                   | exampleAssert
+                   | expression [ ";" ]
+
+exampleLet ::= "let" identifier ":" type "=" expression     // Typed with value
+             | "let" identifier ":" type                     // Symbolic (no value)
+             | "let" identifier "=" expression               // Untyped
+
+exampleAssert ::= "assert" "(" expression ")"    // Expression must be equality/comparison
+```
+
+Example:
+```kleis
+example "arithmetic" {
+    let x = 2 + 3
+    assert(x = 5)
+}
+```
+
 ## Type System
 
 ```ebnf
-type ::= primitiveType
-       | parametricType
+type ::= forallType
        | functionType
-       | typeVariable
-       | "(" type ")"
+       | productType
+       | simpleType
+
+simpleType ::= primitiveType
+             | parametricType
+             | typeVariable
+             | "(" type ")"
+             | "(" type "," type { "," type } ")"   // Tuple type
 
 primitiveType ::= "ℝ" | "ℂ" | "ℤ" | "ℕ" | "ℚ"
-                | "Real" | "Complex" | "Integer" | "Nat" | "Rational"
+                | "Real" | "Complex" | "Int" | "Integer"
+                | "Nat" | "Natural" | "Rational"
                 | "Bool" | "String" | "Unit"
 
 parametricType ::= identifier "(" typeArgs ")"
                  | "BitVec" "(" number ")"      // Fixed-size bit vectors
 
-functionType ::= type "→" type | type "->" type
+functionType ::= productType "→" functionType   // Right-associative
+               | productType "->" functionType
 
-typeAlias ::= "type" identifier "=" type
+productType ::= simpleType "×" productType      // Right-associative
+              | simpleType
+
+forallType ::= ("∀" | "forall") "(" typeParams ")" "." type
+
+typeAlias ::= "type" identifier [ "(" typeAliasParams ")" ] "=" type
+
+typeAliasParam ::= identifier [ ":" kindExpr ]
+kindExpr ::= kindAtom [ ("→" | "->") kindExpr ]   // Right-associative
+kindAtom ::= "Type" | "Nat" | "String" | "(" kindExpr ")"
 ```
+
+Type arguments can include dimension expressions: `Matrix(m+1, n*2, T)` where arithmetic in type positions is parsed as dimension expressions.
 
 Examples:
 ```kleis
@@ -192,7 +276,12 @@ Examples:
 Vector(3)            // Parameterized type
 ℝ → ℝ               // Function type
 (ℝ → ℝ) → ℝ         // Higher-order function
+ℝ × ℝ               // Product type
+(ℝ, ℝ, ℝ)           // Tuple type (desugars to Product)
+∀(n : ℕ). Vector(n) → ℝ  // Forall type (dependent)
+Matrix(m+1, n*2, ℝ)  // Dimension expressions in type args
 type RealFunc = ℝ → ℝ  // Type alias
+type Functor(F: Type → Type) = F  // With kind annotation
 ```
 
 ## Expressions
@@ -205,6 +294,10 @@ expression ::= primary
              | expression infixOp expression
              | expression "(" [ arguments ] ")"
              | "[" [ expressions ] "]"           // List literal
+             | "{" [ expressions ] "}"           // Set literal
+             | "()"                              // Unit
+             | "(" expression "," expression { "," expression } ")"  // Tuple
+             | expression ":" type               // Type ascription
              | lambda
              | letBinding
              | conditional
@@ -212,15 +305,28 @@ expression ::= primary
 primary ::= identifier | number | string
           | "(" expression ")"
 
+arguments ::= positionalArgs [ "," namedArgs ]
+            | namedArgs
+positionalArgs ::= expression { "," expression }
+namedArgs ::= namedArg { "," namedArg }
+namedArg ::= identifier "=" expression   // Named argument (key = value)
+
 // Note: Greek letters (π, φ, etc.) are valid identifiers, not special constants.
 // Use import "stdlib/prelude.kleis" for predefined constants like pi, e, i.
 ```
 
+Tuple expressions desugar: `(a, b)` → `Pair(a, b)`, `(a, b, c)` → `Tuple3(a, b, c)`, `(a, b, c, d)` → `Tuple4(a, b, c, d)`.
+
+Named arguments desugar into a `record(field("key", value), ...)` appended to positional args.
+
 ## Lambda Expressions
 
 ```ebnf
-lambda ::= "λ" params "." expression
-         | "lambda" params "." expression
+lambda ::= ("λ" | "lambda") lambdaParams "." expression
+
+lambdaParam ::= identifier                      // Untyped: x
+              | "(" identifier ":" type ")"     // Typed: (x : ℝ)
+lambdaParams ::= lambdaParam { lambdaParam }    // One or more
 ```
 
 Examples:
@@ -264,11 +370,14 @@ if x > 0 then x else -x
 ## Quantifiers
 
 ```ebnf
-forAllProp ::= ("∀" | "forall") variables [ whereClause ] "." proposition
-existsProp ::= ("∃" | "exists") variables [ whereClause ] "." proposition
+forAllProp ::= ("∀" | "forall") varGroups [ whereClause ] "." proposition
+existsProp ::= ("∃" | "exists") varGroups [ whereClause ] "." proposition
 
-varDecl ::= identifier [ ":" type ]
-          | "(" identifier { identifier } ":" type ")"
+varGroups ::= varGroup { varGroup }             // Multiple groups can be chained
+varGroup ::= "(" varDecls ")"                   // e.g., (x y z : ℝ)
+
+varDecls ::= varDecl { "," varDecl }            // Comma-separated type groups
+varDecl ::= identifier { identifier } ":" type  // e.g., x y z : ℝ or f : ℝ → ℝ
 
 // Note: "x ∈ type" syntax is NOT implemented. Use "x : type" instead.
 
@@ -280,6 +389,8 @@ Examples:
 ∀(x : ℝ). x + 0 = x
 ∃(x : ℤ). x * x = 4
 ∀(a : ℝ)(b : ℝ) where a ≠ 0 . a * (1/a) = 1
+∀(x y z : ℝ). (x + y) + z = x + (y + z)
+∀(f : ℝ → ℝ, g : ℝ → ℝ). compose(f, g) = λ x . f(g(x))
 ```
 
 ## v0.9 Enhancements
@@ -378,7 +489,6 @@ Kleis uses Mathematica-style notation for calculus operations:
 // Derivatives (function calls)
 D(f, x)              // Partial derivative ∂f/∂x
 D(f, x, y)           // Mixed partial ∂²f/∂x∂y
-D(f, {x, n})         // nth derivative ∂ⁿf/∂xⁿ
 Dt(f, x)             // Total derivative df/dx
 
 // Integrals
@@ -400,7 +510,7 @@ Derivatives use function call syntax: `D(f, x)` for partial derivatives and `Dt(
 ### Prefix Operators
 
 ```ebnf
-prefixOp ::= "-" | "¬" | "∇" | "∫" | "∬" | "∭" | "∮" | "∯"
+prefixOp ::= "-" | "¬" | "not" | "∇" | "∫" | "∬" | "∭" | "∮" | "∯"
 ```
 
 > **Note:** `√` is NOT a prefix operator. Use `sqrt(x)` function instead.
@@ -408,36 +518,57 @@ prefixOp ::= "-" | "¬" | "∇" | "∫" | "∬" | "∭" | "∮" | "∯"
 ### Postfix Operators
 
 ```ebnf
-postfixOp ::= "!" | "ᵀ" | "^T" | "†"
+postfixOp ::= "!" | "ᵀ" | "†" | "^T" | "^†"
 ```
 
-> **Note:** `*` (conjugate) and `^†` are NOT implemented as postfix operators.
+> **Note:** `^T` is an ASCII equivalent of Unicode `ᵀ` (transpose). It is recognized
+> only when `T` is not part of a longer identifier (e.g., `A^T` is transpose, but
+> `A^Tensor` is exponentiation). Similarly, `^†` is the ASCII form of the dagger operator.
+>
+> **Note:** `*` (conjugate) is NOT implemented as a postfix operator.
+
+### Custom Infix Operators
+
+```ebnf
+customOp ::= "•" | "∘" | "∗" | "⋆" | "⊗" | "⊕" | "⊙" | "⊛" | "⊘" | "⊚"
+           | "⊝" | "⊞" | "⊟" | "⊠" | "⊡" | "⨀" | "⨁" | "⨂" | "⨃" | "⨄"
+           | "⊓" | "⊔" | "⊎" | "⊍" | "∪" | "∩" | "⋃" | "⋂" | "△" | "▽"
+```
+
+These Unicode math symbols are parsed as binary infix operators at arithmetic precedence (level 7). Their semantics are defined by `operation` declarations in structures.
 
 ### Infix Operators (by precedence, low to high)
 
 | Precedence | Operators | Associativity |
 |------------|-----------|---------------|
 | 1 | `↔` `⇔` `⟺` (biconditional) | Left |
-| 2 | `→` `⇒` `⟹` (implication) | Right |
+| 2 | `→` `⇒` `⟹` `->` (implication) | Right |
 | 3 | `∨` or `or` (logical or) | Left |
 | 4 | `∧` or `and` (logical and) | Left |
 | 5 | `¬` or `not` (prefix not) | Prefix |
-| 6 | `=` `==` `≠` `!=` `<` `>` `≤` `<=` `≥` `>=` | Non-assoc |
-| 7 | `+` `-` | Left |
+| 6 | `=` `==` `≠` `!=` `<` `>` `≤` `<=` `≥` `>=` `∈` `∉` `⊂` `⊆` `⊃` `⊇` | Non-assoc |
+| 7 | `+` `-` and custom operators (`•` `⊗` `⊕` `∘` etc.) | Left |
 | 8 | `*` `×` `/` `·` | Left |
 | 9 | `^` | Right |
 | 10 | `-` (unary) | Prefix |
-| 11 | Postfix (`!`, `ᵀ`, `^T`, `†`) | Postfix |
+| 11 | Postfix (`!`, `ᵀ`, `†`, `^T`, `^†`) | Postfix |
 | 12 | Function application | Left |
 
 > **Note (v0.97):** `and`, `or`, `not` now work as ASCII equivalents for `∧`, `∨`, `¬` in all expression contexts.
 >
-> **Note:** Set operators use function-call syntax:
-> - `x ∈ S` → `in_set(x, S)`
-> - `x ∉ S` → `¬in_set(x, S)`
-> - `A ⊆ B` → `subset(A, B)`
-> - `A ⊂ B` → `proper_subset(A, B)`
-> - `≈` and `≡` are not implemented
+> **Note:** `->` works as ASCII equivalent of `→` for implication in both expressions and type annotations.
+>
+> **Note:** Set operators work as both infix and function calls:
+> - `x ∈ S` or `in_set(x, S)` for membership
+> - `x ∉ S` or `not_in_set(x, S)` for non-membership
+> - `A ⊆ B` or `subset(A, B)` for subset
+> - `A ⊂ B` or `proper_subset(A, B)` for proper subset
+> - `A ⊇ B` or `superset(A, B)` for superset
+> - `A ⊃ B` or `proper_superset(A, B)` for proper superset
+>
+> **Note:** Custom Unicode math operators (`•`, `∘`, `⊗`, `⊕`, `⊙`, `⊛`, `⊘`, `⊚`, `⊝`, `⊞`, `⊟`, `⊠`, `⊡`, `⨀`, `⨁`, `⨂`, `⨃`, `⨄`, `⊓`, `⊔`, `⊎`, `⊍`, `∪`, `∩`, `⋃`, `⋂`, `△`, `▽`) are parsed as binary infix operators at arithmetic precedence. Their semantics come from `operation` declarations in structures.
+>
+> **Note:** `≈` and `≡` are not yet implemented as operators.
 
 ## Comments
 
@@ -454,7 +585,7 @@ blockComment ::= "/*" { any character } "*/"
 |---------|-------|-------------|
 | `∀` | `forall` | Universal quantifier |
 | `∃` | `exists` | Existential quantifier |
-| `→` | `->` | Function type / implies |
+| `→` | `->` | Function type (in type annotations); implication (in expressions) |
 | `×` | — | Product type (Unicode only; `*` is multiplication) |
 | `∧` | `and` | Logical and (**v0.97**: `and` works everywhere) |
 | `∨` | `or` | Logical or (**v0.97**: `or` works everywhere) |
@@ -462,12 +593,18 @@ blockComment ::= "/*" { any character } "*/"
 | `≤` | `<=` | Less or equal |
 | `≥` | `>=` | Greater or equal |
 | `≠` | `!=` | Not equal |
-| `ℕ` | `Nat` | Natural numbers |
-| `ℤ` | `Int` | Integers |
+| `ℕ` | `Nat` / `Natural` | Natural numbers |
+| `ℤ` | `Int` / `Integer` | Integers |
 | `ℚ` | `Rational` | Rational numbers |
 | `ℝ` | `Real` | Real numbers |
 | `ℂ` | `Complex` | Complex numbers |
 | `λ` | `lambda` | Lambda |
+| `ᵀ` | `^T` | Transpose (postfix) |
+| `†` | `^†` | Dagger/adjoint (postfix) |
+| `∈` | `in_set(x, S)` | Set membership (infix or function) |
+| `∉` | `not_in_set(x, S)` | Not in set (infix or function) |
+| `⊆` | `subset(A, B)` | Subset (infix or function) |
+| `⊂` | `proper_subset(A, B)` | Proper subset (infix or function) |
 
 > **Note:** `*` is the multiplication operator in expressions, not an ASCII equivalent for `×` in product types. Use Unicode `×` for product types like `Int × Int → Int`.
 
@@ -485,12 +622,21 @@ integer ::= digit { digit }
 decimal ::= digit { digit } "." { digit }
 scientific ::= decimal ("e" | "E") ["+"|"-"] digit { digit }
 
-string ::= '"' { character } '"'
+string ::= '"' { stringChar } '"'
+stringChar ::= escapeSeq | anyCharExceptQuoteOrBackslash
+escapeSeq ::= "\\" ("n" | "t" | '"' | "\\")
 
-letter ::= "a".."z" | "A".."Z" | greekLetter
+letter ::= "a".."z" | "A".."Z" | greekLetter | unicodeAlphabetic
 digit ::= "0".."9"
 
 greekLower ::= "α" | "β" | "γ" | "δ" | "ε" | "ζ" | "η" | "θ"
              | "ι" | "κ" | "λ" | "μ" | "ν" | "ξ" | "ο" | "π"
              | "ρ" | "σ" | "τ" | "υ" | "φ" | "χ" | "ψ" | "ω"
+
+greekUpper ::= "Α" | "Β" | "Γ" | "Δ" | "Ε" | "Ζ" | "Η" | "Θ"
+             | "Ι" | "Κ" | "Λ" | "Μ" | "Ν" | "Ξ" | "Ο"
+             | "Ρ" | "Τ" | "Υ" | "Φ" | "Χ" | "Ψ" | "Ω"
+// Note: Σ and Π are reserved for big operators (sum, product)
+
+greekLetter ::= greekLower | greekUpper
 ```

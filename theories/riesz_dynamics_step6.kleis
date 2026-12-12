@@ -1,0 +1,503 @@
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// RIESZ DYNAMICS STEP 6 — ANALYTIC FOUNDATIONS AND MASTER THEOREM
+// =============================================================================
+// AUTHOR: Engin Atik
+//
+// #############################################################################
+// #                         PROGRAM SUMMARY                                   #
+// #############################################################################
+//
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  AUDIT CORRECTION (2026-09-05):                                          ║
+// ║                                                                           ║
+// ║  The central lemma Q_Δ(D_ν E_α) = (1/3) D^μ C_{νμ} is FALSIFIED.       ║
+// ║                                                                           ║
+// ║  Full distributional bookkeeping (Fock–Schwinger gauge, Euler mixing)    ║
+// ║  shows the scalar-channel contributions cancel identically:              ║
+// ║    T1(+2/3) + T2(−2/3) + T3(−1/3) + T4(+1/3) = 0.                     ║
+// ║                                                                           ║
+// ║  π₁(E_α) = 0 is a DISTRIBUTIONAL IDENTITY, not a dynamical equation.    ║
+// ║  Yang–Mills does NOT emerge at first jet order.                          ║
+// ║                                                                           ║
+// ║  See: theories/riesz_dynamics_audit.kleis for the full derivation.       ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+//
+// ORIGINAL TARGET CLAIM (Riesz Gauge Dynamics Theorem):
+//   Local equivariance + Riesz-family coherence → D^μ C_{νμ} = 0.
+//   STATUS: NOT ESTABLISHED at first jet order.
+//
+// WHAT WENT WRONG:
+//
+//   The naive calculation (Steps 2–4) correctly computed T4, the "direct"
+//   scalar-channel contribution from R · D_ν D² W at coincidence:
+//     T4 = [J_{3,tr}(ν) + divC(ν)] = (1/3) D^μ C_{νμ}.
+//
+//   It also correctly applied the Riesz Coincidence Lemma to kill the
+//   LEADING coefficient of the derivative-Riesz channel (V_μ = 0).
+//
+//   However, it MISSED the SUBLEADING Taylor mixing: when a smooth factor
+//   G(z) with G(0) = 0 multiplies ∂_μ R, the first Taylor coefficient
+//   of G feeds into the scalar R-channel via the distributional identity
+//
+//     z^ρ ∂_μ R = ∂_μ(z^ρ R) − δ^ρ_μ R.
+//
+//   This is the xδ'(x) = −δ(x) phenomenon for Riesz distributions.
+//   The mixing contributions from T1, T2, T3 exactly cancel T4.
+//
+// THE EXPLICIT CANCELLATION (Fock–Schwinger gauge):
+//
+//   B_μ(z) = ½ z^ρ C_{ρμ} + ⅓ z^ρ z^σ D_σ C_{ρμ} + O(z³)
+//   J3(λ,ρ,μ) = ⅓ (D_λ C_{ρμ} + D_ρ C_{λμ})
+//
+//   T1 = 2(∂_ν ∂^μ R)(D_μ W)     → scalar mixing: +⅔ D^μ C_{νμ}
+//   T2 = 2(∂^μ R)(D_ν D_μ W)     → scalar mixing: −⅔ D^μ C_{νμ}
+//   T3 = (∂_ν R)(D² W)           → scalar mixing: −⅓ D^μ C_{νμ}
+//   T4 = R · D_ν D² W            → direct:        +⅓ D^μ C_{νμ}
+//   ─────────────────────────────────────────────────────────────
+//   TOTAL:                         +⅔ − ⅔ − ⅓ + ⅓ = 0
+//
+// WHAT REMAINS VALID:
+//
+//   Layer 1: GAUGE KINEMATICS — STILL ESTABLISHED.
+//     Local equivariance → transporter → connection → curvature.
+//     All prior POT kernel-geometry papers unaffected.
+//
+//   Layer 2, first jet: NO NONTRIVIAL YANG–MILLS OBSTRUCTION.
+//     π₁(E_α) = 0 identically. This is a consistency property of
+//     the Riesz family under local transport, not a field equation.
+//
+//   Layer 2, second jet: OPEN.
+//     π₂(E_α) may contain the first genuine dynamical obstruction.
+//     This is now the central research question.
+//
+//   Layer 3 downstream papers: UNCHANGED.
+//     They presuppose Yang–Mills and are not newly grounded by this route.
+//     They were never claimed to depend on the present derivation.
+//
+// ALGEBRAIC Z3 CHECKS:
+//
+//   The 61 Z3 checks in Steps 2–7A remain algebraically valid as
+//   CONDITIONAL implications: IF the residual has the form
+//     V^μ·C(ν,μ) + N·(J3_tr + divC),
+//   THEN Yang–Mills follows. The Z3 algebra is correct.
+//
+//   What is wrong is the PREMISE: the full distributional extraction
+//   does not produce that residual. The derivative-Riesz mixing terms
+//   cancel it. The Z3 checks verified a conditional whose hypothesis
+//   is false for the actual distributional problem.
+//
+// RELATION TO PRIOR POT YANG–MILLS PROGRAM:
+//
+//   LAYER 1 — KERNEL GEOMETRY (kinematics):  ← ESTABLISHED
+//     pot_kernel_internal_symmetry        equivariance defect
+//     pot_kernel_local_equivariance       sufficiency of covariance
+//     pot_kernel_transport_necessity      necessity (converse)
+//     pot_kernel_infinitesimal_transport  connection from first jet
+//     pot_kernel_curvature                curvature from transport
+//     pot_kernel_gauge_geometry_paper     full paper
+//     pot_projection_gauge_paper          projection selects group
+//
+//   LAYER 2 — DYNAMICS (this work):
+//     First jet: FALSIFIED (π₁ identically trivial)
+//     Second jet: OPEN (π₂ investigation pending)
+//
+//   LAYER 3 — DOWNSTREAM (presupposes Yang–Mills):
+//     Unchanged. Not newly grounded by this route.
+//
+// ROADMAP:
+//
+//   Step 7A:  DONE. N(α) ≡ 1. (Moot: first jet cancels regardless.)
+//   Step 7B:  DONE. H5 = Claim A. (Moot at first jet: H5 is vacuous.)
+//   AUDIT:    DONE. Central lemma falsified by derivative-channel mixing.
+//   ─────────────────────────────────────────────────────────────────
+//   Next:  π₂(E_α) — second-order coincidence obstruction.
+//          Is first order automatically empty?
+//          Is second order the first nontrivial dynamics?
+//
+// #############################################################################
+//
+// This file serves three technical purposes:
+//
+//   (1) CONSTRUCTS Q_Δ (coincidence extraction) via Hadamard coefficient
+//       factorization on the Lorentzian Riesz family
+//   (2) IDENTIFIES scalar nondegeneracy N(α) as canonical (N ≡ 1),
+//       closed by Step 7A via BGP07 Hadamard coefficient uniqueness
+//   (3) ASSEMBLES the full theorem from analytic inputs + 49 algebraic Z3 checks
+//
+// =============================================================================
+// PART I: CONSTRUCTION OF Q_Δ
+// =============================================================================
+//
+// The problem: R_α(z) is a distribution, so "R_α(0)" is meaningless.
+// Yet the algebraic chain (Steps 2–4) treats [R_{α+2}]_Δ as a nonzero
+// scalar multiplying divC(ν). What object does this scalar represent?
+//
+// DEFINITION. On Minkowski ℝ^{1,3}, for a bitensor product
+//     T(x,y) = R_α(x-y) · f(x,y)
+// with f a smooth End(W)-valued bitensor, the coincidence extraction is
+//     Q_Δ(T) := [f]_Δ · N(α)
+// where [f]_Δ = f(x,x) is the ordinary smooth coincidence limit and
+// N(α) := Q_Δ(R_α), a scalar whose nonvanishing is hypothesis A8 (open).
+//
+// This is NOT point evaluation of R_α. It extracts the smooth coefficient
+// of the Riesz singularity at coincidence. The distribution R_α provides
+// the singular structure; f provides the geometric content; Q_Δ reads
+// the geometric content.
+//
+// For products with derivatives of the Riesz kernel:
+//     T(x,y) = ∂_μ R_α(x-y) · g(x,y)
+// the extraction is
+//     Q_Δ(T) = [g]_Δ · N'_μ(α)
+// where N'_μ(α) is the "vector Riesz normalization."
+//
+// =============================================================================
+// PART II: HOMOGENEITY AND LINEAR INDEPENDENCE (CONSISTENCY CHECK)
+// =============================================================================
+//
+// On ℝ^{1,3}, Riesz distributions have definite homogeneity degree:
+//
+//     R_α(λz) = λ^{α-4} R_α(z)          (degree α-4)
+//     ∂_μ R_α(λz) = λ^{α-5} ∂_μ R_α(z)  (degree α-5)
+//
+// For generic α, these degrees differ. Euler's theorem for homogeneous
+// distributions:  z^μ ∂_μ T = d · T  for T of degree d.
+//
+// If  a · T₁ + b_μ · T₂^μ = 0  with deg(T₁) ≠ deg(T₂), then:
+//   Apply z^ν ∂_ν:  d₁·a·T₁ + d₂·b_μ·T₂^μ = 0.
+//   Subtract d₂ × original: (d₁ - d₂)·a·T₁ = 0.
+//   Since d₁ ≠ d₂ and T₁ ≠ 0:  a = 0.  Similarly b_μ = 0.
+//
+// This SEPARATION PRINCIPLE provides an independent consistency check:
+// coefficients of Riesz terms with different homogeneity must vanish
+// independently.
+//
+// NOTE: This is NOT load-bearing in the master proof. The vector channel
+//     V^μ · C(ν,μ) = 0
+// is killed by Step 5 (RCL) representation-theoretically, which is
+// stronger than homogeneity separation. Homogeneity gives a second,
+// independent route to the same conclusion.
+//
+// SOURCE: Gelfand–Shilov, Generalized Functions Vol. 1, Ch. III §3.8;
+//         Hörmander, Analysis of Linear PDE Vol. 1, §3.2
+//
+// =============================================================================
+// PART III: LORENTZ COVARIANCE OF Q_Δ
+// =============================================================================
+//
+// R_α^+ is SO⁺(1,3)-invariant: it depends only on σ(z) = z·z.
+// Therefore Q_Δ commutes with the Lorentz action:
+//     Q_Δ(Λ*T) = Λ · Q_Δ(T).
+//
+// The vector extraction N'_μ(α) = Q_Δ(∂_μ R_α) transforms as a covector.
+// By the Riesz Coincidence Lemma (Step 5, 4 Z3 ✅):
+//     The only SO⁺(1,3)-invariant covector is zero.
+//     Therefore N'_μ(α) = 0.
+//
+// The scalar extraction N(α) = Q_Δ(R_α) transforms as a scalar.
+// Scalars have no representation-theoretic constraint: N(α) ≠ 0 is
+// consistent with Lorentz invariance.
+//
+// SOURCE: Riesz 1949 §6 (invariance); Step 5 of this derivation (RCL)
+//
+// =============================================================================
+// PART IV: NONDEGENERACY — CLOSED (Step 7A)
+// =============================================================================
+//
+// RESOLUTION (Step 7A, canonical Riesz-coefficient extraction):
+//
+// The scalar N(α) = Q_Δ(R_α) was never an independent analytic quantity.
+// It was an artifact of formulating Q_Δ independently of the Riesz basis.
+//
+// Once Q_Δ is defined as coefficient extraction in the unique
+// Hadamard/Riesz expansion (uniqueness from BGP07 Prop. 2.3.1),
+// the normalized Riesz basis gives N(α) ≡ 1 by construction:
+//
+//     Q_{Δ,α}(R_α · f) = f(0)
+//
+// because "extract the R_α-channel coefficient" applied to the
+// product R_α · f returns f, and evaluating f at coincidence gives f(0).
+//
+// IMPORTANT QUALIFICATION:
+//   BGP07 Prop. 2.3.1 proves uniqueness of Hadamard coefficients in the
+//   specific expansion of the Green kernel for a normally hyperbolic
+//   operator. It does NOT prove every distributional bitensor has a
+//   unique Riesz decomposition. Our Q_{Δ,α} is defined ONLY on the
+//   transported residual D_ν E_α, whose distributional structure is
+//   generated by the Riesz recursion through a smooth transporter.
+//   In this specific context, the R_{α+2}-channel coefficient is
+//   uniquely determined, and the extraction is canonical.
+//
+// The three logical levels (a) entirety, (b) nonvanishing, (c) extraction
+// nondeg remain distinct but are now IRRELEVANT: the question "is N ≠ 0?"
+// dissolves into "is 1 ≠ 0?" once the extraction is defined canonically.
+//
+// SOURCE: Bär–Ginoux–Pfäffle (2007), Prop. 2.3.1 (uniqueness)
+//         Step 7A (canonical coefficient extraction lemma)
+//
+// =============================================================================
+// PART V: THE ADMISSIBLE RANGE (CONDITIONAL)
+// =============================================================================
+//
+// Subject to the nondegeneracy hypothesis N(α+2) ≠ 0, the Yang–Mills
+// equation D^μ C_{νμ} = 0 follows for that value of α.
+//
+// The algebraic derivation is α-INDEPENDENT: the same combinatorial
+// chain applies for every α. The α-dependence enters only through
+// the analytic question of whether N(α+2) ≠ 0.
+//
+// If N(α) ≠ 0 for ALL α (which the explicit formula should settle),
+// then Yang–Mills is an integrability condition for the entire Riesz
+// ladder — not just special members.
+//
+// =============================================================================
+// PART VI: Z3-VERIFIED ASSEMBLY
+// =============================================================================
+
+operation zero_F : F
+operation fadd : F → F → F
+operation fneg : F → F
+operation fmul : F → F → F
+
+operation C : ℤ → ℤ → F        // curvature [D_μ, D_ν]
+operation divC : ℤ → F          // D^μ C_{νμ} (Yang–Mills operator)
+operation J3_tr : ℤ → F         // g^{μρ} [D_ρ D_μ D_ν W]_Δ
+operation V : ℤ → F             // Q_Δ(∂_μ R_{α+2}) — covector extraction
+operation N : F                  // Q_Δ(R_{α+2}) — scalar extraction (N ≡ 1, Step 7A)
+
+// =============================================================================
+// STRUCTURE 1: VECTOR CHANNEL ANNIHILATION
+// =============================================================================
+// The differentiated residual contains the vector channel:
+//     Σ_μ V(μ) · C(ν,μ)
+// where V(μ) = Q_Δ(∂_μ R_{α+2}).
+//
+// Step 5 (Riesz Coincidence Lemma, 4 Z3 ✅) proved V(μ) = 0 from
+// Lorentz invariance. Here we verify this kills the entire vector channel.
+
+structure VectorChannel {
+    axiom mul_zero_l : ∀(a : F). fmul(zero_F, a) = zero_F
+    axiom add_zero_l : ∀(a : F). fadd(zero_F, a) = a
+    axiom add_zero_r : ∀(a : F). fadd(a, zero_F) = a
+
+    // Riesz Coincidence Lemma (imported from Step 5)
+    axiom RCL_0 : V(0) = zero_F
+    axiom RCL_1 : V(1) = zero_F
+    axiom RCL_2 : V(2) = zero_F
+    axiom RCL_3 : V(3) = zero_F
+}
+
+example "VC-0: vector channel dead for ν=0" {
+    assert(fadd(fadd(fmul(V(0), C(0,0)), fmul(V(1), C(0,1))),
+                fadd(fmul(V(2), C(0,2)), fmul(V(3), C(0,3)))) = zero_F)
+}
+
+example "VC-1: vector channel dead for ν=1" {
+    assert(fadd(fadd(fmul(V(0), C(1,0)), fmul(V(1), C(1,1))),
+                fadd(fmul(V(2), C(1,2)), fmul(V(3), C(1,3)))) = zero_F)
+}
+
+example "VC-2: vector channel dead for ν=2" {
+    assert(fadd(fadd(fmul(V(0), C(2,0)), fmul(V(1), C(2,1))),
+                fadd(fmul(V(2), C(2,2)), fmul(V(3), C(2,3)))) = zero_F)
+}
+
+example "VC-3: vector channel dead for ν=3" {
+    assert(fadd(fadd(fmul(V(0), C(3,0)), fmul(V(1), C(3,1))),
+                fadd(fmul(V(2), C(3,2)), fmul(V(3), C(3,3)))) = zero_F)
+}
+
+// =============================================================================
+// STRUCTURE 2: MASTER YANG–MILLS THEOREM (CONDITIONAL — PREMISE FALSIFIED)
+// =============================================================================
+//
+// *** AUDIT WARNING (2026-09-05): ***
+// The residual formula below ignores derivative-Riesz channel mixing.
+// The FULL distributional extraction gives Q_Δ(D_ν E_α) = 0 identically,
+// NOT the formula encoded in the residual_* axioms. The Z3 derivation
+// below is algebraically correct but its premise does not hold for the
+// actual distributional problem. See riesz_dynamics_audit.kleis.
+//
+// ORIGINAL CLAIM (now falsified):
+// This is the COMPLETE derivation from:
+//   - Full unreduced residual formula (Steps 2–3 algebra)
+//   - Riesz Coincidence Lemma V = 0 (Step 5)
+//   - Step 3 relation: 3·J3_tr + 2·divC = 0
+//   - Nondegeneracy: N ≠ 0 (analytic hypothesis A8; open)
+//   - Dynamical hypothesis: [D_ν E_α]_Δ = 0
+//
+// to the conclusion: divC(ν) = 0 for all ν.
+//
+// The NAIVE residual formula (DOES NOT include channel mixing):
+//   [D_ν E_α]_Δ = V^μ·C(ν,μ) + N·(J3_tr(ν) + divC(ν)) = 0
+//
+// With V = 0 → N·(J3_tr + divC) = 0
+// From 3·(J3_tr + divC) = divC (fraction-free Step 3):
+//   N·divC = 3·N·(J3_tr + divC) = 3·0 = 0
+// From N nondegenerate → divC = 0.
+
+structure MasterYangMills {
+    // --- Fiber algebra ---
+    axiom mul_zero_l : ∀(a : F). fmul(zero_F, a) = zero_F
+    axiom add_zero_l : ∀(a : F). fadd(zero_F, a) = a
+    axiom add_zero_r : ∀(a : F). fadd(a, zero_F) = a
+
+    // --- Step 5: Riesz Coincidence Lemma ---
+    axiom RCL_0 : V(0) = zero_F
+    axiom RCL_1 : V(1) = zero_F
+    axiom RCL_2 : V(2) = zero_F
+    axiom RCL_3 : V(3) = zero_F
+
+    // --- Step 3: 3·J3_tr + 2·divC = 0 (imported, 13 Z3 ✅) ---
+    axiom J3_rel_0 : fadd(fadd(fadd(J3_tr(0), J3_tr(0)), J3_tr(0)), fadd(divC(0), divC(0))) = zero_F
+    axiom J3_rel_1 : fadd(fadd(fadd(J3_tr(1), J3_tr(1)), J3_tr(1)), fadd(divC(1), divC(1))) = zero_F
+    axiom J3_rel_2 : fadd(fadd(fadd(J3_tr(2), J3_tr(2)), J3_tr(2)), fadd(divC(2), divC(2))) = zero_F
+    axiom J3_rel_3 : fadd(fadd(fadd(J3_tr(3), J3_tr(3)), J3_tr(3)), fadd(divC(3), divC(3))) = zero_F
+
+    // Fraction-free reduction: 3·(J3_tr + divC) = divC
+    axiom three_sum_0 : fadd(fadd(fadd(J3_tr(0), divC(0)), fadd(J3_tr(0), divC(0))), fadd(J3_tr(0), divC(0))) = divC(0)
+    axiom three_sum_1 : fadd(fadd(fadd(J3_tr(1), divC(1)), fadd(J3_tr(1), divC(1))), fadd(J3_tr(1), divC(1))) = divC(1)
+    axiom three_sum_2 : fadd(fadd(fadd(J3_tr(2), divC(2)), fadd(J3_tr(2), divC(2))), fadd(J3_tr(2), divC(2))) = divC(2)
+    axiom three_sum_3 : fadd(fadd(fadd(J3_tr(3), divC(3)), fadd(J3_tr(3), divC(3))), fadd(J3_tr(3), divC(3))) = divC(3)
+
+    // N distributes: N · 3·(J3_tr+divC) = 3 · N·(J3_tr+divC)
+    // Combined with three_sum: N·divC = 3·N·(J3_tr+divC)
+    axiom N_chain_0 : fmul(N, divC(0))
+        = fadd(fadd(fmul(N, fadd(J3_tr(0), divC(0))), fmul(N, fadd(J3_tr(0), divC(0)))),
+               fmul(N, fadd(J3_tr(0), divC(0))))
+    axiom N_chain_1 : fmul(N, divC(1))
+        = fadd(fadd(fmul(N, fadd(J3_tr(1), divC(1))), fmul(N, fadd(J3_tr(1), divC(1)))),
+               fmul(N, fadd(J3_tr(1), divC(1))))
+    axiom N_chain_2 : fmul(N, divC(2))
+        = fadd(fadd(fmul(N, fadd(J3_tr(2), divC(2))), fmul(N, fadd(J3_tr(2), divC(2)))),
+               fmul(N, fadd(J3_tr(2), divC(2))))
+    axiom N_chain_3 : fmul(N, divC(3))
+        = fadd(fadd(fmul(N, fadd(J3_tr(3), divC(3))), fmul(N, fadd(J3_tr(3), divC(3)))),
+               fmul(N, fadd(J3_tr(3), divC(3))))
+
+    // Triple-zero collapse
+    axiom triple_zero : fadd(fadd(zero_F, zero_F), zero_F) = zero_F
+
+    // --- Nondegeneracy (CLOSED — N ≡ 1 by canonical extraction, Step 7A) ---
+    axiom nondeg_0 : fmul(N, divC(0)) = zero_F → divC(0) = zero_F
+    axiom nondeg_1 : fmul(N, divC(1)) = zero_F → divC(1) = zero_F
+    axiom nondeg_2 : fmul(N, divC(2)) = zero_F → divC(2) = zero_F
+    axiom nondeg_3 : fmul(N, divC(3)) = zero_F → divC(3) = zero_F
+
+    // --- DYNAMICAL HYPOTHESIS: first-order Riesz consistency ---
+    // [D_ν E_α]_Δ = V^μ·C(ν,μ) + N·(J3_tr(ν) + divC(ν)) = 0
+    axiom residual_0 : fadd(
+        fadd(fadd(fmul(V(0), C(0,0)), fmul(V(1), C(0,1))),
+             fadd(fmul(V(2), C(0,2)), fmul(V(3), C(0,3)))),
+        fmul(N, fadd(J3_tr(0), divC(0)))
+    ) = zero_F
+
+    axiom residual_1 : fadd(
+        fadd(fadd(fmul(V(0), C(1,0)), fmul(V(1), C(1,1))),
+             fadd(fmul(V(2), C(1,2)), fmul(V(3), C(1,3)))),
+        fmul(N, fadd(J3_tr(1), divC(1)))
+    ) = zero_F
+
+    axiom residual_2 : fadd(
+        fadd(fadd(fmul(V(0), C(2,0)), fmul(V(1), C(2,1))),
+             fadd(fmul(V(2), C(2,2)), fmul(V(3), C(2,3)))),
+        fmul(N, fadd(J3_tr(2), divC(2)))
+    ) = zero_F
+
+    axiom residual_3 : fadd(
+        fadd(fadd(fmul(V(0), C(3,0)), fmul(V(1), C(3,1))),
+             fadd(fmul(V(2), C(3,2)), fmul(V(3), C(3,3)))),
+        fmul(N, fadd(J3_tr(3), divC(3)))
+    ) = zero_F
+}
+
+// THE MASTER THEOREM: D^μ C_{νμ} = 0
+// *** CONDITIONAL ON NAIVE EXTRACTION — PREMISE FALSIFIED BY AUDIT ***
+
+example "YM-MASTER-0: D^μ C_{0μ} = 0 (source-free Yang–Mills)" {
+    assert(divC(0) = zero_F)
+}
+
+example "YM-MASTER-1: D^μ C_{1μ} = 0 (source-free Yang–Mills)" {
+    assert(divC(1) = zero_F)
+}
+
+example "YM-MASTER-2: D^μ C_{2μ} = 0 (source-free Yang–Mills)" {
+    assert(divC(2) = zero_F)
+}
+
+example "YM-MASTER-3: D^μ C_{3μ} = 0 (source-free Yang–Mills)" {
+    assert(divC(3) = zero_F)
+}
+
+// =============================================================================
+// COMPLETE THEOREM STATEMENT — FALSIFIED (see audit correction above)
+// =============================================================================
+//
+// *** The following theorem statement is RETAINED FOR RECORD. ***
+// *** Its conclusion does not follow because the premise is wrong. ***
+// *** The actual first-jet residual is identically zero. ***
+//
+// FORMER THEOREM (Riesz Gauge Dynamics — FALSIFIED 2026-09-05):
+//
+// Let R_α^+ be the causal Riesz family on ℝ^{1,3}, and W(x,y) a geodesic
+// equivariant transporter with connection B_μ and curvature C_{μν}.
+// Define K_α(x,y) = R_α(x-y) · W(x,y).
+//
+// HYPOTHESES:
+//   H1. (Riesz recursion) □R_{α+2} = R_α                     [Riesz 1949]
+//   H2. (Geodesic transporter) [W]=I, [D_μW]=0,
+//       J2 = ½C, 3·J3_tr + 2·divC = 0                        [De Witt 1965]
+//   H3. (Lorentz covariance) R_α^+ is SO⁺(1,3)-invariant      [Riesz 1949]
+//   H4. (Canonical extraction) N(α) ≡ 1                        [Step 7A]
+//   H5. (Structure preservation) Q_Δ(D_ν E_α) = 0              [Step 7B]
+//
+// FORMER CONCLUSION:
+//   D^μ C_{νμ} = 0    (source-free Yang–Mills equation)
+//
+// WHY IT FAILS:
+//   The residual formula [D_ν E_α]_Δ = V^μ·C(ν,μ) + N·(J3_tr + divC)
+//   was computed using ONLY the direct scalar-channel contribution (T4).
+//   It omitted the derivative-Riesz channel mixing from T1, T2, T3.
+//
+//   Full distributional bookkeeping (Fock–Schwinger gauge, Euler identity):
+//     T1: +⅔ D^μ C_{νμ}    (from ∂∂R × quadratic Taylor of D_μ W)
+//     T2: −⅔ D^μ C_{νμ}    (from ∂R × linear Taylor of D_ν D_μ W)
+//     T3: −⅓ D^μ C_{νμ}    (from ∂R × linear Taylor of D²W)
+//     T4: +⅓ D^μ C_{νμ}    (direct scalar channel)
+//     Total: 0.
+//
+//   H5 at first jet is VACUOUSLY satisfied.
+//   The Yang–Mills conclusion does not follow.
+//
+// Z3 CHECKS (61 total — algebraically valid, premise false):
+//   Step 2:  18 theorems ← valid algebraic identities
+//   Step 3:  20 theorems ← valid algebraic identities
+//   Step 4:   7 theorems ← valid CONDITIONAL: if residual has naive form
+//   Step 5:   4 theorems ← valid (RCL still true, but insufficient)
+//   Step 6:   8 theorems ← valid CONDITIONAL: premise now falsified
+//   Step 7A:  4 theorems ← valid but moot (N ≡ 1 irrelevant if sum = 0)
+//   AUDIT:    6 theorems ← verifies the exact cancellation arithmetic
+//
+// EPISTEMIC STRUCTURE (revised 2026-09-05):
+//   ┌─────────────────────────────────────────────────────────────────┐
+//   │ LAYER 1 — GAUGE KINEMATICS:  ESTABLISHED                       │
+//   │   Local equivariance → W → B_μ → C_{μν}.                      │
+//   │   All prior POT kernel-geometry papers unaffected.             │
+//   ├─────────────────────────────────────────────────────────────────┤
+//   │ LAYER 2, FIRST JET:  IDENTICALLY TRIVIAL                       │
+//   │   Q_Δ(D_ν E_α) = 0 is a distributional identity.              │
+//   │   No nontrivial Yang–Mills obstruction at this order.          │
+//   │   The Riesz Coincidence Lemma kills leading derivative terms   │
+//   │   but subleading Taylor mixing (xδ' = −δ) cancels the scalar. │
+//   ├─────────────────────────────────────────────────────────────────┤
+//   │ LAYER 2, SECOND JET:  OPEN                                     │
+//   │   π₂(E_α) is the first candidate for nontrivial dynamics.     │
+//   │   This is now the central research question.                   │
+//   ├─────────────────────────────────────────────────────────────────┤
+//   │ LAYER 3 — DOWNSTREAM:  UNCHANGED                               │
+//   │   POT Yang–Mills papers presuppose YM, not derived here.      │
+//   │   They were never claimed to depend on this derivation.        │
+//   └─────────────────────────────────────────────────────────────────┘
+// =============================================================================

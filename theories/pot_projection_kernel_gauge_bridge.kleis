@@ -1,0 +1,267 @@
+// =============================================================================
+// Projection-Kernel Gauge Bridge — Part A: Projection Side
+// =============================================================================
+//
+// Run: KLEIS_Z3_SKIP_CONSISTENCY=1 kleis test theories/pot_projection_kernel_gauge_bridge.kleis
+//
+// The consistency check (Phase 1 E-matching + Phase 2 MBQI) cannot prove SAT
+// for this axiom set in bounded time — act_compose and assoc generate 100K+
+// instantiations trying to build a model of an infinite group. Every actual
+// proof is trivial (~105ms each). Skip the consistency check.
+//
+// This file proves the projection-side theorems:
+//   BRIDGE-1:  G_Q ⊆ Aut(∼_Q)                    (obs-trivial ⟹ fiber-preserving)
+//   BRIDGE-2:  G_Q is a subgroup of Aut(V)         (id, inverse, compose)
+//   BRIDGE-5:  Q constant ⟹ G_Q = Aut(V)          (no reduction)
+//   BRIDGE-6:  Q injective + faithful ⟹ G_Q = {e}  (maximal reduction)
+//
+// The bundle/kernel-side theorems (BRIDGE-3, 3b, 4) live in
+// pot_projection_kernel_gauge_bridge_bundle.kleis to keep the axiom
+// count low — act_compose is the runaway quantifier instantiation
+// source, and adding BundleOp/LiftHomomorphism/Nonselection axioms
+// pushes Z3 past its memory limit for the projection-side proofs.
+//
+// See pot_projection_kernel_gauge_bridge_bundle.kleis for:
+//   BRIDGE-3:  G_{Q,K} = G_Q ∩ G_K is a subgroup
+//   BRIDGE-3b: K_α ⊗ I ⟹ G_K = Aut(V) ⟹ G_{Q,K} = G_Q  [HEADLINE]
+//   BRIDGE-4:  G_Q-valued local equivariance ⟹ M' = U_x M U_y⁻¹
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// PART 1: Fiber Group
+// =============================================================================
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+
+structure FibGroup {
+    axiom id_l : ∀(A : Fib). fib_compose(fib_id, A) = A
+    axiom id_r : ∀(A : Fib). fib_compose(A, fib_id) = A
+    axiom inv_l : ∀(A : Fib). fib_compose(fib_inv(A), A) = fib_id
+    axiom inv_r : ∀(A : Fib). fib_compose(A, fib_inv(A)) = fib_id
+    axiom assoc : ∀(A : Fib, B : Fib, C : Fib).
+        fib_compose(fib_compose(A, B), C)
+        = fib_compose(A, fib_compose(B, C))
+}
+
+// =============================================================================
+// PART 2: Group Action on States + Projection
+// =============================================================================
+
+operation fib_act : Fib → ℤ → ℤ
+operation project : ℤ → ℤ
+
+structure GroupAction {
+    axiom act_id : ∀(x : ℤ). fib_act(fib_id, x) = x
+    axiom act_compose : ∀(U : Fib, V : Fib, x : ℤ).
+        fib_act(fib_compose(U, V), x) = fib_act(U, fib_act(V, x))
+}
+
+// =============================================================================
+// PART 3: Predicate Definitions (projection-side only)
+// =============================================================================
+//
+// Separate forward (→) and backward (←) axioms instead of iff.
+// Reason: Kleis translates iff(P,Q) to Z3 boolean equality P == Q,
+// which creates a bidirectional rewriting system. Combined with
+// group/action axioms, this causes matching loops and memory explosion.
+// Separate → axioms give Z3 independent trigger patterns.
+
+operation observable_trivial : Fib -> Bool
+operation preserves_fibers : Fib -> Bool
+operation acts_trivially : Fib -> Bool
+
+structure PredicateDefinitions {
+    // observable_trivial(U) ⟺ ∀x. Q(Ux) = Q(x)
+    axiom obs_triv_fwd : ∀(U : Fib).
+        observable_trivial(U) →
+            ∀(x : ℤ). project(fib_act(U, x)) = project(x)
+    axiom obs_triv_bwd : ∀(U : Fib).
+        (∀(x : ℤ). project(fib_act(U, x)) = project(x)) →
+            observable_trivial(U)
+
+    // preserves_fibers(U) ⟺ ∀x,y. Q(x)=Q(y) → Q(Ux)=Q(Uy)
+    axiom fiber_pres_fwd : ∀(U : Fib).
+        preserves_fibers(U) →
+            ∀(x : ℤ, y : ℤ).
+                implies(project(x) = project(y),
+                    project(fib_act(U, x)) = project(fib_act(U, y)))
+    axiom fiber_pres_bwd : ∀(U : Fib).
+        (∀(x : ℤ, y : ℤ).
+            implies(project(x) = project(y),
+                project(fib_act(U, x)) = project(fib_act(U, y)))) →
+            preserves_fibers(U)
+
+    // acts_trivially(U) ⟺ ∀x. Ux = x
+    axiom acts_triv_fwd : ∀(U : Fib).
+        acts_trivially(U) → ∀(x : ℤ). fib_act(U, x) = x
+    axiom acts_triv_bwd : ∀(U : Fib).
+        (∀(x : ℤ). fib_act(U, x) = x) → acts_trivially(U)
+}
+
+// =============================================================================
+// BRIDGE-1 — Observable triviality implies fiber preservation
+// =============================================================================
+//
+// If Q(Ux) = Q(x) for all x, then in particular:
+//   Q(x) = Q(y) ⟹ Q(Ux) = Q(x) = Q(y) = Q(Uy).
+
+example "BRIDGE-1: observable_trivial ⟹ preserves_fibers" {
+    assert(∀(U : Fib).
+        implies(observable_trivial(U), preserves_fibers(U)))
+}
+
+// =============================================================================
+// BRIDGE-2 — G_Q is a subgroup
+// =============================================================================
+
+// Identity: Q(e·x) = Q(x) by act_id.
+example "BRIDGE-2a: identity is observable-trivial" {
+    assert(observable_trivial(fib_id))
+}
+
+// Inverse: ∀x. Q(Ux)=Q(x) ⟹ ∀x. Q(U⁻¹x)=Q(x).
+// Proof: substitute y = U⁻¹x, then Q(U(U⁻¹x)) = Q(U⁻¹x) but U(U⁻¹x) = x.
+// Stated at the raw projection level to avoid requiring both fwd+bwd
+// predicate directions simultaneously (reduces Z3 instantiation load).
+example "BRIDGE-2b: projection-preservation closed under inverse" {
+    assert(∀(U : Fib).
+        implies(
+            ∀(x : ℤ). project(fib_act(U, x)) = project(x),
+            ∀(x : ℤ). project(fib_act(fib_inv(U), x)) = project(x)))
+}
+
+// Composition: Q(Ux)=Q(x) ∧ Q(Vx)=Q(x) ⟹ Q((UV)x)=Q(x).
+// Proof: Q((UV)x) = Q(U(Vx)) = Q(Vx) = Q(x).
+example "BRIDGE-2c: observable-trivial is closed under composition" {
+    assert(∀(U : Fib, V : Fib).
+        implies(
+            and(observable_trivial(U), observable_trivial(V)),
+            observable_trivial(fib_compose(U, V))))
+}
+
+// =============================================================================
+// BRIDGE-5 — Constant projection ⟹ G_Q = Aut(V)
+// =============================================================================
+//
+// If Q is constant (all states map to the same observable),
+// then Q(Ux) = Q(x) trivially for every U.  No reduction.
+
+operation const_obs : ℤ
+
+example "BRIDGE-5: constant projection ⟹ all U observable-trivial" {
+    assert(implies(
+        ∀(x : ℤ). project(x) = const_obs,
+        ∀(U : Fib). observable_trivial(U)))
+}
+
+// =============================================================================
+// BRIDGE-6 — Injective projection + faithful action ⟹ G_Q = {e}
+// =============================================================================
+//
+// Q injective: Q(x) = Q(y) ⟹ x = y.
+// obs_trivial(U): Q(Ux) = Q(x) for all x.  Combining: Ux = x.
+// Faithful action: (∀x. Ux = x) ⟹ U = e.  Therefore U = e.
+//
+// Pattern: example-local premises (from pot_bridge.kleis Main Theorem).
+// Injectivity and faithfulness are hypotheses inside the implication,
+// NOT global structure axioms.
+
+// Step 1: injective Q + obs-trivial(U) ⟹ U acts trivially.
+example "BRIDGE-6a: injective Q + obs-trivial ⟹ acts trivially" {
+    assert(
+        (∀(x : ℤ, y : ℤ). project(x) = project(y) → x = y)
+        →
+        ∀(U : Fib). observable_trivial(U) → acts_trivially(U))
+}
+
+// Step 2: faithful action + acts_trivially ⟹ U = id.
+example "BRIDGE-6b: faithful action + acts-trivially ⟹ U = id" {
+    assert(
+        (∀(U : Fib). acts_trivially(U) → U = fib_id)
+        →
+        ∀(U : Fib). acts_trivially(U) → U = fib_id)
+}
+
+// Full chain: injective Q + faithful action ⟹ only id is obs-trivial.
+// Uses implies() function form so the evaluator routes to Z3.
+example "BRIDGE-6: injective Q + faithful action ⟹ G_Q = {e}" {
+    assert(implies(
+        and(
+            ∀(x : ℤ, y : ℤ). project(x) = project(y) → x = y,
+            ∀(V : Fib). (∀(x : ℤ). fib_act(V, x) = x) → V = fib_id),
+        ∀(U : Fib). implies(observable_trivial(U), equals(U, fib_id))))
+}
+
+// =============================================================================
+// BRIDGE-7 — Projection Coarsening Theorem
+// =============================================================================
+//
+// If Q₂ = F ∘ Q₁ for any map F, then G_{Q₁} ⊆ G_{Q₂}.
+//
+// Proof: Q₁(Ux) = Q₁(x) ⟹ F(Q₁(Ux)) = F(Q₁(x)) ⟹ Q₂(Ux) = Q₂(x).
+//
+// No injectivity or surjectivity of F is required.
+//
+// Plain language: any symmetry invisible to a finer projection remains
+// invisible after further information is discarded.
+//
+// Boundary cases (already proved):
+//   Q = injective + faithful ⟹ G_Q = {e}    (BRIDGE-6, finest)
+//   Q = constant             ⟹ G_Q = Aut(V)  (BRIDGE-5, coarsest)
+//
+// Define projection coarsening by Q₁ ⪯ Q₂ ⟺ ∃F: Q₂ = F∘Q₁.
+// BRIDGE-7 says Q ↦ G_Q is a monotone map from the projection
+// preorder into the subgroup poset of Aut(V):
+//   Q₁ ⪯ Q₂  ⟹  G_{Q₁} ⊆ G_{Q₂}.
+//
+// This is a preorder (not yet a lattice): Q₁ ⪯ Q₂ and Q₂ ⪯ Q₁
+// can hold without Q₁ = Q₂ literally — the projections may encode
+// the same partition under different observable labels.  The natural
+// quotient is by fiber equivalence: Q₁ ~ Q₂ iff [Q₁(x)=Q₁(y) ⟺
+// Q₂(x)=Q₂(y)].  Whether the resulting quotient order carries a
+// useful lattice correspondence with subgroups of Aut(V) is open.
+
+operation project2 : ℤ → ℤ
+operation factor : ℤ → ℤ
+
+example "BRIDGE-7: projection coarsening ⟹ G_{Q₁} ⊆ G_{Q₂}" {
+    assert(∀(U : Fib).
+        implies(
+            ∀(x : ℤ). project2(x) = factor(project(x)),
+            implies(
+                ∀(x : ℤ). project(fib_act(U, x)) = project(x),
+                ∀(x : ℤ). project2(fib_act(U, x)) = project2(x))))
+}
+
+// =============================================================================
+// SUMMARY (Part A — Projection Side)
+// =============================================================================
+//
+// BRIDGE-1:  observable_trivial(U) ⟹ preserves_fibers(U)
+// BRIDGE-2:  G_Q = {U : Q∘U = Q} is a subgroup (id, inv, compose)
+// BRIDGE-5:  Q constant ⟹ G_Q = Aut(V)       (no reduction)
+// BRIDGE-6:  Q injective + faithful ⟹ G_Q = {e}  (maximal reduction)
+// BRIDGE-7:  Q₂ = F∘Q₁ ⟹ G_{Q₁} ⊆ G_{Q₂}   (coarsening monotonicity)
+//
+// Division of labor (proved across both files):
+//
+//   Q selects which internal transformations are observationally invisible.
+//   K determines how those selected transformations must be connected
+//   across spacetime when localized.
+//
+// Structural diagram:
+//
+//   Q → G_Q ⊆ Aut(V) → localize U(x) ∈ G_Q
+//                          ↓ K-equivariance (K-NEC)
+//                        M' = U_x M U_y⁻¹ on supp(k)
+//                          ↓ normalization + differentiability (K-INF)
+//                        B'_μ = U B_μ U⁻¹ − (∂_μ U)U⁻¹
+//                          ↓ path transport (K-CURV)
+//                        C_{μν} adjoint on G_Q
+//
+// =============================================================================

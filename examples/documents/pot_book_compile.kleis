@@ -1,0 +1,157 @@
+// =============================================================================
+// POT Book Compilation Document
+// =============================================================================
+//
+// Assembles "Projected Ontology: A Unified Structural Architecture for
+// Science and Logic" from the book theory file and the KDP trade book
+// template, producing both print and Kindle editions.
+//
+// Usage:
+//   kleis eval -f examples/documents/pot_book_compile.kleis 'pot_print'
+//   kleis eval -f examples/documents/pot_book_compile.kleis 'pot_kindle'
+//
+// Then write the output to a .typ file and compile:
+//   typst compile pot_book.typ pot_book.pdf
+//
+// Author: Engin Atik
+// =============================================================================
+
+import "stdlib/templates/kdp_trade_book.kleis"
+import "../../theories/kleis_pot_book.kleis"
+
+// =============================================================================
+// Chapter Body Assembly
+// =============================================================================
+//
+// Each chapter's prose sections are concatenated with section breaks.
+// Placeholder chapters produce a brief "not yet written" note.
+
+define section_join(a, b) =
+    if eq(strlen(a), 0) then b
+    else if eq(strlen(b), 0) then a
+    else concat(concat(a, "\n\n#section-break()\n\n"), b)
+
+define is_placeholder(s) = eq(s, "PLACEHOLDER — not yet written")
+
+define ch1_body = ch1_hook
+
+define ch2_body =
+    section_join(
+        section_join(ch2_problem, ch2_kq_pivot),
+        section_join(ch2_proved, ch2_prediction))
+
+define ch3_body =
+    if is_placeholder(ch3_problem) then "_Chapter not yet written._"
+    else section_join(
+        section_join(ch3_problem, ch3_kq_pivot),
+        ch3_prediction)
+
+define ch4_body =
+    if is_placeholder(ch4_problem) then
+        if is_placeholder(ch4_dialogue) then "_Chapter not yet written._"
+        else ch4_dialogue
+    else section_join(
+        section_join(ch4_dialogue, ch4_problem),
+        section_join(ch4_kq_pivot, ch4_proved))
+
+define ch5_body =
+    if is_placeholder(ch5_problem) then "_Chapter not yet written._"
+    else section_join(
+        section_join(ch5_problem, ch5_kq_pivot),
+        ch5_proved)
+
+define ch6_body =
+    if is_placeholder(ch6_problem) then "_Chapter not yet written._"
+    else section_join(
+        section_join(ch6_problem, ch6_kq_pivot),
+        ch6_proved)
+
+define ch7_body =
+    if is_placeholder(ch7_problem) then "_Chapter not yet written._"
+    else section_join(
+        section_join(ch7_problem, ch7_kq_pivot),
+        ch7_proved)
+
+define ch8_body =
+    if is_placeholder(ch8_problem) then "_Chapter not yet written._"
+    else section_join(
+        section_join(ch8_problem, ch8_kq_pivot),
+        ch8_proved)
+
+define ch9_body =
+    if is_placeholder(ch9_problem) then "_Chapter not yet written._"
+    else section_join(
+        section_join(ch9_problem, ch9_kq_pivot),
+        ch9_observed)
+
+define ch10_body =
+    if is_placeholder(ch10_problem) then "_Chapter not yet written._"
+    else section_join(
+        section_join(ch10_problem, ch10_kq_pivot),
+        ch10_observed)
+
+define conclusion_body =
+    if eq(conclusion_content, "PLACEHOLDER — not yet written")
+    then "_Conclusion not yet written._"
+    else conclusion_content
+
+// =============================================================================
+// Book Assembly
+// =============================================================================
+
+define pot_book = trade_book(
+    "Projected Ontology",
+    "A Unified Structural Architecture for Science and Logic",
+    "Engin Atik",
+    "2026",
+    "",
+    "What survives projection?",
+    "The governing question",
+    [
+        PartDivider("Part I", "The Parable and the Shadow"),
+        BookChapter(ch1_title, ch1_body),
+        BookChapter(ch2_title, ch2_body),
+        BookChapter(ch3_title, ch3_body),
+
+        PartDivider("Part II", "The Active Gap"),
+        BookChapter(ch4_title, ch4_body),
+        BookChapter(ch5_title, ch5_body),
+
+        PartDivider("Part III", "The Millennium Boundary"),
+        BookChapter(ch6_title, ch6_body),
+        BookChapter(ch7_title, ch7_body),
+
+        PartDivider("Part IV", "Meaning and Machine"),
+        BookChapter(ch8_title, ch8_body),
+        BookChapter(ch9_title, ch9_body),
+        BookChapter(ch10_title, ch10_body),
+
+        BookConclusion(conclusion_title, conclusion_body)
+    ]
+)
+
+// =============================================================================
+// Compile Targets
+// =============================================================================
+
+define pot_print = compile_trade_book(pot_book, Print6x9)
+define pot_kindle = compile_trade_book(pot_book, KindlePDF)
+
+// =============================================================================
+// Smoke Test
+// =============================================================================
+
+example "compile_print" {
+    let typst_output = compile_trade_book(pot_book, Print6x9) in
+    out(typst_raw(typst_output))
+}
+
+example "compile_kindle" {
+    let typst_output = compile_trade_book(pot_book, KindlePDF) in
+    out(typst_raw(typst_output))
+}
+
+example "validate" {
+    assert(valid_trade_book(pot_book) = true)
+    out("POT book is valid!")
+}

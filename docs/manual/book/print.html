@@ -45,7 +45,7 @@
             const path_to_root = "";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-902ee45b.js"></script>
@@ -858,14 +858,14 @@ rational(1, 2) + 3
   operation lift : From → To
 }
 
-// Built-in promotions
-implements Promotes(ℕ, ℤ) { operation lift = builtin_nat_to_int }
-implements Promotes(ℤ, ℚ) { operation lift = builtin_int_to_rational }
-implements Promotes(ℚ, ℝ) { operation lift = builtin_rational_to_real }
-implements Promotes(ℝ, ℂ) { operation lift = builtin_real_to_complex }
+// Built-in promotions (from stdlib/prelude.kleis)
+implements Promotes(ℕ, ℤ) { operation lift = nat_to_int }
+implements Promotes(ℤ, ℚ) { operation lift = int_to_rational }
+implements Promotes(ℚ, ℝ) { operation lift = rational_to_real }
+implements Promotes(ℝ, ℂ) { operation lift = real_to_complex }
 </code></pre>
 <h3 id="defining-your-own-promotions"><a class="header" href="#defining-your-own-promotions">Defining Your Own Promotions</a></h3>
-<p>You can define promotions for your own types. Unlike built-in types (which use <code>builtin_*</code> functions), <strong>you must write the conversion function yourself</strong>:</p>
+<p>You can define promotions for your own types. Unlike built-in types (which use prelude-provided lift functions), <strong>you must write the conversion function yourself</strong>:</p>
 <pre><code class="language-kleis">data Percentage = Pct(value: ℝ)
 
 // Step 1: Define the conversion function
@@ -888,7 +888,7 @@ implements Promotes(Percentage, ℝ) {
 <tr><th>Type</th><th>Lift Implementation</th></tr>
 </thead>
 <tbody>
-<tr><td>Built-in (<code>ℤ → ℚ</code>)</td><td><code>operation lift = builtin_int_to_rational</code> (provided by Kleis)</td></tr>
+<tr><td>Built-in (<code>ℤ → ℚ</code>)</td><td><code>operation lift = int_to_rational</code> (provided by Kleis prelude)</td></tr>
 <tr><td>User-defined</td><td><code>operation lift = your_function</code> (you must define it)</td></tr>
 </tbody>
 </table>
@@ -936,10 +936,11 @@ define result(x : ℚ, y : ℚ) : ℚ = x + y
 <ul>
 <li><code>Int + Int</code> uses integer addition</li>
 <li><code>Int + Rational</code> lifts the Int first, then uses rational addition</li>
-<li>You never accidentally get integer truncation when you expected rational division</li>
+<li>Type-level distinctions prevent accidental precision loss</li>
 </ul>
-<pre><code class="language-kleis">5 / 3           // Integer division → 1 (if both are Int)
-rational(5, 1) / rational(3, 1)   // Rational division → 5/3 (exact)
+<pre><code class="language-kleis">// In :verify context, Z3 distinguishes integer from rational division
+:verify int_div(5, 3) = 1           // Integer division (Z3 Int theory)
+:verify rational(5, 1) / rational(3, 1) = rational(5, 3)   // Rational: exact
 </code></pre>
 <h2 id="whats-next-1"><a class="header" href="#whats-next-1">What’s Next?</a></h2>
 <p>Types are the foundation. Now let’s see how to define functions!</p>
@@ -985,9 +986,9 @@ sinh(x)     cosh(x)     tanh(x)
 </code></pre>
 <h3 id="exponential-and-logarithmic"><a class="header" href="#exponential-and-logarithmic">Exponential and Logarithmic</a></h3>
 <pre><code class="language-kleis">exp(x)      // e^x
-ln(x)       // natural log
-log(x)      // base-10 log
-log(b, x)   // log base b of x
+ln(x)       // natural log (alias: log)
+log10(x)    // base-10 log
+log2(x)     // base-2 log
 </code></pre>
 <h3 id="other"><a class="header" href="#other">Other</a></h3>
 <pre><code class="language-kleis">sqrt(x)     // square root
@@ -1022,14 +1023,17 @@ define inc(x) = x + 1
 define result = apply_twice(inc, 5)   // Result: 7
 </code></pre>
 <h2 id="partial-application-and-currying"><a class="header" href="#partial-application-and-currying">Partial Application and Currying</a></h2>
-<p>With lambda expressions, you can create curried functions:</p>
+<p>With lambda expressions, you can create curried functions. Currying works through symbolic beta-reduction:</p>
 <pre><code class="language-kleis">// Curried addition
 define add = λ x . λ y . x + y
 
 // Partial application creates specialized functions
-define add5 = add(5)           // λ y . 5 + y
-define eight = add5(3)         // Result: 8
+define add5 = add(5)           // reduces to: λ y . 5 + y
+define eight = add5(3)         // reduces to: 5 + 3
 </code></pre>
+<blockquote>
+<p><strong>Note:</strong> Curried application works through Kleis’s symbolic reduction engine. For concrete numeric results, prefer multi-parameter functions: <code>define add(x, y) = x + y</code>.</p>
+</blockquote>
 <h2 id="named-arguments-v096"><a class="header" href="#named-arguments-v096">Named Arguments (v0.96)</a></h2>
 <p>For plotting and numeric functions, Kleis supports named arguments (keyword arguments):</p>
 <pre><code class="language-kleis">// Named arguments come after positional arguments
@@ -1042,15 +1046,15 @@ diagram(
 )
 </code></pre>
 <h3 id="syntax"><a class="header" href="#syntax">Syntax</a></h3>
-<p>Named arguments use <code>=</code> (not <code>==</code>) and must come after all positional arguments:</p>
-<pre><code class="language-kleis">// ✅ Valid: positional first, then named
+<p>Named arguments use <code>=</code> (not <code>==</code>) and should come after all positional arguments:</p>
+<pre><code class="language-kleis">// ✅ Recommended: positional first, then named
 f(a, b, x = 1, y = 2)
 
 // ✅ Valid: all named
 f(x = 1, y = 2)
 
-// ❌ Invalid: positional after named
-f(x = 1, a, b)      // Error!
+// ⚠️ Avoid: positional after named (confusing, may misbehave)
+f(x = 1, a, b)
 </code></pre>
 <h3 id="parser-transformation"><a class="header" href="#parser-transformation">Parser Transformation</a></h3>
 <p>Named arguments are <strong>syntactic sugar</strong>. The parser transforms them into a <code>record</code> expression:</p>
@@ -1165,16 +1169,10 @@ data Result(T, E) = Ok(value : T) | Err(error : E)
 <h2 id="recursive-types"><a class="header" href="#recursive-types">Recursive Types</a></h2>
 <p>Types can refer to themselves:</p>
 <pre><code class="language-kleis">// A list is either empty (Nil) or a value followed by another list (Cons)
-data List(T) {
-    Nil
-    Cons(head : T, tail : List(T))
-}
+data List(T) = Nil | Cons(head : T, tail : List(T))
 
 // A binary tree
-data Tree(T) {
-    Leaf(value : T)
-    Node(left : Tree(T), value : T, right : Tree(T))
-}
+data Tree(T) = Leaf(value : T) | Node(left : Tree(T), value : T, right : Tree(T))
 </code></pre>
 <h2 id="the-mathematical-perspective"><a class="header" href="#the-mathematical-perspective">The Mathematical Perspective</a></h2>
 <p>Why “algebraic”?</p>
@@ -1274,6 +1272,9 @@ define eval_expr(expr, env) =
         _ =&gt; "zero"
     }
 </code></pre>
+<blockquote>
+<p><strong>Implementation note:</strong> Guard syntax parses correctly and literal guards (<code>True</code>/<code>False</code>) are evaluated at runtime. Comparison guards (like <code>x &lt; 0</code>) are recognized by the parser but are not yet fully evaluated during pattern matching — they currently pass unconditionally. Full guard evaluation is planned.</p>
+</blockquote>
 <h2 id="as-patterns"><a class="header" href="#as-patterns">As-Patterns</a></h2>
 <p>Bind the whole match while also destructuring:</p>
 <pre><code class="language-kleis">define filter_head(list) =
@@ -1443,7 +1444,7 @@ axiom reflexivity : ∀(x : ℝ). x = x
 axiom additive_identity : ∀(x : ℝ). x + 0 = x
 axiom commutative : ∀(x : ℝ)(y : ℝ). x + y = y + x
 </code></pre>
-<p>ASCII alternative: <code>forall x . ...</code></p>
+<p>ASCII alternative: <code>forall(x : T). ...</code></p>
 <h2 id="existential-quantifier-"><a class="header" href="#existential-quantifier-">Existential Quantifier (∃)</a></h2>
 <p>The existential quantifier expresses “there exists”:</p>
 <pre><code class="language-kleis example">// Existential quantifiers
@@ -1451,7 +1452,7 @@ axiom positive_exists : ∃(x : ℝ). x &gt; 0
 axiom sqrt2_exists : ∃(y : ℝ). y * y = 2
 axiom distinct_exists : ∃(x : ℝ)(y : ℝ). x ≠ y
 </code></pre>
-<p>ASCII alternative: <code>exists x . ...</code></p>
+<p>ASCII alternative: <code>exists(x : T). ...</code></p>
 <h2 id="combining-quantifiers"><a class="header" href="#combining-quantifiers">Combining Quantifiers</a></h2>
 <p>Build complex statements:</p>
 <pre><code class="language-kleis example">// Every number has a successor
@@ -1469,17 +1470,19 @@ define false_example = True ∧ False     // False
 <pre><code class="language-kleis">define is_binary(x) = x = 0 ∨ x = 1    // x is 0 or 1
 define true_example = True ∨ False     // True
 </code></pre>
-<h3 id="implication---implies"><a class="header" href="#implication---implies">Implication (→ / implies)</a></h3>
+<h3 id="implication-"><a class="header" href="#implication-">Implication (→)</a></h3>
 <pre><code class="language-kleis">define positive_square(x) = x &gt; 0 → x * x &gt; 0   // If positive, square is positive
 define implication(P, Q) = P → Q                // If P then Q
 </code></pre>
+<p>Unicode symbols <code>→</code>, <code>⇒</code>, <code>⟹</code> and the ASCII <code>-&gt;</code> all parse as implication. The internal operation name is <code>implies</code>.</p>
 <h3 id="negation---not"><a class="header" href="#negation---not">Negation (¬ / not)</a></h3>
 <pre><code class="language-kleis">define nonzero(x) = ¬(x = 0)     // x is not zero
 define not_true = ¬True          // False
 </code></pre>
-<h3 id="biconditional---iff"><a class="header" href="#biconditional---iff">Biconditional (↔ / iff)</a></h3>
+<h3 id="biconditional-"><a class="header" href="#biconditional-">Biconditional (↔)</a></h3>
 <pre><code class="language-kleis">define zero_iff_square_zero(x) = x = 0 ↔ x * x = 0  // x is zero iff x² is zero
 </code></pre>
+<p>Unicode symbols <code>↔</code>, <code>⟺</code>, and <code>⇔</code> all parse as biconditional. The internal operation name is <code>iff</code>.</p>
 <h2 id="type-constraints-in-quantifiers"><a class="header" href="#type-constraints-in-quantifiers">Type Constraints in Quantifiers</a></h2>
 <p>Restrict the domain:</p>
 <pre><code class="language-kleis example">axiom naturals_nonneg : ∀(x : ℕ). x ≥ 0
@@ -1576,7 +1579,7 @@ axiom add_zero : ∀(x : ℝ). x + 0 = x
 
 // Z3 can find a counterexample for this:
 axiom all_positive : ∀(x : ℝ). x &gt; 0
-// Z3 finds counterexample: x = -1
+// Z3: ✗ Invalid (counterexample: x = 0)
 </code></pre>
 <h2 id="truth-tables"><a class="header" href="#truth-tables">Truth Tables</a></h2>
 <div class="table-wrapper">
@@ -1614,8 +1617,8 @@ define abs(x) = if x ≥ 0 then x else -x
     let result = if x &gt; 0 then x else -x in
     result * 2
 
-// Both branches must have compatible types!
-// if True then 42 else "hello"  // ❌ Type error!
+// Both branches should have compatible types for meaningful results.
+// if True then 42 else "hello"  // evaluates to 42 (unreachable branch ignored)
 </code></pre>
 <h2 id="nested-conditionals"><a class="header" href="#nested-conditionals">Nested Conditionals</a></h2>
 <pre><code class="language-kleis">define sign(x) =
@@ -1631,14 +1634,14 @@ define grade(score) =
     else "F"
 </code></pre>
 <h2 id="guards-vs-if-then-else"><a class="header" href="#guards-vs-if-then-else">Guards vs If-Then-Else</a></h2>
-<p>Pattern matching with guards is often cleaner:</p>
-<pre><code class="language-kleis">// With if-then-else
+<p>Pattern matching with guards can express the same logic:</p>
+<pre><code class="language-kleis">// With if-then-else (fully evaluates at runtime)
 define classify_if(n) =
     if n &lt; 0 then "negative"
     else if n = 0 then "zero"
     else "positive"
 
-// With pattern matching and guards
+// With pattern matching and guards (parses; see note on guards in Ch. 5)
 define classify_match(n) =
     match n {
         x if x &lt; 0 =&gt; "negative"
@@ -1646,6 +1649,7 @@ define classify_match(n) =
         _ =&gt; "positive"
     }
 </code></pre>
+<p>For concrete evaluation with <code>:eval</code>, prefer <code>if-then-else</code> since comparison guards are not yet fully evaluated at runtime (see <a href="#guards">Pattern Matching: Guards</a>).</p>
 <h2 id="piecewise-functions"><a class="header" href="#piecewise-functions">Piecewise Functions</a></h2>
 <p>Mathematicians love piecewise definitions:</p>
 <pre><code class="language-kleis">// Absolute value
@@ -1673,12 +1677,15 @@ define piecewise_f(x) =
     else if x &gt; 0 ∧ y &lt; 0 then "fourth quadrant"
     else "on an axis"
 </code></pre>
-<h2 id="short-circuit-evaluation"><a class="header" href="#short-circuit-evaluation">Short-Circuit Evaluation</a></h2>
-<p>Kleis uses short-circuit evaluation for <code>∧</code> and <code>∨</code>:</p>
-<pre><code class="language-kleis">// If x = 0, division is never evaluated
+<h2 id="boolean-operators-in-conditions"><a class="header" href="#boolean-operators-in-conditions">Boolean Operators in Conditions</a></h2>
+<p>Note that <code>∧</code> and <code>∨</code> in the evaluator currently use <strong>eager evaluation</strong> — both operands are evaluated before the logical operation is applied. For guarding against division by zero, use nested conditionals:</p>
+<pre><code class="language-kleis">// Safe: nested if avoids evaluating y/x when x = 0
 define check_ratio(x, y) =
-    if x ≠ 0 ∧ y/x &gt; 1 then "big ratio" else "safe"
+    if x ≠ 0 then
+        if y/x &gt; 1 then "big ratio" else "safe"
+    else "safe"
 </code></pre>
+<p>In Z3 verification contexts, <code>∧</code> and <code>∨</code> are translated to Z3’s native logical operators which handle short-circuit semantics appropriately.</p>
 <h2 id="whats-next-7"><a class="header" href="#whats-next-7">What’s Next?</a></h2>
 <p>Learn about structures for defining mathematical objects!</p>
 <p>→ <a href="#structures">Next: Structures</a></p>
@@ -1733,16 +1740,14 @@ structure Field(F) {
     element one : F         // Multiplicative identity
 }
 </code></pre>
-<p>Elements are constants that satisfy the structure’s axioms. You can also write elements without the <code>element</code> keyword:</p>
-<pre><code class="language-kleis">structure Ring(R) {
-    zero : R    // Same as "element zero : R"
-    one : R
-}
-</code></pre>
+<p>Elements are constants that satisfy the structure’s axioms. They are treated as nullary operations for Z3 identity-element loading.</p>
+<blockquote>
+<p><strong>Note:</strong> Bare <code>zero : R</code> (without the <code>element</code> keyword) parses as a data field, not as an identity element. For Z3 verification to recognize identity elements, always use <code>element zero : R</code> or <code>operation zero : R</code>.</p>
+</blockquote>
 <h3 id="the-axiom-keyword"><a class="header" href="#the-axiom-keyword">The <code>axiom</code> Keyword</a></h3>
 <p>The <code>axiom</code> keyword declares a property that must hold:</p>
 <pre><code class="language-kleis">structure Group(G) {
-    element e : M
+    element e : G
     operation mul : G × G → G
     operation inv : G → G
     
@@ -1751,7 +1756,7 @@ structure Field(F) {
     axiom associative : ∀(x : G)(y : G)(z : G). mul(mul(x, y), z) = mul(x, mul(y, z))
 }
 </code></pre>
-<p>Axioms are verified by Z3 when you use <code>implements</code> blocks or run <code>kleis verify</code>.</p>
+<p>Axioms are verified by Z3 when you use <code>implements</code> blocks with <code>kleis test</code> (via <code>example</code>/<code>assert</code> blocks) or the <code>:verify</code> command in the REPL.</p>
 <h2 id="example-complex-numbers"><a class="header" href="#example-complex-numbers">Example: Complex Numbers</a></h2>
 <pre><code class="language-kleis">structure Complex {
     re : ℝ  // real part
@@ -1921,22 +1926,22 @@ implements Addable(ℤ) {
 </code></pre>
 <h2 id="full-example-complex-numbers"><a class="header" href="#full-example-complex-numbers">Full Example: Complex Numbers</a></h2>
 <pre><code class="language-kleis">// Declare the structure
-structure Complex {
+structure Complex(T) {
     re : ℝ
     im : ℝ
     
-    operation add : Complex → Complex
-    operation mul : Complex → Complex
-    operation conj : Complex
+    operation add : Complex(T) → Complex(T)
+    operation mul : Complex(T) → Complex(T)
+    operation conj : Complex(T)
     operation mag : ℝ
 }
 
-// Implement the operations
-implements Complex {
+// Implement the operations (parenthesized type argument required)
+implements Complex(ℝ) {
     operation add(z, w) = builtin_complex_add
     operation mul(z, w) = builtin_complex_mul
     operation conj(z) = builtin_complex_conj
-    operation mag(z) = sqrt(z.re^2 + z.im^2)
+    operation mag(z) = sqrt(re(z)^2 + im(z)^2)
 }
 </code></pre>
 <h2 id="parametric-implementations"><a class="header" href="#parametric-implementations">Parametric Implementations</a></h2>
@@ -1993,13 +1998,9 @@ implements Group(ℤ) {
 }
 </code></pre>
 <h3 id="how-builtins-work"><a class="header" href="#how-builtins-work">How Builtins Work</a></h3>
-<p>When Kleis sees <code>builtin_foo</code>, it:</p>
-<ol>
-<li>Looks up <code>foo</code> in the native runtime</li>
-<li>Calls the Rust/C/hardware implementation</li>
-<li>Returns the result to Kleis</li>
-</ol>
-<p>This enables:</p>
+<p>When Kleis sees <code>operation add = builtin_add</code>, the <code>builtin_add</code> name is stored as metadata in the type registry. At runtime, operations are dispatched by their <strong>semantic names</strong> (e.g., <code>plus</code>, <code>add</code>, <code>abs</code>) in the evaluator’s builtin table, not by stripping the <code>builtin_</code> prefix. The <code>builtin_*</code> names serve as an implementation marker connecting structure declarations to native Rust code.</p>
+<p>For Z3 verification, operations are translated using their structure operation names (e.g., <code>plus</code> maps to Z3’s <code>+</code>). The builtin name is not involved in the Z3 path.</p>
+<p>This architecture enables:</p>
 <ul>
 <li><strong>Performance</strong>: Native BLAS for matrix operations</li>
 <li><strong>Hardware access</strong>: GPUs, network cards, sensors</li>
@@ -2057,29 +2058,40 @@ implements Monoid(String) {
 <li><strong>Check</strong> that implementations satisfy axioms</li>
 </ul>
 <h2 id="basic-verification"><a class="header" href="#basic-verification">Basic Verification</a></h2>
-<p>Use <code>verify</code> to check a statement:</p>
-<pre><code class="language-kleis example">axiom commutativity : ∀(x : ℝ)(y : ℝ). x + y = y + x
-// Z3 verifies: ✓ Valid
+<p>Use <code>:verify</code> in the REPL to check a statement directly:</p>
+<pre><code class="language-kleis">:verify ∀(x : ℝ)(y : ℝ). x + y = y + x
+// ✅ Valid
 
-axiom zero_annihilates : ∀(x : ℝ). x * 0 = 0
-// Z3 verifies: ✓ Valid
+:verify ∀(x : ℝ). x * 0 = 0
+// ✅ Valid
 
-axiom all_positive : ∀(x : ℝ). x &gt; 0
-// Z3 finds counterexample: x = -1
+:verify ∀(x : ℝ). x &gt; 0
+// ❌ Invalid — Counterexample: x = 0
+</code></pre>
+<p>Or define axioms inside a structure and verify them with <code>kleis test</code>:</p>
+<pre><code class="language-kleis example">structure Arithmetic {
+    axiom commutativity : ∀(x : ℝ)(y : ℝ). x + y = y + x
+    axiom zero_annihilates : ∀(x : ℝ). x * 0 = 0
+}
+
+example "basic verification" {
+    verify commutativity
+    verify zero_annihilates
+}
 </code></pre>
 <h2 id="verifying-quantified-statements"><a class="header" href="#verifying-quantified-statements">Verifying Quantified Statements</a></h2>
 <p>Z3 handles universal and existential quantifiers:</p>
-<pre><code class="language-kleis example">axiom additive_identity : ∀(x : ℝ). x + 0 = x
-// Z3 verifies: ✓ Valid
+<pre><code class="language-kleis">:verify ∀(x : ℝ). x + 0 = x
+// ✅ Valid
 
-axiom squares_nonnegative : ∀(x : ℝ). x * x ≥ 0
-// Z3 verifies: ✓ Valid (squares are non-negative)
+:verify ∀(x : ℝ). x * x ≥ 0
+// ✅ Valid (squares are non-negative)
 
-axiom no_real_sqrt_neg1 : ∃(x : ℝ). x * x = -1
-// Z3: ✗ Invalid (no real square root of -1)
+:verify ∃(x : ℝ). x * x = -1
+// ❌ Invalid (no real square root of -1)
 
-axiom complex_sqrt_neg1 : ∃(x : ℂ). x * x = -1
-// Z3 verifies: ✓ Valid (x = i works)
+:verify ∃(x : ℂ). x * x = -1
+// ✅ Valid (complex numbers from stdlib support this)
 </code></pre>
 <h2 id="checking-axioms"><a class="header" href="#checking-axioms">Checking Axioms</a></h2>
 <p>Verify that definitions satisfy axioms:</p>
@@ -2105,23 +2117,31 @@ implements Group(ℤ) {
 </code></pre>
 <h2 id="implication-verification"><a class="header" href="#implication-verification">Implication Verification</a></h2>
 <p>Prove that premises imply conclusions:</p>
-<pre><code class="language-kleis example">// If x &gt; 0 and y &gt; 0, then x + y &gt; 0
-axiom sum_positive : ∀(x : ℝ)(y : ℝ). (x &gt; 0 ∧ y &gt; 0) → x + y &gt; 0
-// Z3 verifies: ✓ Valid
+<pre><code class="language-kleis example">structure Implications {
+    // If x &gt; 0 and y &gt; 0, then x + y &gt; 0
+    axiom sum_positive : ∀(x : ℝ)(y : ℝ). (x &gt; 0 ∧ y &gt; 0) → x + y &gt; 0
 
-// Triangle inequality
-axiom triangle_ineq : ∀(x : ℝ)(y : ℝ)(a : ℝ)(b : ℝ).
-    (abs(x) ≤ a ∧ abs(y) ≤ b) → abs(x + y) ≤ a + b
-// Z3 verifies: ✓ Valid
+    // Triangle inequality
+    axiom triangle_ineq : ∀(x : ℝ)(y : ℝ)(a : ℝ)(b : ℝ).
+        (abs(x) ≤ a ∧ abs(y) ≤ b) → abs(x + y) ≤ a + b
+}
+
+example "implications" {
+    verify sum_positive
+    verify triangle_ineq
+}
 </code></pre>
 <h2 id="counterexamples"><a class="header" href="#counterexamples">Counterexamples</a></h2>
 <p>When verification fails, Z3 provides counterexamples:</p>
-<pre><code class="language-kleis example">axiom square_equals_self : ∀(x : ℝ). x^2 = x
-// Z3: ✗ Invalid, Counterexample: x = 2 (since 4 ≠ 2)
+<pre><code class="language-kleis">:verify ∀(x : ℝ). x * x = x
+// ❌ Invalid — Counterexample: x = ...
 
-axiom positive_greater_than_one : ∀(n : ℕ). n &gt; 0 → n &gt; 1
-// Z3: ✗ Invalid, Counterexample: n = 1
+:verify ∀(n : ℕ). n &gt; 0 → n &gt; 1
+// ❌ Invalid (n = 1 is the obvious counterexample)
 </code></pre>
+<blockquote>
+<p><strong>Note on counterexamples:</strong> Z3 correctly determines validity or invalidity. However, the reported counterexample <em>values</em> may not always be meaningful — the witness extraction from Z3’s model sometimes reports default values (like <code>0</code>) rather than the actual satisfying assignment. The determination (Valid/Invalid) is always reliable.</p>
+</blockquote>
 <h2 id="solver-configuration"><a class="header" href="#solver-configuration">Solver Configuration</a></h2>
 <p>Kleis provides fine-grained control over the Z3 solver through environment
 variables. These are runtime controls — they affect <code>kleis test</code> and
@@ -2255,8 +2275,8 @@ the solver could not determine the answer within its resource budget. Options:</
 <ol>
 <li><strong>Write structure with axioms</strong></li>
 <li><strong>Implement operations</strong></li>
-<li><strong>Kleis auto-verifies</strong> axioms are satisfied</li>
-<li><strong>Use <code>verify</code></strong> for additional properties</li>
+<li><strong>Run <code>kleis test</code></strong> with example/verify blocks, or use <code>:verify</code> in the REPL</li>
+<li><strong>Check additional properties</strong> with <code>:verify</code> in the REPL</li>
 <li><strong>Examine counterexamples</strong> when verification fails</li>
 </ol>
 <pre><code class="language-kleis">// Step 1: Define structure
@@ -2280,11 +2300,11 @@ implements Ring(ℤ) {
     operation neg = builtin_negate
 }
 
-// Step 3: Auto-verification happens!
+// Step 3: Verification via kleis test (example blocks) or :verify in REPL
 
-// Step 4: Check additional properties
-axiom mul_zero : ∀(x : ℤ). mul(x, zero) = zero
-// Z3 verifies: ✓ Valid
+// Step 4: Check additional properties in the REPL
+// :verify ∀(x : ℤ). mul(x, zero) = zero
+// ✅ Valid
 </code></pre>
 <h2 id="solver-abstraction-layer"><a class="header" href="#solver-abstraction-layer">Solver Abstraction Layer</a></h2>
 <p>While this chapter focuses on Z3, Kleis is designed with a <strong>solver abstraction layer</strong> that can interface with multiple proof backends.</p>
@@ -2530,24 +2550,25 @@ kleis run my_project/main.kleis
 ✅ Valid
 
 λ&gt; :verify x &gt; 0
-❌ Invalid - Counterexample: x!2 -&gt; 0
+❌ Invalid — Counterexample: x!0 -&gt; 0
 </code></pre>
 <h2 id="satisfiability-with-z3"><a class="header" href="#satisfiability-with-z3">Satisfiability with Z3</a></h2>
-<p>Use <code>:sat</code> to find solutions (equation solving):</p>
-<pre><code>λ&gt; :sat ∃(z : ℂ). z * z = complex(-1, 0)
+<p>Use <code>:sat</code> to check whether a proposition is satisfiable:</p>
+<pre><code>λ&gt; :sat ∃(x : ℝ). x * x = 4
 ✅ Satisfiable
-   Witness: z_re = 0, z_im = -1
-
-λ&gt; :sat ∃(x : ℝ). x * x = 4
-✅ Satisfiable
-   Witness: x = -2
 
 λ&gt; :sat ∃(x : ℝ). x * x = -1
 ❌ Unsatisfiable (no solution exists)
 
 λ&gt; :sat ∃(x : ℝ)(y : ℝ). x + y = 10 ∧ x - y = 4
 ✅ Satisfiable
-   Witness: x = 7, y = 3
+
+λ&gt; :sat ∃(z : ℂ). z * z = complex(-1, 0)
+✅ Satisfiable
+</code></pre>
+<p>For witness extraction (actual solution values), use <code>:verify</code> on existentials:</p>
+<pre><code>λ&gt; :verify ∃(x : ℝ). x * x = 4
+✅ Valid — Witness: x = 2
 </code></pre>
 <p><strong><code>:verify</code> vs <code>:sat</code>:</strong></p>
 <div class="table-wrapper">
@@ -2556,8 +2577,8 @@ kleis run my_project/main.kleis
 <tr><th>Command</th><th>Question</th><th>Use Case</th></tr>
 </thead>
 <tbody>
-<tr><td><code>:verify</code></td><td>Is it always true? (∀)</td><td>Prove theorems</td></tr>
-<tr><td><code>:sat</code></td><td>Does a solution exist? (∃)</td><td>Solve equations</td></tr>
+<tr><td><code>:verify</code></td><td>Is it always true? (∀) / Does it exist? (∃)</td><td>Prove theorems, extract witnesses</td></tr>
+<tr><td><code>:sat</code></td><td>Is the proposition satisfiable?</td><td>Quick satisfiability check</td></tr>
 </tbody>
 </table>
 </div>
@@ -2586,13 +2607,13 @@ kleis run my_project/main.kleis
 <h2 id="concrete-evaluation-with-eval"><a class="header" href="#concrete-evaluation-with-eval">Concrete Evaluation with <code>:eval</code></a></h2>
 <p>The <code>:eval</code> command performs <strong>concrete evaluation</strong> — it actually computes results, including recursive functions:</p>
 <pre><code>λ&gt; :load examples/meta-programming/lisp_parser.kleis
-✅ Loaded: 60 functions
+✅ Loaded: 2 files, 60 functions, 18 structures, 5 data types, 0 type aliases
 
 λ&gt; :eval run("(+ 2 3)")
-VNum(5)
+✅ VNum(5)
 
 λ&gt; :eval run("(letrec ((fact (lambda (n) (if (&lt;= n 1) 1 (* n (fact (- n 1))))))) (fact 5))")
-VNum(120)
+✅ VNum(120)
 </code></pre>
 <p><strong><code>:eval</code> vs <code>:sat</code> vs <code>:verify</code>:</strong></p>
 <div class="table-wrapper">
@@ -2676,7 +2697,7 @@ x = 5
 ✅ 10
 
 λ&gt; :let matrix = Matrix(2, 2, [1, 2, 3, 4])
-matrix = Matrix(2, 2, [1, 2, 3, 4])
+matrix = matrix([[1, 2], [3, 4]])
 
 λ&gt; :eval det(matrix)
 ✅ -2
@@ -2859,13 +2880,14 @@ python -m kleis_kernel.install_numeric
     axiom associativity: ∀(a b c : G). (a * b) * c = a * (b * c)
 }
 </code></pre>
-<h3 id="example-testing-properties"><a class="header" href="#example-testing-properties">Example: Testing Properties</a></h3>
+<h3 id="example-verifying-axioms"><a class="header" href="#example-verifying-axioms">Example: Verifying Axioms</a></h3>
 <pre><code class="language-kleis">example "group identity" {
-    assert(e * e = e)
+    verify left_identity
+    verify right_identity
 }
 </code></pre>
 <p>Output:</p>
-<pre><code>✅ group identity passed
+<pre><code>✅ group identity
 </code></pre>
 <h3 id="example-numerical-computation"><a class="header" href="#example-numerical-computation">Example: Numerical Computation</a></h3>
 <pre><code class="language-kleis">eigenvalues([[1.0, 2.0], [3.0, 4.0]])
@@ -3166,7 +3188,7 @@ let A = [[1.0, 2.0], [3.0, 4.0]]
 </code></pre>
 <p><strong>Cell 2: Basic properties</strong></p>
 <pre><code class="language-kleis">det(A)        // → -2
-trace(A)      // → 5 (not yet implemented, use 1+4)
+trace(A)      // → 5
 </code></pre>
 <p><strong>Cell 3: Eigenvalues</strong></p>
 <pre><code class="language-kleis">eigenvalues(A)
@@ -3506,11 +3528,11 @@ diagram(
 
 // Define your paper
 define my_paper = arxiv_paper(
-    "My Amazing Research",                    // title
-    ["Alice Smith", "Bob Jones"],             // authors
-    ["MIT", "Stanford"],                      // affiliations
-    "We present groundbreaking results...",   // abstract
-    ["machine learning", "verification"],     // keywords
+    "My Amazing Research",
+    [Author("Alice Smith", "1"), Author("Bob Jones", "2")],
+    [Affiliation(1, "MIT", "Cambridge, MA"), Affiliation(2, "Stanford", "Stanford, CA")],
+    "We present groundbreaking results...",
+    "machine learning, verification",
     [
         ArxivSection("Introduction", "We begin by..."),
         ArxivEquation("eq:main", "$ f(x) = x^2 + 1 $"),
@@ -4261,8 +4283,8 @@ palette button or type a value to fill it. The canvas is scrollable and
 resizable; drag the bottom-right corner to adjust its size.</p>
 <!-- TODO: add screenshot of structural mode with green markers -->
 <h2 id="the-palette"><a class="header" href="#the-palette">The Palette</a></h2>
-<p>The palette sits below the canvas and contains ten tabs. Each tab groups
-related operations.</p>
+<p>The palette sits below the canvas and contains eleven tabs (nine static, two
+loaded dynamically from the server). Each tab groups related operations.</p>
 <h3 id="basics"><a class="header" href="#basics">Basics</a></h3>
 <p>Arithmetic operators (<code>+</code>, <code>-</code>, <code>×</code>, <code>÷</code>, <code>±</code>, <code>∓</code>, <code>·</code>, <code>=</code>, <code>≠</code>, <code>∞</code>),
 fractions, square and nth roots, powers, subscripts, superscripts, mixed
@@ -4320,6 +4342,17 @@ matrices for traditional quadrat arrangement, or mix them with mathematical
 notation.</p>
 <p><img src="images/equation_editor_egyptian.png" alt="Equation Editor showing Egyptian hieroglyphs in a matrix arrangement"></p>
 <p><em>The Egyptian tab showing the Gardiner sign palette, category filter, and a 2×3 matrix of hieroglyphs in the structural editor. The gallery of mathematical examples appears below.</em></p>
+<h3 id="electronics"><a class="header" href="#electronics">Electronics</a></h3>
+<p>Circuit components (resistors, capacitors, inductors, voltage/current sources,
+diodes, op-amps, and more) loaded dynamically from the server. Features:</p>
+<ul>
+<li><strong>Category filter</strong> — filter by component type and package</li>
+<li><strong>Series/Parallel composition</strong> — click composition buttons to build
+series or parallel connections structurally</li>
+</ul>
+<p>Electronics symbols are rendered as SVG through the same Typst pipeline,
+and the resulting expressions can be verified against circuit theory axioms
+via the Graph Editor’s electronics domain.</p>
 <h2 id="building-expressions"><a class="header" href="#building-expressions">Building Expressions</a></h2>
 <p>The core workflow in Structural Mode:</p>
 <ol>
@@ -4411,8 +4444,8 @@ on your expression. A type indicator panel appears below the toolbar:</p>
 mismatch in matrix multiplication).</li>
 <li><strong>💡 Suggestion</strong> — an orange hint with additional context.</li>
 </ul>
-<p><img src="images/equation_editor_matrices.png" alt="Matrix multiplication with type checking"></p>
-<p><em>The type indicator confirms <code>Matrix(2, 2, Scalar)</code> for a matrix multiplication involving a rotation matrix.</em></p>
+<!-- TODO: add screenshot of matrix multiplication with type checking -->
+<p>For example, the type indicator confirms <code>Matrix(2, 2, Scalar)</code> for a matrix multiplication involving a rotation matrix.</p>
 <p>Type checking uses the same Hindley-Milner inference engine as the Kleis
 language itself, with type definitions loaded from the standard library. An
 “Unknown operation” message for new template types (such as hieroglyphs) is
@@ -4895,6 +4928,9 @@ inclusion in documents</li>
 </ol>
 <p><img src="images/graph-editor/graph_editor_oscilloscope.png" alt="Bond graph simulation with oscilloscope display"></p>
 <p><em>The bond graph domain running a continuous simulation. The oscilloscope shows colored traces for each state variable over time, with AutoSet and Copy Typst controls. Component state values are overlaid on the canvas.</em></p>
+<h3 id="discrete-simulation-example-the-absent-minded-driver"><a class="header" href="#discrete-simulation-example-the-absent-minded-driver">Discrete Simulation Example: The Absent-Minded Driver</a></h3>
+<p><img src="images/graph-editor/graph_editor_petri_absent_minded.png" alt="Petri net simulation of the absent-minded driver decision problem"></p>
+<p><em>The Petri net domain modeling the absent-minded driver (Piccione &amp; Rubinstein, 1997) — a game-theoretic decision problem with imperfect recall. The branching net has two decision points sharing an information set (the driver cannot tell which intersection they are at), three terminal payoffs, and Z3-verified optimal mixed strategy p = 1/3.</em></p>
 <h2 id="save-and-load"><a class="header" href="#save-and-load">Save and Load</a></h2>
 <p>Graphs can be saved to and loaded from <code>.kleis</code> files. The save format uses
 Kleis <code>define</code> statements, making saved files valid Kleis programs that are
@@ -5828,7 +5864,7 @@ structure SphericalMetric {
     operation christoffel : (ℝ, ℝ) → Tensor(1, 2)
 }
 
-implements SphericalMetric {
+implements SphericalMetric(ℝ) {
     // Metric tensor: ds² = r²(dθ² + sin²θ dφ²)
     operation metric(r, θ) = Matrix [
         [r^2, 0],
@@ -6093,21 +6129,20 @@ structure Functor(C, D) {
 </ol>
 <h2 id="running-examples"><a class="header" href="#running-examples">Running Examples</a></h2>
 <p>Use the <code>kleis test</code> command:</p>
-<pre><code class="language-bash">$ kleis test examples/math/complex_demo.kleis
+<pre><code class="language-bash">$ kleis test examples/control/eigenvalues.kleis
 
-✅ complex arithmetic basics
-✅ euler's formula
-✅ quadratic roots
+✅ Mass-Spring-Damper Stability
+✅ Inverted Pendulum (Unstable Open-Loop)
 
-3/3 examples passed
+✅ 2 examples passed
 </code></pre>
 <p>Failed assertions show details:</p>
 <pre><code class="language-bash">$ kleis test broken.kleis
 
 ❌ my test
-   Assertion failed: expected Const("20"), got Const("15")
+   Assertion disproved by Z3. Counterexample: 
 
-0/1 examples passed (1 failed)
+❌ 0/1 examples passed (1 failed)
 </code></pre>
 <h2 id="assert-statement"><a class="header" href="#assert-statement">Assert Statement</a></h2>
 <p>The <code>assert</code> statement verifies a condition. Kleis distinguishes between two types:</p>
@@ -6667,7 +6702,7 @@ data Currency = USD | EUR | GBP | JPY
 </tbody>
 </table>
 </div>
-<p>This works transparently in the REPL and for verification.</p>
+<p>This works transparently for verification (<code>:verify</code>, <code>:sat</code>) and in file-level assertions. For concrete evaluation with <code>:eval</code>, use the explicit function names (e.g. <code>complex_add</code>, <code>complex_mul</code>).</p>
 <h2 id="concrete-evaluation-with-eval-1"><a class="header" href="#concrete-evaluation-with-eval-1">Concrete Evaluation with <code>:eval</code></a></h2>
 <p>For direct computation with complex numbers, use the <code>:eval</code> command:</p>
 <pre><code class="language-kleis">:eval complex_add(complex(1, 2), complex(3, 4))
@@ -6703,12 +6738,8 @@ data Currency = USD | EUR | GBP | JPY
 <h2 id="the-imaginary-unit"><a class="header" href="#the-imaginary-unit">The Imaginary Unit</a></h2>
 <p>The imaginary unit <code>i</code> is predefined in Kleis:</p>
 <pre><code class="language-kleis">// i is the square root of -1
-define i_squared = i * i
-// Result: complex(-1, 0)  — that's -1!
-</code></pre>
-<p>In the REPL, you can verify this fundamental property:</p>
-<pre><code class="language-kleis">:verify i * i = complex(-1, 0)
-// ✅ Valid
+:verify i * i = complex(-1, 0)
+// ✅ Valid — i² = -1!
 
 // Or using the explicit function:
 :verify complex_mul(i, i) = complex(-1, 0)
@@ -6758,9 +6789,9 @@ verify ∀(i : ℂ). complex_add(i, complex(0, 0)) = i
 📐 Type: Complex
 
 λ&gt; :type λ i . i + 1
-📐 Type: Scalar
+📐 Type: Int
 </code></pre>
-<p>Note: <code>λ x . x + i</code> uses global <code>i</code>, while <code>λ i . i + 1</code> has parameter <code>i</code> shadowing global.</p>
+<p>Note: <code>λ x . x + i</code> uses global <code>i</code> (Complex), while <code>λ i . i + 1</code> has parameter <code>i</code> shadowing the global — type inference infers <code>Int</code> from <code>+ 1</code>.</p>
 <p><strong>Best practice:</strong> Avoid using <code>i</code> as a variable name to prevent confusion with the imaginary unit. Use descriptive names like <code>idx</code>, <code>index</code>, or <code>iter</code> for loop-like variables.</p>
 <pre><code class="language-kleis">// Clear: using i as imaginary unit
 verify ∀(z : ℂ). complex_mul(z, i) = complex(neg(im(z)), re(z))
@@ -6977,7 +7008,10 @@ define mag_sq = abs_squared(z)    // 3² + 4² = 25
 :verify ∀(z : ℂ). abs_squared(z) = re(z) * re(z) + im(z) * im(z)
 // ✅ Valid
 </code></pre>
-<p>Note: Full magnitude <code>|z| = √(re² + im²)</code> requires square root, which is not yet supported.</p>
+<p>The full magnitude <code>|z| = √(re² + im²)</code> is also available via <code>abs(z)</code>:</p>
+<pre><code class="language-kleis">:eval abs(complex(3, 4))
+// → 5
+</code></pre>
 <h2 id="field-properties"><a class="header" href="#field-properties">Field Properties</a></h2>
 <p>Complex numbers form a field. Kleis can verify all field axioms:</p>
 <h3 id="commutativity"><a class="header" href="#commutativity">Commutativity</a></h3>
@@ -7111,7 +7145,8 @@ structure ComplexTest {
 <tr><td>Negate</td><td><code>-z</code></td><td><code>neg_complex(z)</code></td><td>-z</td></tr>
 <tr><td>Inverse</td><td>—</td><td><code>complex_inverse(z)</code></td><td>1/z</td></tr>
 <tr><td>Conjugate</td><td>—</td><td><code>conj(z)</code></td><td>Complex conjugate</td></tr>
-<tr><td>Magnitude²</td><td>—</td><td><code>abs_squared(z)</code></td><td>|z|²</td></tr>
+<tr><td>Magnitude²</td><td>—</td><td><code>abs_squared(z)</code></td><td>|z|² (verify); use <code>complex_abs_squared(z)</code> for <code>:eval</code></td></tr>
+<tr><td>Magnitude</td><td>—</td><td><code>abs(z)</code></td><td>|z| = √(re² + im²)</td></tr>
 </tbody>
 </table>
 </div>
@@ -7122,10 +7157,12 @@ structure ComplexTest {
 <tr><th>Feature</th><th>Status</th><th>Notes</th></tr>
 </thead>
 <tbody>
-<tr><td>Operator overloading</td><td>✅</td><td><code>z1 + z2</code>, <code>3 + 4*i</code> work!</td></tr>
-<tr><td>Magnitude <code>abs(z)</code></td><td>❌</td><td>Requires sqrt</td></tr>
-<tr><td>Transcendentals</td><td>❌</td><td><code>exp</code>, <code>log</code>, <code>sin</code>, <code>cos</code></td></tr>
-<tr><td>Polar form</td><td>❌</td><td><code>(r, θ)</code></td></tr>
+<tr><td>Operator overloading</td><td>✅</td><td><code>z1 + z2</code>, <code>3 + 4*i</code> work in <code>:verify</code> and file assertions</td></tr>
+<tr><td>Magnitude <code>abs(z)</code></td><td>✅</td><td><code>abs(complex(3,4))</code> → <code>5</code></td></tr>
+<tr><td><code>sqrt</code> (real)</td><td>✅</td><td><code>sqrt(25)</code> → <code>5</code></td></tr>
+<tr><td>Real transcendentals</td><td>✅</td><td><code>exp</code>, <code>ln</code>, <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code></td></tr>
+<tr><td>Complex transcendentals</td><td>❌</td><td><code>complex_exp</code>, <code>complex_sin</code>, etc. not yet</td></tr>
+<tr><td>Polar form</td><td>❌</td><td><code>(r, θ)</code> representation</td></tr>
 <tr><td>Euler’s formula</td><td>❌</td><td><code>e^{iθ} = cos(θ) + i·sin(θ)</code></td></tr>
 </tbody>
 </table>
@@ -7362,7 +7399,7 @@ define quot : ℚ = rational(1, 2) / rational(1, 4)
 <tr><td>Construction</td><td><code>rational(p, q)</code></td></tr>
 <tr><td>Arithmetic</td><td><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>-</code> (negation)</td></tr>
 <tr><td>Comparison</td><td><code>&lt;</code>, <code>≤</code>, <code>&gt;</code>, <code>≥</code>, <code>=</code>, <code>≠</code></td></tr>
-<tr><td>Derived ops</td><td><code>sign</code>, <code>abs</code>, <code>min</code>, <code>max</code>, <code>midpoint</code></td></tr>
+<tr><td>Derived ops</td><td><code>sign_rational</code>, <code>abs_rational</code>, <code>min_rational</code>, <code>max_rational</code>, <code>midpoint</code></td></tr>
 <tr><td>Integer ops</td><td><code>floor</code>, <code>ceil</code>, <code>int_div</code>, <code>int_mod</code>, <code>gcd</code></td></tr>
 <tr><td>Z3 backend</td><td>Native Real sort (exact arithmetic)</td></tr>
 </tbody>
@@ -7389,7 +7426,10 @@ define qword : BitVec(64) = bvzero(64)
 <h2 id="mother-structures"><a class="header" href="#mother-structures">Mother Structures</a></h2>
 <p>Bit-vectors inherit three fundamental algebraic structures:</p>
 <h3 id="1-vector-space-over-𝔽₂"><a class="header" href="#1-vector-space-over-𝔽₂">1. Vector Space over 𝔽₂</a></h3>
-<p>The set BitVec(n) forms a vector space over the two-element field 𝔽₂ = {0, 1}:</p>
+<p>The set BitVec(n) forms a vector space over the two-element field 𝔽₂ = {0, 1}.</p>
+<blockquote>
+<p><strong>Note:</strong> All axioms below assume <code>n &gt; 0</code>. The degenerate case <code>BitVec(0)</code> (a zero-width bitvector) is not meaningful in practice. When verifying with Z3 using fixed widths like <code>BitVec(8)</code> or <code>BitVec(32)</code>, these axioms are always valid.</p>
+</blockquote>
 <pre><code class="language-kleis">structure VectorSpaceF2 {
     // XOR is the addition operation
     axiom add_commutative : ∀(n : ℕ)(x y : BitVec(n)).
@@ -7553,13 +7593,13 @@ define qword : BitVec(64) = bvzero(64)
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Unsigned</th><th>Signed</th><th>Description</th></tr>
+<tr><th>Unsigned</th><th>Signed</th><th>Description</th><th>Z3 Native</th></tr>
 </thead>
 <tbody>
-<tr><td><code>bvult(x, y)</code></td><td><code>bvslt(x, y)</code></td><td>Less than</td></tr>
-<tr><td><code>bvule(x, y)</code></td><td><code>bvsle(x, y)</code></td><td>Less or equal</td></tr>
-<tr><td><code>bvugt(x, y)</code></td><td><code>bvsgt(x, y)</code></td><td>Greater than</td></tr>
-<tr><td><code>bvuge(x, y)</code></td><td><code>bvsge(x, y)</code></td><td>Greater or equal</td></tr>
+<tr><td><code>bvult(x, y)</code></td><td><code>bvslt(x, y)</code></td><td>Less than</td><td>Yes</td></tr>
+<tr><td><code>bvule(x, y)</code></td><td><code>bvsle(x, y)</code></td><td>Less or equal</td><td>Yes</td></tr>
+<tr><td><code>bvugt(x, y)</code></td><td><code>bvsgt(x, y)</code></td><td>Greater than</td><td>Planned</td></tr>
+<tr><td><code>bvuge(x, y)</code></td><td><code>bvsge(x, y)</code></td><td>Greater or equal</td><td>Planned</td></tr>
 </tbody>
 </table>
 </div>
@@ -7650,18 +7690,21 @@ define qword : BitVec(64) = bvzero(64)
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Category</th><th>Operations</th></tr>
+<tr><th>Category</th><th>Operations</th><th>Z3 Status</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Bitwise</strong></td><td><code>bvand</code>, <code>bvor</code>, <code>bvxor</code>, <code>bvnot</code></td></tr>
-<tr><td><strong>Arithmetic</strong></td><td><code>bvadd</code>, <code>bvsub</code>, <code>bvmul</code>, <code>bvneg</code>, <code>bvudiv</code>, <code>bvsdiv</code>, <code>bvurem</code></td></tr>
-<tr><td><strong>Shift</strong></td><td><code>bvshl</code>, <code>bvlshr</code>, <code>bvashr</code></td></tr>
-<tr><td><strong>Unsigned compare</strong></td><td><code>bvult</code>, <code>bvule</code>, <code>bvugt</code>, <code>bvuge</code></td></tr>
-<tr><td><strong>Signed compare</strong></td><td><code>bvslt</code>, <code>bvsle</code>, <code>bvsgt</code>, <code>bvsge</code></td></tr>
-<tr><td><strong>Construction</strong></td><td><code>bvzero</code>, <code>bvones</code>, <code>bvone</code>, <code>extract</code>, <code>zext</code>, <code>sext</code></td></tr>
+<tr><td><strong>Bitwise</strong></td><td><code>bvand</code>, <code>bvor</code>, <code>bvxor</code>, <code>bvnot</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Arithmetic</strong></td><td><code>bvadd</code>, <code>bvsub</code>, <code>bvmul</code>, <code>bvneg</code>, <code>bvudiv</code>, <code>bvsdiv</code>, <code>bvurem</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Shift</strong></td><td><code>bvshl</code>, <code>bvlshr</code>, <code>bvashr</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Unsigned compare</strong></td><td><code>bvult</code>, <code>bvule</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Signed compare</strong></td><td><code>bvslt</code>, <code>bvsle</code></td><td>Native Z3</td></tr>
+<tr><td><strong>Construction</strong></td><td><code>bvzero</code>, <code>bvones</code>, <code>bvone</code>, <code>extract</code>, <code>zext</code>, <code>sext</code></td><td>Declared in stdlib; type inference supported</td></tr>
 </tbody>
 </table>
 </div>
+<blockquote>
+<p><strong>Implementation note:</strong> <code>bvugt</code>, <code>bvuge</code>, <code>bvsgt</code>, <code>bvsge</code> are declared in the type system but not yet translated in the Z3 backend — use negated <code>bvule</code>/<code>bvsle</code> instead. Construction operations (<code>bvzero</code>, <code>bvones</code>, <code>bvone</code>) and extraction/extension (<code>extract</code>, <code>zext</code>, <code>sext</code>) are recognized by the type checker but not yet natively translated to Z3’s bitvector sort.</p>
+</blockquote>
 <p>See <code>stdlib/bitvector.kleis</code> for the complete axiom set.</p>
 <h2 id="whats-next-17"><a class="header" href="#whats-next-17">What’s Next?</a></h2>
 <p>Learn about string operations and Z3’s string theory:</p>
@@ -7705,20 +7748,20 @@ define empty : String = ""
 <h3 id="contains"><a class="header" href="#contains">Contains</a></h3>
 <p>Check if one string contains another:</p>
 <pre><code class="language-kleis">structure StringContains {
-    axiom contains_ex : contains("Hello World", "World") = true
-    axiom contains_empty : ∀(s : String). contains(s, "") = true
-    axiom contains_self : ∀(s : String). contains(s, s) = true
+    axiom contains_ex : contains("Hello World", "World")
+    axiom contains_empty : ∀(s : String). contains(s, "")
+    axiom contains_self : ∀(s : String). contains(s, s)
 }
 </code></pre>
 <h3 id="prefix-and-suffix"><a class="header" href="#prefix-and-suffix">Prefix and Suffix</a></h3>
 <pre><code class="language-kleis">structure PrefixSuffix {
     // Prefix check
-    axiom prefix_ex : hasPrefix("Hello World", "Hello") = true
-    axiom prefix_empty : ∀(s : String). hasPrefix(s, "") = true
-    
+    axiom prefix_ex : hasPrefix("Hello World", "Hello")
+    axiom prefix_empty : ∀(s : String). hasPrefix(s, "")
+
     // Suffix check
-    axiom suffix_ex : hasSuffix("Hello World", "World") = true
-    axiom suffix_empty : ∀(s : String). hasSuffix(s, "") = true
+    axiom suffix_ex : hasSuffix("Hello World", "World")
+    axiom suffix_empty : ∀(s : String). hasSuffix(s, "")
 }
 </code></pre>
 <h3 id="substring-extraction"><a class="header" href="#substring-extraction">Substring Extraction</a></h3>
@@ -7813,37 +7856,37 @@ define empty : String = ""
 <p>Use <code>matches(s, re)</code> to test whether string <code>s</code> matches regex <code>re</code>:</p>
 <pre><code class="language-kleis">structure RegexExamples {
     // Composable regex: one or more lowercase letters
-    axiom lower_word : matches("hello", re_plus(re_range("a", "z"))) = true
+    axiom lower_word : matches("hello", re_plus(re_range("a", "z")))
     
     // Sequence: "foo" followed by digits
     axiom foo_digits : matches("foo42", re_concat(
         re_literal("foo"),
         re_plus(re_range("0", "9"))
-    )) = true
+    ))
     
     // Alternation: "yes" or "no"
     axiom yes_no : matches("yes", re_union(
         re_literal("yes"),
         re_literal("no")
-    )) = true
+    ))
     
     // Complement: anything that's NOT all digits
     axiom not_digits : matches("abc", re_complement(
         re_plus(re_range("0", "9"))
-    )) = true
+    ))
 }
 </code></pre>
 <h3 id="convenience-predicates"><a class="header" href="#convenience-predicates">Convenience Predicates</a></h3>
 <p>For common patterns, Kleis provides built-in predicates that combine regex constructors internally:</p>
 <pre><code class="language-kleis">structure RegexPredicates {
     // Character class checks
-    axiom digits : isDigits("12345") = true
-    axiom alpha : isAlpha("Hello") = true
-    axiom alphanum : isAlphaNum("Test123") = true
-    
+    axiom digits : isDigits("12345")
+    axiom alpha : isAlpha("Hello")
+    axiom alphanum : isAlphaNum("Test123")
+
     // ASCII printable: every character in range ' ' (0x20) to '~' (0x7E)
-    axiom ascii_ok : isAscii("Hello, World! 42 + 7 = 49") = true
-    axiom ascii_fail : isAscii("Hello 🌍") = false
+    axiom ascii_ok : isAscii("Hello, World! 42 + 7 = 49")
+    axiom ascii_fail : ¬isAscii("Hello 🌍")
 }
 </code></pre>
 <div class="table-wrapper">
@@ -7925,8 +7968,8 @@ define check_git_commit(description) =
         contains(email, ".") ∧
         indexOf(email, "@", 0) &lt; indexOf(email, ".", 0)
     
-    axiom valid_ex : isValidEmail("user@example.com") = true
-    axiom invalid_ex : isValidEmail("invalid") = false
+    axiom valid_ex : isValidEmail("user@example.com")
+    axiom invalid_ex : ¬isValidEmail("invalid")
 }
 </code></pre>
 <h3 id="url-parsing"><a class="header" href="#url-parsing">URL Parsing</a></h3>
@@ -8149,13 +8192,14 @@ singleton(5)
 </code></pre>
 <h2 id="basic-operations-1"><a class="header" href="#basic-operations-1">Basic Operations</a></h2>
 <h3 id="set-membership"><a class="header" href="#set-membership">Set Membership</a></h3>
-<pre><code class="language-kleis">// Check if element x is in set S
-in_set(x, S)  // Returns Bool
+<pre><code class="language-kleis">// Check if element x is in set S (two equivalent forms)
+in_set(x, S)  // Function call form
+x ∈ S         // Infix Unicode form (same semantics)
 
 // Example: Define a membership property
 structure ClosedUnderAddition {
     axiom closed: ∀(S : Set(ℤ), x y : ℤ). 
-        in_set(x, S) ∧ in_set(y, S) → in_set(x + y, S)
+        x ∈ S ∧ y ∈ S → (x + y) ∈ S
 }
 </code></pre>
 <h3 id="set-construction"><a class="header" href="#set-construction">Set Construction</a></h3>
@@ -8171,9 +8215,14 @@ difference(A, B)  // Difference: A \ B
 complement(A)     // Complement: ᶜA
 </code></pre>
 <h3 id="set-relations"><a class="header" href="#set-relations">Set Relations</a></h3>
-<pre><code class="language-kleis">subset(A, B)         // Subset: A ⊆ B
+<pre><code class="language-kleis">subset(A, B)         // Subset: A ⊆ B (function form)
+A ⊆ B                // Subset: infix Unicode form
 proper_subset(A, B)  // Proper subset: A ⊂ B (A ⊆ B and A ≠ B)
+A ⊂ B                // Proper subset: infix Unicode form
 </code></pre>
+<blockquote>
+<p><strong>Note:</strong> <code>subset</code> is natively translated to Z3’s set theory. <code>proper_subset</code> relies on axioms from <code>stdlib/sets.kleis</code> (defined as <code>subset(A, B) ∧ A ≠ B</code>) since Z3 has no built-in proper subset operation.</p>
+</blockquote>
 <h2 id="verification-example-1"><a class="header" href="#verification-example-1">Verification Example</a></h2>
 <p>Here’s a complete example proving De Morgan’s laws:</p>
 <pre><code class="language-kleis">import "stdlib/sets.kleis"
@@ -8261,16 +8310,30 @@ structure MeasureSpace(X) {
 </tbody>
 </table>
 </div>
-<h2 id="unicode-operators-future"><a class="header" href="#unicode-operators-future">Unicode Operators (Future)</a></h2>
-<p>Currently, you must use function-style syntax. Future versions will support:</p>
+<h2 id="unicode-operators"><a class="header" href="#unicode-operators">Unicode Operators</a></h2>
+<p>Set relation operators work as both infix Unicode and function calls:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Unicode</th><th>Function Style</th></tr>
+<tr><th>Unicode</th><th>Function Style</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>x ∈ S</code></td><td><code>in_set(x, S)</code></td></tr>
-<tr><td><code>A ⊆ B</code></td><td><code>subset(A, B)</code></td></tr>
+<tr><td><code>x ∈ S</code></td><td><code>in_set(x, S)</code></td><td>Membership</td></tr>
+<tr><td><code>x ∉ S</code></td><td><code>not_in_set(x, S)</code></td><td>Non-membership</td></tr>
+<tr><td><code>A ⊆ B</code></td><td><code>subset(A, B)</code></td><td>Subset</td></tr>
+<tr><td><code>A ⊂ B</code></td><td><code>proper_subset(A, B)</code></td><td>Proper subset</td></tr>
+<tr><td><code>A ⊇ B</code></td><td><code>superset(A, B)</code></td><td>Superset</td></tr>
+<tr><td><code>A ⊃ B</code></td><td><code>proper_superset(A, B)</code></td><td>Proper superset</td></tr>
+</tbody>
+</table>
+</div>
+<p>Set <em>operation</em> operators still use function-call syntax:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Mathematical</th><th>Kleis</th></tr>
+</thead>
+<tbody>
 <tr><td><code>A ∪ B</code></td><td><code>union(A, B)</code></td></tr>
 <tr><td><code>A ∩ B</code></td><td><code>intersect(A, B)</code></td></tr>
 <tr><td><code>A \ B</code></td><td><code>difference(A, B)</code></td></tr>
@@ -8311,30 +8374,30 @@ Matrix(2, 3, [1, 2, 3, 4, 5, 6])
 <h3 id="addition-and-subtraction-1"><a class="header" href="#addition-and-subtraction-1">Addition and Subtraction</a></h3>
 <p>Element-wise operations for matrices of the same dimensions:</p>
 <pre><code class="language-kleis">:eval matrix_add(Matrix(2, 2, [1, 2, 3, 4]), Matrix(2, 2, [5, 6, 7, 8]))
-// → Matrix(2, 2, [6, 8, 10, 12])
+// → matrix([[6, 8], [10, 12]])
 
 :eval matrix_sub(Matrix(2, 2, [10, 20, 30, 40]), Matrix(2, 2, [1, 2, 3, 4]))
-// → Matrix(2, 2, [9, 18, 27, 36])
+// → matrix([[9, 18], [27, 36]])
 </code></pre>
 <h3 id="matrix-multiplication"><a class="header" href="#matrix-multiplication">Matrix Multiplication</a></h3>
 <p>True matrix multiplication <code>(m×n) · (n×p) → (m×p)</code>:</p>
 <pre><code class="language-kleis">:eval multiply(Matrix(2, 2, [1, 2, 3, 4]), Matrix(2, 2, [5, 6, 7, 8]))
-// → Matrix(2, 2, [19, 22, 43, 50])
+// → matrix([[19, 22], [43, 50]])
 
 // Non-square: (2×3) · (3×2) → (2×2)
 :eval multiply(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), Matrix(3, 2, [1, 2, 3, 4, 5, 6]))
-// → Matrix(2, 2, [22, 28, 49, 64])
+// → matrix([[22, 28], [49, 64]])
 </code></pre>
 <h3 id="scalar-multiplication"><a class="header" href="#scalar-multiplication">Scalar Multiplication</a></h3>
 <p>Multiply all elements by a scalar:</p>
 <pre><code class="language-kleis">:eval scalar_matrix_mul(3, Matrix(2, 2, [1, 2, 3, 4]))
-// → Matrix(2, 2, [3, 6, 9, 12])
+// → matrix([[3, 6], [9, 12]])
 </code></pre>
 <h2 id="matrix-properties"><a class="header" href="#matrix-properties">Matrix Properties</a></h2>
 <h3 id="transpose"><a class="header" href="#transpose">Transpose</a></h3>
 <p>Swap rows and columns <code>(m×n) → (n×m)</code>:</p>
 <pre><code class="language-kleis">:eval transpose(Matrix(2, 3, [1, 2, 3, 4, 5, 6]))
-// → Matrix(3, 2, [1, 4, 2, 5, 3, 6])
+// → matrix([[1, 4], [2, 5], [3, 6]])
 </code></pre>
 <h3 id="trace"><a class="header" href="#trace">Trace</a></h3>
 <p>Sum of diagonal elements (square matrices only):</p>
@@ -8487,10 +8550,10 @@ Matrix(2, 3, [1, 2, 3, 4, 5, 6])
 <h2 id="symbolic-matrix-operations"><a class="header" href="#symbolic-matrix-operations">Symbolic Matrix Operations</a></h2>
 <p>Matrix operations support partial symbolic evaluation. When mixing concrete and symbolic values, Kleis evaluates what it can and leaves the rest symbolic:</p>
 <pre><code class="language-kleis">:eval matrix_add(Matrix(2, 2, [1, 0, 0, 1]), Matrix(2, 2, [a, 0, 0, b]))
-// → Matrix(2, 2, [1+a, 0, 0, 1+b])
+// → matrix([[1 + a, 0], [0, 1 + b]])
 
 :eval matrix_add(Matrix(2, 2, [0, 0, 0, 0]), Matrix(2, 2, [x, y, z, w]))
-// → Matrix(2, 2, [x, y, z, w])  (0+x = x optimization)
+// → matrix([[x, y], [z, w]])
 </code></pre>
 <h3 id="smart-optimizations"><a class="header" href="#smart-optimizations">Smart Optimizations</a></h3>
 <p>The evaluator applies algebraic simplifications:</p>
@@ -8547,6 +8610,9 @@ multiply(Matrix(2, 2, [...]), Matrix(3, 2, [...]))
 λ&gt; :eval eigenvalues(matrix([[0, -1], [1, 0]]))
 ✅ [complex(0, 1), complex(0, -1)]
 </code></pre>
+<blockquote>
+<p><strong>Note:</strong> <code>eigenvalues</code> and other LAPACK-based operations require the <code>numerical</code> feature. Build with <code>./scripts/build-kleis.sh --numerical</code> or the REPL will return the expression unevaluated.</p>
+</blockquote>
 <p>Typed identity is a structure element (no top-level operation). Use a type annotation
 to pick the dimension:</p>
 <pre><code>(identity : Matrix(3, 3, ℝ))
@@ -8571,7 +8637,7 @@ to pick the dimension:</p>
 <tr><td><code>scalar_matrix_mul(s, A)</code></td><td><code>ℝ × (m×n) → (m×n)</code></td><td>Scalar multiplication</td></tr>
 <tr><td><code>transpose(A)</code></td><td><code>(m×n) → (n×m)</code></td><td>Transpose</td></tr>
 <tr><td><code>trace(A)</code></td><td><code>(n×n) → ℝ</code></td><td>Sum of diagonal</td></tr>
-<tr><td><code>det(A)</code></td><td><code>(n×n) → ℝ</code></td><td>Determinant (n ≤ 3)</td></tr>
+<tr><td><code>det(A)</code></td><td><code>(n×n) → ℝ</code></td><td>Determinant (n ≤ 3; use <code>det_lapack</code> for larger)</td></tr>
 <tr><td><code>matrix_get(A, i, j)</code></td><td><code>(m×n) × ℕ × ℕ → T</code></td><td>Element at (i, j)</td></tr>
 <tr><td><code>matrix_row(A, i)</code></td><td><code>(m×n) × ℕ → List(T)</code></td><td>Row i</td></tr>
 <tr><td><code>matrix_col(A, j)</code></td><td><code>(m×n) × ℕ → List(T)</code></td><td>Column j</td></tr>
@@ -8580,27 +8646,26 @@ to pick the dimension:</p>
 </table>
 </div>
 <h3 id="lapack-numerical-operations"><a class="header" href="#lapack-numerical-operations">LAPACK Numerical Operations</a></h3>
-<p>When compiled with the <code>numerical</code> feature, Kleis provides high-performance
-numerical linear algebra via LAPACK:</p>
+<p>When compiled with the <code>numerical</code> feature (<code>./scripts/build-kleis.sh --numerical</code>), Kleis provides high-performance numerical linear algebra via LAPACK:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Operation</th><th>Signature</th><th>Description</th></tr>
+<tr><th>Operation</th><th>Aliases</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>lapack_eigenvalues(A)</code></td><td><code>(n×n) → List(ℂ)</code></td><td>Eigenvalues</td></tr>
-<tr><td><code>lapack_eig(A)</code></td><td><code>(n×n) → [eigenvalues, eigenvectors]</code></td><td>Full eigendecomposition</td></tr>
-<tr><td><code>lapack_svd(A)</code></td><td><code>(m×n) → [U, S, Vᵀ]</code></td><td>Singular value decomposition</td></tr>
-<tr><td><code>lapack_singular_values(A)</code></td><td><code>(m×n) → List(ℝ)</code></td><td>Singular values only</td></tr>
-<tr><td><code>lapack_solve(A, b)</code></td><td><code>(n×n) × (n) → (n)</code></td><td>Solve Ax = b</td></tr>
-<tr><td><code>lapack_inv(A)</code></td><td><code>(n×n) → (n×n)</code></td><td>Matrix inverse</td></tr>
-<tr><td><code>lapack_qr(A)</code></td><td><code>(m×n) → [Q, R]</code></td><td>QR decomposition</td></tr>
-<tr><td><code>lapack_cholesky(A)</code></td><td><code>(n×n) → (n×n)</code></td><td>Cholesky factorization L</td></tr>
-<tr><td><code>lapack_rank(A)</code></td><td><code>(m×n) → ℕ</code></td><td>Matrix rank</td></tr>
-<tr><td><code>lapack_cond(A)</code></td><td><code>(m×n) → ℝ</code></td><td>Condition number</td></tr>
-<tr><td><code>lapack_norm(A)</code></td><td><code>(m×n) → ℝ</code></td><td>Frobenius norm</td></tr>
-<tr><td><code>lapack_det(A)</code></td><td><code>(n×n) → ℝ</code></td><td>Determinant (any size)</td></tr>
-<tr><td><code>schur(A)</code></td><td><code>(n×n) → [U, T, eigenvalues]</code></td><td>Schur decomposition (LAPACK dgees)</td></tr>
+<tr><td><code>eigenvalues(A)</code></td><td><code>eigvals</code></td><td>Eigenvalues → <code>List(ℂ)</code></td></tr>
+<tr><td><code>eig(A)</code></td><td>—</td><td>Full eigendecomposition → <code>[eigenvalues, eigenvectors]</code></td></tr>
+<tr><td><code>svd(A)</code></td><td>—</td><td>Singular value decomposition → <code>[U, S, Vᵀ]</code></td></tr>
+<tr><td><code>singular_values(A)</code></td><td><code>svdvals</code></td><td>Singular values only → <code>List(ℝ)</code></td></tr>
+<tr><td><code>solve(A, b)</code></td><td><code>linsolve</code></td><td>Solve Ax = b → <code>(n)</code></td></tr>
+<tr><td><code>inv(A)</code></td><td><code>inverse</code></td><td>Matrix inverse → <code>(n×n)</code></td></tr>
+<tr><td><code>qr(A)</code></td><td>—</td><td>QR decomposition → <code>[Q, R]</code></td></tr>
+<tr><td><code>cholesky(A)</code></td><td><code>chol</code></td><td>Cholesky factorization L → <code>(n×n)</code></td></tr>
+<tr><td><code>rank(A)</code></td><td><code>matrix_rank</code></td><td>Matrix rank → <code>ℕ</code></td></tr>
+<tr><td><code>cond(A)</code></td><td><code>condition_number</code></td><td>Condition number → <code>ℝ</code></td></tr>
+<tr><td><code>norm(A)</code></td><td><code>matrix_norm</code></td><td>Frobenius norm → <code>ℝ</code></td></tr>
+<tr><td><code>det_lapack(A)</code></td><td>—</td><td>Determinant (any size) → <code>ℝ</code></td></tr>
+<tr><td><code>schur(A)</code></td><td><code>schur_decomp</code></td><td>Schur decomposition → <code>[U, T, eigenvalues]</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -9349,7 +9414,7 @@ let D = [[0]] in                      // p×m feedthrough matrix
 <pre><code class="language-kleis">example "stability check" {
     let A = [[-1, 2], [0, -3]] in
     let eigs = eigenvalues(A) in
-    out("Eigenvalues:", eigs)
+    out(eigs)
     // If all real parts &lt; 0, system is stable
 }
 </code></pre>
@@ -9385,12 +9450,12 @@ let D = [[0]] in                      // p×m feedthrough matrix
     let K = nth(result, 0) in
     let P = nth(result, 1) in
     
-    out("Feedback gain K:", K)
-    out("Riccati solution P:", P)
+    out(K)
+    out(P)
     
     // Closed-loop: ẋ = (A - BK)x
     let A_cl = matrix_sub(A, matmul(B, K)) in
-    out("Closed-loop eigenvalues:", eigenvalues(A_cl))
+    out(eigenvalues(A_cl))
 }
 </code></pre>
 <h3 id="the-care-solver"><a class="header" href="#the-care-solver">The CARE Solver</a></h3>
@@ -9433,7 +9498,7 @@ let B_disc = scalar_matrix_mul(ts, B_cont) in
     let result = dlqr(A_disc, B_disc, Q, R) in
     let K = nth(result, 0) in
     
-    out("Discrete feedback gain:", K)
+    out(K)
 }
 </code></pre>
 <h3 id="the-dare-solver"><a class="header" href="#the-dare-solver">The DARE Solver</a></h3>
@@ -9526,12 +9591,12 @@ example "pendulum control design" {
     
     // Step 2: Check controllability
     // The system is controllable if rank([B, AB]) = n
-    out("A matrix:", A)
-    out("B matrix:", B)
+    out(A)
+    out(B)
     
     // Step 3: Check open-loop stability
     let open_loop_eigs = eigenvalues(A) in
-    out("Open-loop eigenvalues:", open_loop_eigs)
+    out(open_loop_eigs)
     // One eigenvalue is positive → unstable!
     
     // Step 4: LQR design
@@ -9543,12 +9608,12 @@ example "pendulum control design" {
     let k1 = nth(nth(K, 0), 0) in
     let k2 = nth(nth(K, 0), 1) in
     
-    out("LQR gain K:", K)
+    out(K)
     
     // Step 5: Check closed-loop stability
     let A_cl = matrix_sub(A, matmul(B, K)) in
     let closed_loop_eigs = eigenvalues(A_cl) in
-    out("Closed-loop eigenvalues:", closed_loop_eigs)
+    out(closed_loop_eigs)
     // All eigenvalues have negative real parts → stable!
     
     // Step 6: Simulate
@@ -9602,12 +9667,12 @@ example "pendulum control design" {
     let result = dlqr(A_disc, B_disc, Q, R) in
     let K = nth(result, 0) in
     
-    out("Discrete gain K:", K)
+    out(K)
     
     // Verify discrete stability
     let A_cl = matrix_sub(A_disc, matmul(B_disc, K)) in
     let eigs = eigenvalues(A_cl) in
-    out("Closed-loop eigenvalues:", eigs)
+    out(eigs)
     // All eigenvalues should be inside unit circle
 }
 </code></pre>
@@ -9615,12 +9680,12 @@ example "pendulum control design" {
 <p>Verify control system properties formally:</p>
 <pre><code class="language-kleis">structure StabilityProperties {
     // Continuous-time: eigenvalues have negative real parts
-    axiom hurwitz_stability : ∀ λ : ℂ . 
-        is_eigenvalue(A, λ) → re(λ) &lt; 0
+    axiom hurwitz_stability : ∀(lam : ℂ). 
+        is_eigenvalue(A, lam) → re(lam) &lt; 0
     
     // Discrete-time: eigenvalues inside unit circle
-    axiom schur_stability : ∀ λ : ℂ .
-        is_eigenvalue(A_d, λ) → abs_squared(λ) &lt; 1
+    axiom schur_stability : ∀(lam : ℂ).
+        is_eigenvalue(A_d, lam) → abs_squared(lam) &lt; 1
     
     // Lyapunov stability: ∃ P &gt; 0 such that A'P + PA &lt; 0
     axiom lyapunov_continuous : ∃ P : Matrix(n, n, ℝ) .
@@ -9670,7 +9735,7 @@ workflow is different:</p>
 human nor the agent could have produced as efficiently alone.</p>
 <h2 id="the-kleis-theory-mcp"><a class="header" href="#the-kleis-theory-mcp">The kleis-theory MCP</a></h2>
 <p>The theory-building workflow is powered by a Model Context Protocol server that
-exposes nine tools:</p>
+exposes eleven tools:</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -9682,6 +9747,8 @@ exposes nine tools:</p>
 <tr><td><code>submit_data</code></td><td>Add algebraic data types</td></tr>
 <tr><td><code>try_structure</code></td><td>Dry-run a submission without modifying the theory</td></tr>
 <tr><td><code>evaluate</code></td><td>Evaluate an expression or verify a proposition via Z3</td></tr>
+<tr><td><code>simplify</code></td><td>Simplify an expression via equality saturation (e-graphs)</td></tr>
+<tr><td><code>simplify_deep</code></td><td>Deep branch-aware simplification with interleaved expansion</td></tr>
 <tr><td><code>describe_schema</code></td><td>List everything currently loaded</td></tr>
 <tr><td><code>list_session</code></td><td>Show the history of agent submissions</td></tr>
 <tr><td><code>load_theory</code></td><td>Reset and load a saved theory</td></tr>
@@ -9806,33 +9873,26 @@ stating it as an axiom.</p>
 <h3 id="step-6-nullspace"><a class="header" href="#step-6-nullspace">Step 6: Nullspace</a></h3>
 <p>The nullspace of a kernel is the set of flows it kills:</p>
 <pre><code class="language-kleis">structure Nullspace {
-    operation in_null : GreenKernel -&gt; Flow -&gt; Bool
-    axiom null_def : ∀(G : GreenKernel, a : Flow).
-        implies(in_null(G, a), apply_kernel(G, a) = field_zero)
-    axiom null_intro : ∀(G : GreenKernel, a : Flow).
-        implies(apply_kernel(G, a) = field_zero, in_null(G, a))
-    axiom null_closed_add : ∀(G : GreenKernel, a b : Flow).
-        implies(is_admissible(G),
-            implies(and(in_null(G, a), in_null(G, b)),
-                in_null(G, flow_add(a, b))))
-    axiom null_closed_smul : ∀(G : GreenKernel, c : ℂ, a : Flow).
-        implies(is_admissible(G),
-            implies(in_null(G, a), in_null(G, flow_smul(c, a))))
+    operation in_nullspace : GreenKernel -&gt; Flow -&gt; Bool
+    axiom nullspace_intro : ∀(G : GreenKernel, a : Flow).
+        implies(apply_kernel(G, a) = field_zero, in_nullspace(G, a))
+    axiom nullspace_elim : ∀(G : GreenKernel, a : Flow).
+        implies(in_nullspace(G, a), apply_kernel(G, a) = field_zero)
 }
 </code></pre>
 <p>More derived theorems:</p>
 <pre><code>evaluate: ∀(G : GreenKernel, a b : Flow).
-    implies(and(is_admissible(G), and(in_null(G, a), in_null(G, b))),
+    implies(and(is_admissible(G), and(in_nullspace(G, a), in_nullspace(G, b))),
         equiv(G, a, b))
 → ✅ VERIFIED (nullspace elements are projectively equivalent)
 
-evaluate: ∀(G : GreenKernel). in_null(G, flow_zero)
+evaluate: ∀(G : GreenKernel). in_nullspace(G, flow_zero)
 → ❌ UNKNOWN
 </code></pre>
 <p>The second query returns Unknown. Why? Because <code>kernel_maps_zero</code> only applies
 to <strong>admissible</strong> kernels. The correct formulation is:</p>
 <pre><code>evaluate: ∀(G : GreenKernel).
-    implies(is_admissible(G), in_null(G, flow_zero))
+    implies(is_admissible(G), in_nullspace(G, flow_zero))
 → ✅ VERIFIED
 </code></pre>
 <p>This is not a failure — it’s the system working as intended. Z3 caught a
@@ -9849,7 +9909,7 @@ the theorist: your axioms don’t support this claim as stated.</p>
 </code></pre>
 <pre><code>evaluate: ∀(G1 G2 : GreenKernel).
     implies(and(is_admissible(G1), is_admissible(G2)),
-        in_null(compose_kernel(G1, G2), flow_zero))
+        in_nullspace(compose_kernel(G1, G2), flow_zero))
 → ✅ VERIFIED
 </code></pre>
 <p>Z3 chains the reasoning: two admissible kernels compose to an admissible kernel
@@ -10033,12 +10093,88 @@ facts, different theorem.</p>
 walkthrough now performs legal reasoning. The substrate is the same:
 structures, axioms, Z3 verification. The domain changed; the method
 did not.</p>
+<h2 id="simplification-1"><a class="header" href="#simplification-1">Simplification</a></h2>
+<p>Large formulas — especially those produced by iterative Bellman pre-image
+calculations — can grow to hundreds of thousands of AST nodes. Passing them
+directly to Z3 is impractical: the solver spends all its time expanding
+uninterpreted function calls before it can begin reasoning. The kleis-theory
+MCP provides two simplification tools that reduce formula size before
+verification.</p>
+<h3 id="simplify--equality-saturation"><a class="header" href="#simplify--equality-saturation"><code>simplify</code> — Equality Saturation</a></h3>
+<p>The basic simplifier sends an expression through an e-graph (equality
+saturation via the <code>egg</code> library). It applies rewrite rules for:</p>
+<ul>
+<li>Boolean algebra (<code>true ∧ x → x</code>, <code>false ∨ x → x</code>, double negation)</li>
+<li>Arithmetic identities (<code>x + 0 → x</code>, <code>x * 1 → x</code>)</li>
+<li>Bitvector constant folding (<code>bvand(bvconst(5, 8), bvconst(3, 8)) → bvconst(1, 8)</code>)</li>
+<li>Conditional elimination (<code>if true then a else b → a</code>)</li>
+</ul>
+<pre><code>simplify: logical_and(true, logical_or(false, x))
+→ x (6 → 1 nodes, saturated)
+</code></pre>
+<p>Parameters:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Default</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>expression</code></td><td>(required)</td><td>The Kleis expression to simplify</td></tr>
+<tr><td><code>node_limit</code></td><td>10000</td><td>Maximum e-graph nodes before extraction</td></tr>
+<tr><td><code>iter_limit</code></td><td>10</td><td>Maximum rewrite iterations</td></tr>
+<tr><td><code>time_limit_secs</code></td><td>5</td><td>Wall-clock timeout per call</td></tr>
+</tbody>
+</table>
+</div>
+<p>The simplifier treats all function calls as opaque — it does not expand
+<code>define</code> bodies. This makes it fast but limits its reach: <code>f(x)</code> remains
+<code>f(x)</code> even if <code>f</code> is a simple arithmetic expression.</p>
+<h3 id="simplify_deep--branch-aware-simplification"><a class="header" href="#simplify_deep--branch-aware-simplification"><code>simplify_deep</code> — Branch-Aware Simplification</a></h3>
+<p>When <code>simplify</code> is not enough — because the formula contains deeply nested
+function calls that hide arithmetic under layers of composition — use
+<code>simplify_deep</code>. This tool implements a fused expand-decompose-simplify
+walker (ADR-038):</p>
+<ol>
+<li><strong>Walk</strong> the expression tree depth-first, post-order</li>
+<li><strong>Decompose</strong> at logical boundaries (∧, ∨, ¬, →, quantifiers, conditionals, let-bindings)</li>
+<li><strong>Expand</strong> function calls on demand (substitute parameters into the body)</li>
+<li><strong>Simplify</strong> arithmetic leaf chunks via <code>egg</code></li>
+<li><strong>Reassemble</strong> the simplified branches</li>
+</ol>
+<p>Functions in the <code>opaque</code> set are never expanded — they represent
+domain-specific state that should remain symbolic (e.g., board state
+accessors in a game theory formalization).</p>
+<pre><code>simplify_deep: k2_place_bv(bvconst(1, 3))
+  opaque: ["depth_bv", "stack_bv", "surface_bv", "reserve_bv", "ply_count_bv", "to_move_bv"]
+→ 4 → 189357 nodes (489 egg calls, 246 expansions, depth 47)
+</code></pre>
+<p>The key property: <strong>peak memory is bounded by tree depth × leaf chunk size</strong>,
+not by the total expanded formula. A formula that would be 500 million nodes
+if fully expanded can be simplified branch-by-branch in under 1 GB.</p>
+<p>Parameters:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Default</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>expression</code></td><td>(required)</td><td>The Kleis expression to simplify</td></tr>
+<tr><td><code>opaque</code></td><td><code>[]</code></td><td>Functions that should never be expanded</td></tr>
+<tr><td><code>node_limit</code></td><td>10000</td><td>Maximum e-graph nodes per leaf chunk</td></tr>
+<tr><td><code>iter_limit</code></td><td>10</td><td>Maximum rewrite iterations per leaf chunk</td></tr>
+<tr><td><code>time_limit_secs</code></td><td>5</td><td>Maximum wall time per leaf chunk</td></tr>
+</tbody>
+</table>
+</div>
+<p>For large formulas, <code>simplify_deep</code> may take minutes or hours. When running
+via the MCP, use the shell-pipe technique to avoid client-side timeouts
+(see the long-running MCP operations skill).</p>
 <h2 id="what-makes-this-different"><a class="header" href="#what-makes-this-different">What Makes This Different</a></h2>
 <h3 id="from-a-chat-about-math"><a class="header" href="#from-a-chat-about-math">From a Chat About Math</a></h3>
 <p>A language model can talk about admissible kernels all day. It can generate
 plausible-sounding theorems. But it cannot <strong>verify</strong> them. With kleis-theory,
 every claim the agent makes passes through Z3. When the agent proposed
-<code>in_null(G, flow_zero)</code> without the admissibility precondition, Z3 said no.
+<code>in_nullspace(G, flow_zero)</code> without the admissibility precondition, Z3 said no.
 The agent had to correct its reasoning.</p>
 <h3 id="from-a-traditional-proof-assistant"><a class="header" href="#from-a-traditional-proof-assistant">From a Traditional Proof Assistant</a></h3>
 <p>In Lean, Coq, or Isabelle, the human writes everything. The assistant checks.
@@ -10106,10 +10242,10 @@ the starting point for a future theory session:</p>
 <tr><td>1</td><td><code>equiv(G, a, a)</code> — reflexivity</td><td>✅ Verified</td></tr>
 <tr><td>2</td><td><code>equiv(G, a, b) → equiv(G, b, a)</code> — symmetry</td><td>✅ Verified</td></tr>
 <tr><td>3</td><td><code>equiv(G, a, b) ∧ equiv(G, b, c) → equiv(G, a, c)</code> — transitivity</td><td>✅ Verified</td></tr>
-<tr><td>4</td><td><code>in_null(G, a) ∧ in_null(G, b) → equiv(G, a, b)</code> — null equivalence</td><td>✅ Verified</td></tr>
-<tr><td>5</td><td><code>is_admissible(G) → in_null(G, flow_zero)</code> — zero in nullspace</td><td>✅ Verified</td></tr>
+<tr><td>4</td><td><code>in_nullspace(G, a) ∧ in_nullspace(G, b) → equiv(G, a, b)</code> — null equivalence</td><td>✅ Verified</td></tr>
+<tr><td>5</td><td><code>is_admissible(G) → in_nullspace(G, flow_zero)</code> — zero in nullspace</td><td>✅ Verified</td></tr>
 <tr><td>6</td><td>Composed admissible kernels preserve nullspace of zero</td><td>✅ Verified</td></tr>
-<tr><td>7</td><td><code>in_null(G, flow_zero)</code> without admissibility precondition</td><td>❌ Unknown</td></tr>
+<tr><td>7</td><td><code>in_nullspace(G, flow_zero)</code> without admissibility precondition</td><td>❌ Unknown</td></tr>
 </tbody>
 </table>
 </div>
@@ -10122,7 +10258,7 @@ interactive theory building productive.</p>
 scripts/theory.sh off     # Disable
 scripts/theory.sh status  # Check
 </code></pre>
-<p>When enabled, the nine tools become available to the AI agent in Cursor.</p>
+<p>When enabled, the eleven tools become available to any MCP client.</p>
 <h2 id="whats-next-23"><a class="header" href="#whats-next-23">What’s Next</a></h2>
 <p>The theory file is the beginning, not the end. Future sessions can:</p>
 <ul>
@@ -10207,7 +10343,7 @@ that must run before an action is permitted:</p>
 
 define before_file_edit(path) =
     if hasPrefix(path, "src/kleis_parser") then
-        "cargo test parser &amp;&amp; cat docs/grammar/kleis_grammar_v99.ebnf"
+        "cargo test parser &amp;&amp; cat docs/grammar/kleis_grammar_v100.ebnf"
     else if hasPrefix(path, "src/evaluator") then "cargo test evaluator"
     else "none"
 </code></pre>
@@ -10220,7 +10356,7 @@ The <code>evaluate</code> tool accepts universal quantifiers:</p>
 <pre><code>evaluate: check_git_commit("fix: resolve parsing bug")
 -&gt; "allow"
 
-evaluate: check_git_commit("initial commit")
+evaluate: check_git_commit("fix: résumé upload")
 -&gt; "deny"
 
 evaluate: forall(d : String). implies(check_git_commit(d) = "allow", isAscii(d))
@@ -10468,7 +10604,7 @@ the new rule is live.</p>
 <tr><td>kleis-policy</td><td><code>agent_policy.kleis</code></td><td><code>check_*</code> returns “allow”/“deny”</td><td>5</td></tr>
 <tr><td>kleis-review-rust</td><td><code>rust_review_policy.kleis</code></td><td><code>check_*</code> returns “pass”/“fail: reason” (3 tiers: string, structural, Z3)</td><td>7</td></tr>
 <tr><td>kleis-review-python</td><td><code>python_review_policy.kleis</code></td><td><code>check_*</code> returns “pass”/“fail: reason” (string + structural via <code>scan_python</code>)</td><td>7</td></tr>
-<tr><td>kleis-theory</td><td>(none — builds interactively)</td><td><code>submit_*</code>, <code>evaluate</code>, <code>save_theory</code></td><td>9</td></tr>
+<tr><td>kleis-theory</td><td>(none — builds interactively)</td><td><code>submit_*</code>, <code>evaluate</code>, <code>simplify*</code>, <code>save_theory</code></td><td>11</td></tr>
 </tbody>
 </table>
 </div>
@@ -10911,7 +11047,7 @@ Layer 1: rust_review_policy.kleis     (back to the rules)
 <li>LSP server and DAP debugger</li>
 <li>Typst PDF renderer</li>
 <li>Jupyter kernel and REPL</li>
-<li>Three MCP servers (policy, theory, review)</li>
+<li>Four MCP servers (policy, theory, review-rust, review-python)</li>
 <li>A structural Rust parser written in itself</li>
 <li>ODE solver, symbolic differentiation, LAPACK numerics</li>
 <li>Tensor calculus, category theory structures, Bell inequality proofs</li>
@@ -11161,7 +11297,7 @@ for machine agents, Kleis is no harder than English — and considerably less
 ambiguous. That asymmetry is why the architecture works: AI agents propose
 in mathematics, and Kleis decides what is admissible.</p>
 <h2 id="the-constraint-layer"><a class="header" href="#the-constraint-layer">The Constraint Layer</a></h2>
-<p>The three Kleis MCP servers — policy, review, and theory — follow a single
+<p>The four Kleis MCP servers — policy, theory, review-rust, and review-python — follow a single
 architectural pattern:</p>
 <div class="table-wrapper">
 <table>
@@ -11242,17 +11378,15 @@ not a quarter.</p>
 <p>The architecture is the philosophy. The philosophy is the architecture. Structure all the way down.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="appendix-a-grammar-reference"><a class="header" href="#appendix-a-grammar-reference">Appendix A: Grammar Reference</a></h1>
-<p>This appendix provides a reference to Kleis syntax based on the formal grammar specification (v0.99).</p>
+<p>This appendix provides a reference to Kleis syntax based on the formal grammar specification (v1.00).</p>
 <blockquote>
-<p><strong>Complete Grammar:</strong> See <code>docs/grammar/kleis_grammar_v099.md</code> for the full specification.</p>
-<p><strong>v0.99 (Feb 2026):</strong> The grammar is mature. Recent additions include parametric types in quantifiers (v0.98) and <code>and</code>/<code>or</code>/<code>not</code> as ASCII equivalents for <code>∧</code>/<code>∨</code>/<code>¬</code> (v0.97).</p>
+<p><strong>Complete Grammar:</strong> See <code>docs/grammar/kleis_grammar_v100.ebnf</code> for the full EBNF specification.</p>
+<p><strong>v1.00 (May 2026):</strong> Full convergence audit against <code>kleis_parser.rs</code>. Added type ascription, tuples, product/forall types, dimension expressions, custom operators (30 Unicode symbols), named arguments, list patterns, set literals, <code>-&gt;</code> implication, <code>^T</code>/<code>^†</code> postfix, generic annotations, kind annotations, verify statements, where clauses. See the EBNF file for complete version history.</p>
 </blockquote>
 <h2 id="program-structure"><a class="header" href="#program-structure">Program Structure</a></h2>
-<pre><code class="language-ebnf">program ::= { declaration }
+<pre><code class="language-ebnf">program ::= { [ annotation ] declaration }
 
 declaration ::= importDecl              // v0.8: Module imports
-              | libraryAnnotation
-              | versionAnnotation
               | structureDef
               | implementsDef
               | dataDef
@@ -11269,9 +11403,13 @@ declaration ::= importDecl              // v0.8: Module imports
 import "stdlib/complex.kleis"
 </code></pre>
 <h2 id="annotations"><a class="header" href="#annotations">Annotations</a></h2>
-<pre><code class="language-ebnf">libraryAnnotation ::= "@library" "(" string ")"
-versionAnnotation ::= "@version" "(" string ")"
+<pre><code class="language-ebnf">annotation ::= "@" identifier [ "(" balancedContent ")" ]
 </code></pre>
+<p>The parser accepts any <code>@name(...)</code> annotation and skips it. Common annotations:</p>
+<ul>
+<li><code>@library("stdlib/algebra")</code> — marks library membership</li>
+<li><code>@version("0.7")</code> — marks version</li>
+</ul>
 <p>Example:</p>
 <pre><code class="language-kleis">@library("stdlib/algebra")
 @version("0.7")
@@ -11293,6 +11431,8 @@ data Option(T) = None | Some(value : T)
 <h2 id="pattern-matching-1"><a class="header" href="#pattern-matching-1">Pattern Matching</a></h2>
 <pre><code class="language-ebnf">matchExpr ::= "match" expression "{" matchCases "}"
 
+matchCases ::= matchCase { [ "|" ] matchCase }   // "|" separator is optional
+
 matchCase ::= pattern [ "if" guardExpression ] "=&gt;" expression   // v0.8: guards
 
 pattern ::= basePattern [ "as" identifier ]  // v0.8: as-patterns
@@ -11302,9 +11442,12 @@ basePattern ::= "_"                              // Wildcard
               | identifier [ "(" patternArgs ")" ]  // Constructor
               | number | string | boolean        // Constant
               | tuplePattern                     // v0.8: Tuple sugar
+              | listPattern                      // v0.98: List sugar
 
 tuplePattern ::= "()"                            // Unit
                | "(" pattern "," pattern { "," pattern } ")"  // Pair, Tuple3, etc.
+
+listPattern ::= "[" [ pattern { "," pattern } ] "]"   // Desugars to Cons/Nil
 </code></pre>
 <p>Examples:</p>
 <pre><code class="language-kleis">match x { True =&gt; 1 | False =&gt; 0 }
@@ -11318,21 +11461,34 @@ match n { x if x &lt; 0 =&gt; "negative" | x if x &gt; 0 =&gt; "positive" | _ =&
 match list { Cons(h, t) as whole =&gt; process(whole) | Nil =&gt; empty }
 </code></pre>
 <h2 id="structure-definitions"><a class="header" href="#structure-definitions">Structure Definitions</a></h2>
-<pre><code class="language-ebnf">structureDef ::= "structure" identifier "(" typeParams ")"
+<pre><code class="language-ebnf">structureDef ::= "structure" identifier [ "(" typeParams ")" ]
                  [ extendsClause ] [ overClause ]
                  "{" { structureMember } "}"
 
+typeParam ::= identifier [ ":" kindExpr ]   // e.g., T, N: Nat, F: Type → Type
+
 extendsClause ::= "extends" identifier [ "(" typeArgs ")" ]
-overClause ::= "over" "Field" "(" type ")"
+overClause ::= "over" identifier [ "(" typeArgs ")" ]
 
 structureMember ::= operationDecl
                   | elementDecl
                   | axiomDecl
                   | nestedStructure
                   | functionDef
+                  | fieldDecl
+
+elementDecl ::= "element" identifier ":" type
+axiomDecl ::= "axiom" identifier ":" proposition
+nestedStructure ::= "structure" identifier ":" type [ "{" { structureMember } "}" ]
+fieldDecl ::= identifier ":" type
 </code></pre>
-<p>Example (aspirational - <code>over</code> and <code>extends</code> not yet implemented):</p>
-<pre><code class="language-kleis example">structure VectorSpace(V) over Field(F) extends AbelianGroup(V) {
+<blockquote>
+<p><strong>Note:</strong> The <code>extends</code> and <code>over</code> clauses may appear in either order.
+Both <code>structure Foo(X) extends Bar(X) over Baz(Y)</code> and
+<code>structure Foo(X) over Baz(Y) extends Bar(X)</code> are valid.</p>
+</blockquote>
+<p>Example:</p>
+<pre><code class="language-kleis">structure VectorSpace(V) extends AbelianGroup(V) over Field(F) {
     operation (·) : F × V → V
     
     axiom scalar_distributive : ∀(a : F)(b : F)(v : V).
@@ -11341,13 +11497,20 @@ structureMember ::= operationDecl
 </code></pre>
 <h2 id="implements-1"><a class="header" href="#implements-1">Implements</a></h2>
 <pre><code class="language-ebnf">implementsDef ::= "implements" identifier "(" typeArgs ")"
-                  [ overClause ]
-                  [ "{" { implMember } "}" ]
+                  [ overClause ] [ whereClause ]
+                  "{" { implMember } "}"
+
+whereClause ::= "where" constraint { "," constraint }
+constraint ::= identifier "(" typeArgs ")"   // e.g., Field(ℝ), Ord(T)
 
 implMember ::= elementImpl | operationImpl | verifyStmt
 
-operationImpl ::= "operation" operatorSymbol "=" implementation
-                | "operation" operatorSymbol "(" params ")" "=" expression
+elementImpl ::= "element" identifier "=" expression
+
+operationImpl ::= "operation" operatorName "=" expression
+                | "operation" operatorName "(" params ")" "=" expression
+
+verifyStmt ::= "verify" identifier     // Verify a named axiom from the structure
 </code></pre>
 <p>Example:</p>
 <pre><code class="language-kleis">implements Ring(ℝ) {
@@ -11358,8 +11521,8 @@ operationImpl ::= "operation" operatorSymbol "=" implementation
 }
 </code></pre>
 <h2 id="function-definitions"><a class="header" href="#function-definitions">Function Definitions</a></h2>
-<pre><code class="language-ebnf">functionDef ::= "define" identifier [ typeAnnotation ] "=" expression
-              | "define" identifier "(" params ")" [ ":" type ] "=" expression
+<pre><code class="language-ebnf">functionDef ::= "define" operatorName [ ":" type ] "=" expression
+              | "define" operatorName "(" params ")" [ ":" type ] "=" expression
 
 param ::= identifier [ ":" type ]
 </code></pre>
@@ -11368,30 +11531,83 @@ param ::= identifier [ ":" type ]
 define square(x) = x * x
 define add(x: ℝ, y: ℝ) : ℝ = x + y
 </code></pre>
+<h2 id="operation-declarations"><a class="header" href="#operation-declarations">Operation Declarations</a></h2>
+<pre><code class="language-ebnf">operationDecl ::= "operation" operatorName ":" type
+
+operatorName ::= identifier
+               | "(" operatorSymbol ")"   // e.g., (+), (×), (⊗)
+
+operatorSymbol ::= "+" | "-" | "*" | "/" | "^" | "×" | "·" | "•"
+                 | "=" | "&lt;" | "&gt;" | "≤" | "≥" | "≠"
+                 | "∧" | "∨" | "¬" | "⟹"
+                 | "∘" | "⊗" | "⊕" | "⊙"
+</code></pre>
+<p>Operation declarations appear at top level or inside structures to declare typed operations without implementation.</p>
+<h2 id="example-blocks-v093-1"><a class="header" href="#example-blocks-v093-1">Example Blocks (v0.93)</a></h2>
+<pre><code class="language-ebnf">exampleBlock ::= "example" string "{" { exampleStatement } "}"
+
+exampleStatement ::= exampleLet
+                   | exampleAssert
+                   | expression [ ";" ]
+
+exampleLet ::= "let" identifier ":" type "=" expression     // Typed with value
+             | "let" identifier ":" type                     // Symbolic (no value)
+             | "let" identifier "=" expression               // Untyped
+
+exampleAssert ::= "assert" "(" expression ")"    // Expression must be equality/comparison
+</code></pre>
+<p>Example:</p>
+<pre><code class="language-kleis">example "arithmetic" {
+    let x = 2 + 3
+    assert(x = 5)
+}
+</code></pre>
 <h2 id="type-system"><a class="header" href="#type-system">Type System</a></h2>
-<pre><code class="language-ebnf">type ::= primitiveType
-       | parametricType
+<pre><code class="language-ebnf">type ::= forallType
        | functionType
-       | typeVariable
-       | "(" type ")"
+       | productType
+       | simpleType
+
+simpleType ::= primitiveType
+             | parametricType
+             | typeVariable
+             | "(" type ")"
+             | "(" type "," type { "," type } ")"   // Tuple type
 
 primitiveType ::= "ℝ" | "ℂ" | "ℤ" | "ℕ" | "ℚ"
-                | "Real" | "Complex" | "Integer" | "Nat" | "Rational"
+                | "Real" | "Complex" | "Int" | "Integer"
+                | "Nat" | "Natural" | "Rational"
                 | "Bool" | "String" | "Unit"
 
 parametricType ::= identifier "(" typeArgs ")"
                  | "BitVec" "(" number ")"      // Fixed-size bit vectors
 
-functionType ::= type "→" type | type "-&gt;" type
+functionType ::= productType "→" functionType   // Right-associative
+               | productType "-&gt;" functionType
 
-typeAlias ::= "type" identifier "=" type
+productType ::= simpleType "×" productType      // Right-associative
+              | simpleType
+
+forallType ::= ("∀" | "forall") "(" typeParams ")" "." type
+
+typeAlias ::= "type" identifier [ "(" typeAliasParams ")" ] "=" type
+
+typeAliasParam ::= identifier [ ":" kindExpr ]
+kindExpr ::= kindAtom [ ("→" | "-&gt;") kindExpr ]   // Right-associative
+kindAtom ::= "Type" | "Nat" | "String" | "(" kindExpr ")"
 </code></pre>
+<p>Type arguments can include dimension expressions: <code>Matrix(m+1, n*2, T)</code> where arithmetic in type positions is parsed as dimension expressions.</p>
 <p>Examples:</p>
 <pre><code class="language-kleis">ℝ                    // Real numbers
 Vector(3)            // Parameterized type
 ℝ → ℝ               // Function type
 (ℝ → ℝ) → ℝ         // Higher-order function
+ℝ × ℝ               // Product type
+(ℝ, ℝ, ℝ)           // Tuple type (desugars to Product)
+∀(n : ℕ). Vector(n) → ℝ  // Forall type (dependent)
+Matrix(m+1, n*2, ℝ)  // Dimension expressions in type args
 type RealFunc = ℝ → ℝ  // Type alias
+type Functor(F: Type → Type) = F  // With kind annotation
 </code></pre>
 <h2 id="expressions"><a class="header" href="#expressions">Expressions</a></h2>
 <pre><code class="language-ebnf">expression ::= primary
@@ -11401,6 +11617,10 @@ type RealFunc = ℝ → ℝ  // Type alias
              | expression infixOp expression
              | expression "(" [ arguments ] ")"
              | "[" [ expressions ] "]"           // List literal
+             | "{" [ expressions ] "}"           // Set literal
+             | "()"                              // Unit
+             | "(" expression "," expression { "," expression } ")"  // Tuple
+             | expression ":" type               // Type ascription
              | lambda
              | letBinding
              | conditional
@@ -11408,12 +11628,23 @@ type RealFunc = ℝ → ℝ  // Type alias
 primary ::= identifier | number | string
           | "(" expression ")"
 
+arguments ::= positionalArgs [ "," namedArgs ]
+            | namedArgs
+positionalArgs ::= expression { "," expression }
+namedArgs ::= namedArg { "," namedArg }
+namedArg ::= identifier "=" expression   // Named argument (key = value)
+
 // Note: Greek letters (π, φ, etc.) are valid identifiers, not special constants.
 // Use import "stdlib/prelude.kleis" for predefined constants like pi, e, i.
 </code></pre>
+<p>Tuple expressions desugar: <code>(a, b)</code> → <code>Pair(a, b)</code>, <code>(a, b, c)</code> → <code>Tuple3(a, b, c)</code>, <code>(a, b, c, d)</code> → <code>Tuple4(a, b, c, d)</code>.</p>
+<p>Named arguments desugar into a <code>record(field("key", value), ...)</code> appended to positional args.</p>
 <h2 id="lambda-expressions-1"><a class="header" href="#lambda-expressions-1">Lambda Expressions</a></h2>
-<pre><code class="language-ebnf">lambda ::= "λ" params "." expression
-         | "lambda" params "." expression
+<pre><code class="language-ebnf">lambda ::= ("λ" | "lambda") lambdaParams "." expression
+
+lambdaParam ::= identifier                      // Untyped: x
+              | "(" identifier ":" type ")"     // Typed: (x : ℝ)
+lambdaParams ::= lambdaParam { lambdaParam }    // One or more
 </code></pre>
 <p>Examples:</p>
 <pre><code class="language-kleis">λ x . x + 1              // Simple lambda
@@ -11442,11 +11673,14 @@ let Cons(h, _) = list in h
 <pre><code class="language-kleis">if x &gt; 0 then x else -x
 </code></pre>
 <h2 id="quantifiers"><a class="header" href="#quantifiers">Quantifiers</a></h2>
-<pre><code class="language-ebnf">forAllProp ::= ("∀" | "forall") variables [ whereClause ] "." proposition
-existsProp ::= ("∃" | "exists") variables [ whereClause ] "." proposition
+<pre><code class="language-ebnf">forAllProp ::= ("∀" | "forall") varGroups [ whereClause ] "." proposition
+existsProp ::= ("∃" | "exists") varGroups [ whereClause ] "." proposition
 
-varDecl ::= identifier [ ":" type ]
-          | "(" identifier { identifier } ":" type ")"
+varGroups ::= varGroup { varGroup }             // Multiple groups can be chained
+varGroup ::= "(" varDecls ")"                   // e.g., (x y z : ℝ)
+
+varDecls ::= varDecl { "," varDecl }            // Comma-separated type groups
+varDecl ::= identifier { identifier } ":" type  // e.g., x y z : ℝ or f : ℝ → ℝ
 
 // Note: "x ∈ type" syntax is NOT implemented. Use "x : type" instead.
 
@@ -11456,6 +11690,8 @@ whereClause ::= "where" expression
 <pre><code class="language-kleis">∀(x : ℝ). x + 0 = x
 ∃(x : ℤ). x * x = 4
 ∀(a : ℝ)(b : ℝ) where a ≠ 0 . a * (1/a) = 1
+∀(x y z : ℝ). (x + y) + z = x + (y + z)
+∀(f : ℝ → ℝ, g : ℝ → ℝ). compose(f, g) = λ x . f(g(x))
 </code></pre>
 <h2 id="v09-enhancements"><a class="header" href="#v09-enhancements">v0.9 Enhancements</a></h2>
 <h3 id="nested-quantifiers-in-expressions"><a class="header" href="#nested-quantifiers-in-expressions">Nested Quantifiers in Expressions</a></h3>
@@ -11521,7 +11757,6 @@ lim(x, 0, sin(x) / x)
 <pre><code class="language-ebnf">// Derivatives (function calls)
 D(f, x)              // Partial derivative ∂f/∂x
 D(f, x, y)           // Mixed partial ∂²f/∂x∂y
-D(f, {x, n})         // nth derivative ∂ⁿf/∂xⁿ
 Dt(f, x)             // Total derivative df/dx
 
 // Integrals
@@ -11538,17 +11773,26 @@ Limit(f, x, a)            // lim_{x→a} f
 <p>Derivatives use function call syntax: <code>D(f, x)</code> for partial derivatives and <code>Dt(f, x)</code> for total derivatives.</p>
 <h2 id="operators-1"><a class="header" href="#operators-1">Operators</a></h2>
 <h3 id="prefix-operators"><a class="header" href="#prefix-operators">Prefix Operators</a></h3>
-<pre><code class="language-ebnf">prefixOp ::= "-" | "¬" | "∇" | "∫" | "∬" | "∭" | "∮" | "∯"
+<pre><code class="language-ebnf">prefixOp ::= "-" | "¬" | "not" | "∇" | "∫" | "∬" | "∭" | "∮" | "∯"
 </code></pre>
 <blockquote>
 <p><strong>Note:</strong> <code>√</code> is NOT a prefix operator. Use <code>sqrt(x)</code> function instead.</p>
 </blockquote>
 <h3 id="postfix-operators"><a class="header" href="#postfix-operators">Postfix Operators</a></h3>
-<pre><code class="language-ebnf">postfixOp ::= "!" | "ᵀ" | "^T" | "†"
+<pre><code class="language-ebnf">postfixOp ::= "!" | "ᵀ" | "†" | "^T" | "^†"
 </code></pre>
 <blockquote>
-<p><strong>Note:</strong> <code>*</code> (conjugate) and <code>^†</code> are NOT implemented as postfix operators.</p>
+<p><strong>Note:</strong> <code>^T</code> is an ASCII equivalent of Unicode <code>ᵀ</code> (transpose). It is recognized
+only when <code>T</code> is not part of a longer identifier (e.g., <code>A^T</code> is transpose, but
+<code>A^Tensor</code> is exponentiation). Similarly, <code>^†</code> is the ASCII form of the dagger operator.</p>
+<p><strong>Note:</strong> <code>*</code> (conjugate) is NOT implemented as a postfix operator.</p>
 </blockquote>
+<h3 id="custom-infix-operators"><a class="header" href="#custom-infix-operators">Custom Infix Operators</a></h3>
+<pre><code class="language-ebnf">customOp ::= "•" | "∘" | "∗" | "⋆" | "⊗" | "⊕" | "⊙" | "⊛" | "⊘" | "⊚"
+           | "⊝" | "⊞" | "⊟" | "⊠" | "⊡" | "⨀" | "⨁" | "⨂" | "⨃" | "⨄"
+           | "⊓" | "⊔" | "⊎" | "⊍" | "∪" | "∩" | "⋃" | "⋂" | "△" | "▽"
+</code></pre>
+<p>These Unicode math symbols are parsed as binary infix operators at arithmetic precedence (level 7). Their semantics are defined by <code>operation</code> declarations in structures.</p>
 <h3 id="infix-operators-by-precedence-low-to-high"><a class="header" href="#infix-operators-by-precedence-low-to-high">Infix Operators (by precedence, low to high)</a></h3>
 <div class="table-wrapper">
 <table>
@@ -11557,30 +11801,34 @@ Limit(f, x, a)            // lim_{x→a} f
 </thead>
 <tbody>
 <tr><td>1</td><td><code>↔</code> <code>⇔</code> <code>⟺</code> (biconditional)</td><td>Left</td></tr>
-<tr><td>2</td><td><code>→</code> <code>⇒</code> <code>⟹</code> (implication)</td><td>Right</td></tr>
+<tr><td>2</td><td><code>→</code> <code>⇒</code> <code>⟹</code> <code>-&gt;</code> (implication)</td><td>Right</td></tr>
 <tr><td>3</td><td><code>∨</code> or <code>or</code> (logical or)</td><td>Left</td></tr>
 <tr><td>4</td><td><code>∧</code> or <code>and</code> (logical and)</td><td>Left</td></tr>
 <tr><td>5</td><td><code>¬</code> or <code>not</code> (prefix not)</td><td>Prefix</td></tr>
-<tr><td>6</td><td><code>=</code> <code>==</code> <code>≠</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>≤</code> <code>&lt;=</code> <code>≥</code> <code>&gt;=</code></td><td>Non-assoc</td></tr>
-<tr><td>7</td><td><code>+</code> <code>-</code></td><td>Left</td></tr>
+<tr><td>6</td><td><code>=</code> <code>==</code> <code>≠</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>≤</code> <code>&lt;=</code> <code>≥</code> <code>&gt;=</code> <code>∈</code> <code>∉</code> <code>⊂</code> <code>⊆</code> <code>⊃</code> <code>⊇</code></td><td>Non-assoc</td></tr>
+<tr><td>7</td><td><code>+</code> <code>-</code> and custom operators (<code>•</code> <code>⊗</code> <code>⊕</code> <code>∘</code> etc.)</td><td>Left</td></tr>
 <tr><td>8</td><td><code>*</code> <code>×</code> <code>/</code> <code>·</code></td><td>Left</td></tr>
 <tr><td>9</td><td><code>^</code></td><td>Right</td></tr>
 <tr><td>10</td><td><code>-</code> (unary)</td><td>Prefix</td></tr>
-<tr><td>11</td><td>Postfix (<code>!</code>, <code>ᵀ</code>, <code>^T</code>, <code>†</code>)</td><td>Postfix</td></tr>
+<tr><td>11</td><td>Postfix (<code>!</code>, <code>ᵀ</code>, <code>†</code>, <code>^T</code>, <code>^†</code>)</td><td>Postfix</td></tr>
 <tr><td>12</td><td>Function application</td><td>Left</td></tr>
 </tbody>
 </table>
 </div>
 <blockquote>
 <p><strong>Note (v0.97):</strong> <code>and</code>, <code>or</code>, <code>not</code> now work as ASCII equivalents for <code>∧</code>, <code>∨</code>, <code>¬</code> in all expression contexts.</p>
-<p><strong>Note:</strong> Set operators use function-call syntax:</p>
+<p><strong>Note:</strong> <code>-&gt;</code> works as ASCII equivalent of <code>→</code> for implication in both expressions and type annotations.</p>
+<p><strong>Note:</strong> Set operators work as both infix and function calls:</p>
 <ul>
-<li><code>x ∈ S</code> → <code>in_set(x, S)</code></li>
-<li><code>x ∉ S</code> → <code>¬in_set(x, S)</code></li>
-<li><code>A ⊆ B</code> → <code>subset(A, B)</code></li>
-<li><code>A ⊂ B</code> → <code>proper_subset(A, B)</code></li>
-<li><code>≈</code> and <code>≡</code> are not implemented</li>
+<li><code>x ∈ S</code> or <code>in_set(x, S)</code> for membership</li>
+<li><code>x ∉ S</code> or <code>not_in_set(x, S)</code> for non-membership</li>
+<li><code>A ⊆ B</code> or <code>subset(A, B)</code> for subset</li>
+<li><code>A ⊂ B</code> or <code>proper_subset(A, B)</code> for proper subset</li>
+<li><code>A ⊇ B</code> or <code>superset(A, B)</code> for superset</li>
+<li><code>A ⊃ B</code> or <code>proper_superset(A, B)</code> for proper superset</li>
 </ul>
+<p><strong>Note:</strong> Custom Unicode math operators (<code>•</code>, <code>∘</code>, <code>⊗</code>, <code>⊕</code>, <code>⊙</code>, <code>⊛</code>, <code>⊘</code>, <code>⊚</code>, <code>⊝</code>, <code>⊞</code>, <code>⊟</code>, <code>⊠</code>, <code>⊡</code>, <code>⨀</code>, <code>⨁</code>, <code>⨂</code>, <code>⨃</code>, <code>⨄</code>, <code>⊓</code>, <code>⊔</code>, <code>⊎</code>, <code>⊍</code>, <code>∪</code>, <code>∩</code>, <code>⋃</code>, <code>⋂</code>, <code>△</code>, <code>▽</code>) are parsed as binary infix operators at arithmetic precedence. Their semantics come from <code>operation</code> declarations in structures.</p>
+<p><strong>Note:</strong> <code>≈</code> and <code>≡</code> are not yet implemented as operators.</p>
 </blockquote>
 <h2 id="comments-1"><a class="header" href="#comments-1">Comments</a></h2>
 <pre><code class="language-ebnf">lineComment ::= "//" { any character except newline } newline
@@ -11596,7 +11844,7 @@ blockComment ::= "/*" { any character } "*/"
 <tbody>
 <tr><td><code>∀</code></td><td><code>forall</code></td><td>Universal quantifier</td></tr>
 <tr><td><code>∃</code></td><td><code>exists</code></td><td>Existential quantifier</td></tr>
-<tr><td><code>→</code></td><td><code>-&gt;</code></td><td>Function type / implies</td></tr>
+<tr><td><code>→</code></td><td><code>-&gt;</code></td><td>Function type (in type annotations); implication (in expressions)</td></tr>
 <tr><td><code>×</code></td><td>—</td><td>Product type (Unicode only; <code>*</code> is multiplication)</td></tr>
 <tr><td><code>∧</code></td><td><code>and</code></td><td>Logical and (<strong>v0.97</strong>: <code>and</code> works everywhere)</td></tr>
 <tr><td><code>∨</code></td><td><code>or</code></td><td>Logical or (<strong>v0.97</strong>: <code>or</code> works everywhere)</td></tr>
@@ -11604,12 +11852,18 @@ blockComment ::= "/*" { any character } "*/"
 <tr><td><code>≤</code></td><td><code>&lt;=</code></td><td>Less or equal</td></tr>
 <tr><td><code>≥</code></td><td><code>&gt;=</code></td><td>Greater or equal</td></tr>
 <tr><td><code>≠</code></td><td><code>!=</code></td><td>Not equal</td></tr>
-<tr><td><code>ℕ</code></td><td><code>Nat</code></td><td>Natural numbers</td></tr>
-<tr><td><code>ℤ</code></td><td><code>Int</code></td><td>Integers</td></tr>
+<tr><td><code>ℕ</code></td><td><code>Nat</code> / <code>Natural</code></td><td>Natural numbers</td></tr>
+<tr><td><code>ℤ</code></td><td><code>Int</code> / <code>Integer</code></td><td>Integers</td></tr>
 <tr><td><code>ℚ</code></td><td><code>Rational</code></td><td>Rational numbers</td></tr>
 <tr><td><code>ℝ</code></td><td><code>Real</code></td><td>Real numbers</td></tr>
 <tr><td><code>ℂ</code></td><td><code>Complex</code></td><td>Complex numbers</td></tr>
 <tr><td><code>λ</code></td><td><code>lambda</code></td><td>Lambda</td></tr>
+<tr><td><code>ᵀ</code></td><td><code>^T</code></td><td>Transpose (postfix)</td></tr>
+<tr><td><code>†</code></td><td><code>^†</code></td><td>Dagger/adjoint (postfix)</td></tr>
+<tr><td><code>∈</code></td><td><code>in_set(x, S)</code></td><td>Set membership (infix or function)</td></tr>
+<tr><td><code>∉</code></td><td><code>not_in_set(x, S)</code></td><td>Not in set (infix or function)</td></tr>
+<tr><td><code>⊆</code></td><td><code>subset(A, B)</code></td><td>Subset (infix or function)</td></tr>
+<tr><td><code>⊂</code></td><td><code>proper_subset(A, B)</code></td><td>Proper subset (infix or function)</td></tr>
 </tbody>
 </table>
 </div>
@@ -11630,14 +11884,23 @@ integer ::= digit { digit }
 decimal ::= digit { digit } "." { digit }
 scientific ::= decimal ("e" | "E") ["+"|"-"] digit { digit }
 
-string ::= '"' { character } '"'
+string ::= '"' { stringChar } '"'
+stringChar ::= escapeSeq | anyCharExceptQuoteOrBackslash
+escapeSeq ::= "\\" ("n" | "t" | '"' | "\\")
 
-letter ::= "a".."z" | "A".."Z" | greekLetter
+letter ::= "a".."z" | "A".."Z" | greekLetter | unicodeAlphabetic
 digit ::= "0".."9"
 
 greekLower ::= "α" | "β" | "γ" | "δ" | "ε" | "ζ" | "η" | "θ"
              | "ι" | "κ" | "λ" | "μ" | "ν" | "ξ" | "ο" | "π"
              | "ρ" | "σ" | "τ" | "υ" | "φ" | "χ" | "ψ" | "ω"
+
+greekUpper ::= "Α" | "Β" | "Γ" | "Δ" | "Ε" | "Ζ" | "Η" | "Θ"
+             | "Ι" | "Κ" | "Λ" | "Μ" | "Ν" | "Ξ" | "Ο"
+             | "Ρ" | "Τ" | "Υ" | "Φ" | "Χ" | "Ψ" | "Ω"
+// Note: Σ and Π are reserved for big operators (sum, product)
+
+greekLetter ::= greekLower | greekUpper
 </code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="appendix-operators"><a class="header" href="#appendix-operators">Appendix: Operators</a></h1>
@@ -11686,7 +11949,7 @@ greekLower ::= "α" | "β" | "γ" | "δ" | "ε" | "ζ" | "η" | "θ"
 <tr><td><code>and</code></td><td><code>∧</code></td><td>Conjunction</td><td><code>P ∧ Q</code></td></tr>
 <tr><td><code>or</code></td><td><code>∨</code></td><td>Disjunction</td><td><code>P ∨ Q</code></td></tr>
 <tr><td><code>not</code></td><td><code>¬</code></td><td>Negation</td><td><code>¬P</code></td></tr>
-<tr><td><code>implies</code></td><td><code>→</code> <code>⇒</code> <code>⟹</code></td><td>Implication</td><td><code>P → Q</code></td></tr>
+<tr><td><code>implies</code> / <code>-&gt;</code></td><td><code>→</code> <code>⇒</code> <code>⟹</code></td><td>Implication</td><td><code>P → Q</code> or <code>P -&gt; Q</code></td></tr>
 <tr><td><code>iff</code></td><td><code>↔</code> <code>⇔</code> <code>⟺</code></td><td>Biconditional</td><td><code>P ↔ Q</code></td></tr>
 <tr><td><code>&amp;&amp;</code></td><td></td><td>Conjunction (alt)</td><td><code>P &amp;&amp; Q</code></td></tr>
 <tr><td><code>||</code></td><td></td><td>Disjunction (alt)</td><td><code>P || Q</code></td></tr>
@@ -11694,7 +11957,7 @@ greekLower ::= "α" | "β" | "γ" | "δ" | "ε" | "ζ" | "η" | "θ"
 </table>
 </div>
 <blockquote>
-<p><strong>Note:</strong> All Unicode variants for implication (<code>→</code>, <code>⇒</code>, <code>⟹</code>) and biconditional (<code>↔</code>, <code>⇔</code>, <code>⟺</code>) are equivalent.</p>
+<p><strong>Note:</strong> All Unicode variants for implication (<code>→</code>, <code>⇒</code>, <code>⟹</code>) and the ASCII <code>-&gt;</code> are equivalent. All Unicode variants for biconditional (<code>↔</code>, <code>⇔</code>, <code>⟺</code>) are equivalent.</p>
 </blockquote>
 <h2 id="postfix-operators-1"><a class="header" href="#postfix-operators-1">Postfix Operators</a></h2>
 <div class="table-wrapper">
@@ -11703,9 +11966,9 @@ greekLower ::= "α" | "β" | "γ" | "δ" | "ε" | "ζ" | "η" | "θ"
 <tr><th>Operator</th><th>Name</th><th>Example</th><th>Result</th></tr>
 </thead>
 <tbody>
-<tr><td><code>!</code></td><td>Factorial</td><td><code>5!</code></td><td><code>120</code></td></tr>
-<tr><td><code>ᵀ</code></td><td>Transpose</td><td><code>Aᵀ</code></td><td>transposed matrix</td></tr>
-<tr><td><code>†</code></td><td>Dagger/Adjoint</td><td><code>A†</code></td><td>conjugate transpose</td></tr>
+<tr><td><code>!</code></td><td>Factorial</td><td><code>5!</code></td><td><code>120</code> (requires <code>import "stdlib/combinatorics.kleis"</code>)</td></tr>
+<tr><td><code>ᵀ</code> or <code>^T</code></td><td>Transpose</td><td><code>Aᵀ</code> or <code>A^T</code></td><td>transposed matrix</td></tr>
+<tr><td><code>†</code> or <code>^†</code></td><td>Dagger/Adjoint</td><td><code>A†</code> or <code>A^†</code></td><td>conjugate transpose</td></tr>
 <tr><td><code>′</code></td><td>Prime</td><td><code>f′</code></td><td>derivative notation</td></tr>
 <tr><td><code>″</code></td><td>Double prime</td><td><code>f″</code></td><td>second derivative</td></tr>
 <tr><td><code>‴</code></td><td>Triple prime</td><td><code>f‴</code></td><td>third derivative</td></tr>
@@ -11844,16 +12107,16 @@ define symbolic = a • b      // → •(a, b)
 </thead>
 <tbody>
 <tr><td>1</td><td><code>↔</code> <code>⇔</code> <code>⟺</code> (biconditional)</td><td>Left</td></tr>
-<tr><td>2</td><td><code>→</code> <code>⇒</code> <code>⟹</code> (implication)</td><td>Right</td></tr>
+<tr><td>2</td><td><code>→</code> <code>⇒</code> <code>⟹</code> <code>-&gt;</code> (implication)</td><td>Right</td></tr>
 <tr><td>3</td><td><code>∨</code> <code>or</code> <code>||</code></td><td>Left</td></tr>
 <tr><td>4</td><td><code>∧</code> <code>and</code> <code>&amp;&amp;</code></td><td>Left</td></tr>
 <tr><td>5</td><td><code>¬</code> <code>not</code></td><td>Prefix</td></tr>
-<tr><td>6</td><td><code>=</code> <code>≠</code> <code>&lt;</code> <code>&gt;</code> <code>≤</code> <code>≥</code></td><td>Non-associative</td></tr>
+<tr><td>6</td><td><code>=</code> <code>≠</code> <code>&lt;</code> <code>&gt;</code> <code>≤</code> <code>≥</code> <code>∈</code> <code>∉</code> <code>⊂</code> <code>⊆</code> <code>⊃</code> <code>⊇</code></td><td>Non-associative</td></tr>
 <tr><td>7</td><td><code>+</code> <code>-</code></td><td>Left</td></tr>
 <tr><td>8</td><td><code>*</code> <code>/</code> <code>×</code> <code>·</code></td><td>Left</td></tr>
 <tr><td>9</td><td><code>^</code> (power)</td><td>Right</td></tr>
 <tr><td>10</td><td><code>-</code> (unary negation)</td><td>Prefix</td></tr>
-<tr><td>11</td><td><code>!</code> <code>ᵀ</code> <code>†</code> <code>′</code> (postfix)</td><td>Postfix</td></tr>
+<tr><td>11</td><td><code>!</code> <code>ᵀ</code> <code>^T</code> <code>†</code> <code>^†</code> <code>′</code> (postfix)</td><td>Postfix</td></tr>
 <tr><td>12</td><td>Function application</td><td>Left</td></tr>
 </tbody>
 </table>
@@ -12078,28 +12341,131 @@ let p = Pair(1, "a") in snd(p)  // → "a"
 <tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
 </thead>
 <tbody>
-<tr><td><code>list_concat(xs, ys)</code></td><td><code>list_append</code></td><td>Concatenate two lists</td><td><code>list_concat([1,2], [3,4])</code> → <code>[1,2,3,4]</code></td></tr>
+<tr><td><code>list_concat(xs, ys)</code></td><td><code>list_append</code>, <code>append</code></td><td>Concatenate two lists</td><td><code>list_concat([1,2], [3,4])</code> → <code>[1,2,3,4]</code></td></tr>
 <tr><td><code>list_flatten(xss)</code></td><td><code>list_join</code></td><td>Flatten nested list</td><td><code>list_flatten([[1,2], [3,4]])</code> → <code>[1,2,3,4]</code></td></tr>
 <tr><td><code>list_slice(xs, start, end)</code></td><td></td><td>Sublist from start to end-1</td><td><code>list_slice([a,b,c,d], 1, 3)</code> → <code>[b,c]</code></td></tr>
 <tr><td><code>list_rotate(xs, n)</code></td><td></td><td>Rotate left by n positions</td><td><code>list_rotate([a,b,c], 1)</code> → <code>[b,c,a]</code></td></tr>
+<tr><td><code>reverse(xs)</code></td><td></td><td>Reverse a list</td><td><code>reverse([1,2,3])</code> → <code>[3,2,1]</code></td></tr>
+<tr><td><code>isEmpty(xs)</code></td><td><code>null?</code>, <code>isNil</code></td><td>Check if list is empty</td><td><code>isEmpty([])</code> → <code>true</code></td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="string-operations-1"><a class="header" href="#string-operations-1">String Operations</a></h2>
+<h3 id="aggregation"><a class="header" href="#aggregation">Aggregation</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>sum(xs)</code></td><td></td><td>Sum of numeric list</td><td><code>sum([1, 2, 3])</code> → <code>6</code></td></tr>
+<tr><td><code>product(xs)</code></td><td></td><td>Product of numeric list</td><td><code>product([2, 3, 4])</code> → <code>24</code></td></tr>
+<tr><td><code>all(pred, xs)</code></td><td></td><td>True if pred holds for all elements</td><td><code>all(lambda x . x &gt; 0, [1,2,3])</code> → <code>true</code></td></tr>
+<tr><td><code>any(pred, xs)</code></td><td></td><td>True if pred holds for any element</td><td><code>any(lambda x . x &gt; 5, [1,2,3])</code> → <code>false</code></td></tr>
+<tr><td><code>foldr(f, z, xs)</code></td><td></td><td>Right fold</td><td><code>foldr(lambda x acc . x + acc, 0, [1,2,3])</code> → <code>6</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="vector-operations-1"><a class="header" href="#vector-operations-1">Vector Operations</a></h3>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Function</th><th>Description</th><th>Example</th></tr>
 </thead>
 <tbody>
-<tr><td><code>concat(a, b)</code></td><td>Concatenate strings</td><td><code>concat("hello", "world")</code> → <code>"helloworld"</code></td></tr>
-<tr><td><code>strlen(s)</code></td><td>String length</td><td><code>strlen("hello")</code> → <code>5</code></td></tr>
-<tr><td><code>contains(s, sub)</code></td><td>Check substring</td><td><code>contains("hello", "ell")</code> → <code>true</code></td></tr>
-<tr><td><code>substr(s, start, len)</code></td><td>Extract substring</td><td><code>substr("hello", 1, 3)</code> → <code>"ell"</code></td></tr>
-<tr><td><code>replace(s, old, new)</code></td><td>Replace substring</td><td><code>replace("hello", "l", "L")</code> → <code>"heLLo"</code></td></tr>
+<tr><td><code>vec_add(xs, ys)</code></td><td>Element-wise addition</td><td><code>vec_add([1,2], [3,4])</code> → <code>[4,6]</code></td></tr>
 </tbody>
 </table>
 </div>
+<h2 id="string-operations-1"><a class="header" href="#string-operations-1">String Operations</a></h2>
+<h3 id="basic-string-functions"><a class="header" href="#basic-string-functions">Basic String Functions</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>concat(a, b, ...)</code></td><td></td><td>Concatenate strings</td><td><code>concat("hello", " ", "world")</code> → <code>"hello world"</code></td></tr>
+<tr><td><code>strlen(s)</code></td><td></td><td>String length</td><td><code>strlen("hello")</code> → <code>5</code></td></tr>
+<tr><td><code>contains(s, sub)</code></td><td></td><td>Check substring</td><td><code>contains("hello", "ell")</code> → <code>true</code></td></tr>
+<tr><td><code>substr(s, start, len)</code></td><td><code>substring</code></td><td>Extract substring</td><td><code>substr("hello", 1, 3)</code> → <code>"ell"</code></td></tr>
+<tr><td><code>replace(s, old, new)</code></td><td></td><td>Replace first occurrence</td><td><code>replace("hello", "l", "L")</code> → <code>"heLlo"</code></td></tr>
+<tr><td><code>replaceAll(s, old, new)</code></td><td></td><td>Replace all occurrences</td><td><code>replaceAll("hello", "l", "L")</code> → <code>"heLLo"</code></td></tr>
+<tr><td><code>str_eq(a, b)</code></td><td></td><td>String equality</td><td><code>str_eq("abc", "abc")</code> → <code>true</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="search-and-access"><a class="header" href="#search-and-access">Search and Access</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>indexOf(s, sub)</code></td><td>Find index of substring (-1 if not found)</td><td><code>indexOf("hello", "ll")</code> → <code>2</code></td></tr>
+<tr><td><code>charAt(s, i)</code></td><td>Get character at index (0-based)</td><td><code>charAt("hello", 1)</code> → <code>"e"</code></td></tr>
+<tr><td><code>hasPrefix(s, prefix)</code></td><td>Check if string starts with prefix</td><td><code>hasPrefix("hello", "he")</code> → <code>true</code></td></tr>
+<tr><td><code>hasSuffix(s, suffix)</code></td><td>Check if string ends with suffix</td><td><code>hasSuffix("hello", "lo")</code> → <code>true</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="trimming"><a class="header" href="#trimming">Trimming</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>trim(s)</code></td><td>Remove leading and trailing whitespace</td><td><code>trim("  hi  ")</code> → <code>"hi"</code></td></tr>
+<tr><td><code>trimLeft(s)</code></td><td>Remove leading whitespace</td><td><code>trimLeft("  hi")</code> → <code>"hi"</code></td></tr>
+<tr><td><code>trimRight(s)</code></td><td>Remove trailing whitespace</td><td><code>trimRight("hi  ")</code> → <code>"hi"</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="character-classification"><a class="header" href="#character-classification">Character Classification</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>isAscii(s)</code></td><td>All chars printable ASCII</td><td><code>isAscii("hello")</code> → <code>true</code></td></tr>
+<tr><td><code>isDigits(s)</code></td><td>All chars are digits</td><td><code>isDigits("123")</code> → <code>true</code></td></tr>
+<tr><td><code>isAlpha(s)</code></td><td>All chars are alphabetic</td><td><code>isAlpha("abc")</code> → <code>true</code></td></tr>
+<tr><td><code>isAlphaNum(s)</code></td><td>All chars are alphanumeric</td><td><code>isAlphaNum("abc123")</code> → <code>true</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="conversion"><a class="header" href="#conversion">Conversion</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>intToStr(n)</code></td><td><code>int_to_str</code>, <code>fromInt</code></td><td>Number to string</td><td><code>intToStr(42)</code> → <code>"42"</code></td></tr>
+<tr><td><code>strToInt(s)</code></td><td><code>str_to_int</code>, <code>toInt</code></td><td>String to number (-1 if invalid)</td><td><code>strToInt("42")</code> → <code>42</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="line-operations"><a class="header" href="#line-operations">Line Operations</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>splitLines(s)</code></td><td>Split into list by newlines</td><td><code>splitLines("a\nb\nc")</code> → <code>["a", "b", "c"]</code></td></tr>
+<tr><td><code>countLines(s)</code></td><td>Count lines</td><td><code>countLines("a\nb\nc")</code> → <code>3</code></td></tr>
+<tr><td><code>nthLine(s, n)</code></td><td>Get nth line (0-indexed)</td><td><code>nthLine("a\nb\nc", 1)</code> → <code>"b"</code></td></tr>
+<tr><td><code>foldLines(f, init, s)</code></td><td>Fold over lines with accumulator</td><td>See below</td></tr>
+</tbody>
+</table>
+</div>
+<h4 id="foldlines"><a class="header" href="#foldlines">foldLines</a></h4>
+<p>Iterate over lines of a string without building a list:</p>
+<pre><code class="language-kleis">// Count non-empty lines
+foldLines(lambda line acc . if strlen(line) &gt; 0 then acc + 1 else acc, 0, source)
+</code></pre>
 <h2 id="matrix-operations-basic"><a class="header" href="#matrix-operations-basic">Matrix Operations (Basic)</a></h2>
 <p>For advanced operations (eigenvalues, SVD), see <a href="#appendix-numerical-functions-lapack--tensor">LAPACK Functions</a>.</p>
 <h3 id="matrix-creation"><a class="header" href="#matrix-creation">Matrix Creation</a></h3>
@@ -12109,7 +12475,7 @@ let p = Pair(1, "a") in snd(p)  // → "a"
 <tr><th>Function</th><th>Aliases</th><th>Description</th><th>Example</th></tr>
 </thead>
 <tbody>
-<tr><td><code>matrix(rows, cols, elements)</code></td><td></td><td>Create matrix</td><td><code>matrix(2, 2, [1,2,3,4])</code></td></tr>
+<tr><td><code>matrix([[row1], [row2], ...])</code></td><td></td><td>Create matrix from nested list</td><td><code>matrix([[1,2],[3,4]])</code></td></tr>
 <tr><td><code>eye(n)</code></td><td><code>identity(n)</code></td><td>Identity matrix</td><td><code>eye(3)</code></td></tr>
 <tr><td><code>zeros(m, n)</code></td><td></td><td>Zero matrix</td><td><code>zeros(2, 3)</code></td></tr>
 <tr><td><code>ones(m, n)</code></td><td></td><td>Matrix of ones</td><td><code>ones(2, 3)</code></td></tr>
@@ -12195,6 +12561,254 @@ let p = Pair(1, "a") in snd(p)  // → "a"
 </tbody>
 </table>
 </div>
+<h3 id="matrix-power-and-assembly"><a class="header" href="#matrix-power-and-assembly">Matrix Power and Assembly</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>mpow(A, k)</code></td><td><code>matrix_pow</code></td><td>Matrix power A^k (integer k, uses binary exponentiation)</td></tr>
+<tr><td><code>assemble_matrix(n, entries)</code></td><td></td><td>Build n×n from sparse <code>[row, col, value]</code> triples (scatter-add)</td></tr>
+<tr><td><code>assemble_vector(n, entries)</code></td><td></td><td>Build length-n vector from sparse <code>[index, value]</code> pairs</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="complex-number-operations"><a class="header" href="#complex-number-operations">Complex Number Operations</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>complex_add(z1, z2)</code></td><td><code>cadd</code></td><td>Complex addition</td></tr>
+<tr><td><code>complex_sub(z1, z2)</code></td><td><code>csub</code></td><td>Complex subtraction</td></tr>
+<tr><td><code>complex_mul(z1, z2)</code></td><td><code>cmul</code></td><td>Complex multiplication</td></tr>
+<tr><td><code>conj(z)</code></td><td><code>conjugate</code>, <code>complex_conj</code></td><td>Complex conjugate</td></tr>
+<tr><td><code>abs(z)</code></td><td></td><td>Magnitude |z| (works for complex)</td></tr>
+<tr><td><code>abs_sq(z)</code></td><td><code>complex_abs_squared</code></td><td>|z|² = a² + b²</td></tr>
+<tr><td><code>Re(z)</code></td><td><code>re</code>, <code>real_part</code>, <code>real</code></td><td>Real part</td></tr>
+<tr><td><code>Im(z)</code></td><td><code>im</code>, <code>imag_part</code>, <code>imag</code></td><td>Imaginary part</td></tr>
+</tbody>
+</table>
+</div>
+<p>Complex numbers are represented as <code>complex(re, im)</code> expressions. The imaginary unit <code>i</code> is available as a constant.</p>
+<h2 id="complex-matrix-operations"><a class="header" href="#complex-matrix-operations">Complex Matrix Operations</a></h2>
+<p>Operations on complex matrices represented as <code>(RealPart, ImagPart)</code> pairs.</p>
+<h3 id="creation"><a class="header" href="#creation">Creation</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cmat_zero(m, n)</code></td><td>Zero complex matrix</td></tr>
+<tr><td><code>cmat_eye(n)</code></td><td>Complex identity matrix</td></tr>
+<tr><td><code>cmat_from_real(A)</code></td><td>Promote real matrix to complex (A, 0)</td></tr>
+<tr><td><code>cmat_from_imag(B)</code></td><td>Pure imaginary matrix (0, B)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="access"><a class="header" href="#access">Access</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Aliases</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cmat_real(M)</code></td><td><code>real_part_matrix</code></td><td>Extract real part</td></tr>
+<tr><td><code>cmat_imag(M)</code></td><td><code>imag_part_matrix</code></td><td>Extract imaginary part</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="arithmetic"><a class="header" href="#arithmetic">Arithmetic</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cmat_add(M1, M2)</code></td><td>Complex matrix addition</td></tr>
+<tr><td><code>cmat_sub(M1, M2)</code></td><td>Complex matrix subtraction</td></tr>
+<tr><td><code>cmat_mul(M1, M2)</code></td><td>Complex matrix multiplication</td></tr>
+<tr><td><code>cmat_scale_real(r, M)</code></td><td>Scale by real scalar</td></tr>
+<tr><td><code>cmat_conj(M)</code></td><td>Element-wise conjugate</td></tr>
+<tr><td><code>cmat_transpose(M)</code></td><td>Transpose</td></tr>
+<tr><td><code>cmat_dagger(M)</code></td><td>Conjugate transpose (Hermitian adjoint)</td></tr>
+<tr><td><code>cmat_trace(M)</code></td><td>Complex trace</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="advanced-requires-numerical-feature"><a class="header" href="#advanced-requires-numerical-feature">Advanced (requires <code>numerical</code> feature)</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cmat_eigenvalues(M)</code></td><td>Complex eigenvalues</td></tr>
+<tr><td><code>cmat_eig(M)</code></td><td>Full eigendecomposition</td></tr>
+<tr><td><code>cmat_svd(M)</code></td><td>Singular value decomposition</td></tr>
+<tr><td><code>cmat_solve(M, b)</code></td><td>Solve complex linear system</td></tr>
+<tr><td><code>cmat_inv(M)</code></td><td>Complex matrix inverse</td></tr>
+<tr><td><code>cmat_qr(M)</code></td><td>QR decomposition</td></tr>
+<tr><td><code>cmat_det(M)</code></td><td>Complex determinant</td></tr>
+<tr><td><code>cmat_expm(M)</code></td><td>Complex matrix exponential</td></tr>
+<tr><td><code>cmat_mpow(M, k)</code></td><td>Complex matrix power</td></tr>
+<tr><td><code>cmat_rank(M)</code></td><td>Complex matrix rank</td></tr>
+<tr><td><code>cmat_cond(M)</code></td><td>Complex condition number</td></tr>
+<tr><td><code>cmat_norm(M)</code></td><td>Complex Frobenius norm</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="realification"><a class="header" href="#realification">Realification</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>realify(M)</code></td><td>Embed complex n×n into real 2n×2n: <code>[[A, -B], [B, A]]</code></td></tr>
+<tr><td><code>complexify(R)</code></td><td>Extract complex n×n from real 2n×2n block structure</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="random-number-generation-1"><a class="header" href="#random-number-generation-1">Random Number Generation</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>random(count)</code></td><td>Uniform random values in [0, 1] (seed=42)</td><td><code>random(5)</code> → <code>[0.38..., ...]</code></td></tr>
+<tr><td><code>random(count, seed)</code></td><td>Reproducible uniform random</td><td><code>random(5, 123)</code></td></tr>
+<tr><td><code>random_normal(count)</code></td><td>Normal distribution N(0, 1)</td><td><code>random_normal(100)</code></td></tr>
+<tr><td><code>random_normal(count, seed)</code></td><td>Reproducible normal random</td><td><code>random_normal(100, 42)</code></td></tr>
+<tr><td><code>random_normal(count, seed, scale)</code></td><td>N(0, scale) distribution</td><td><code>random_normal(100, 42, 0.5)</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Uses a deterministic LCG (Linear Congruential Generator) with Box-Muller transform for normal distribution. Same seed always produces same sequence.</p>
+<h2 id="ode-solver"><a class="header" href="#ode-solver">ODE Solver</a></h2>
+<pre><code class="language-kleis">ode45(f, y0, t_span)
+ode45(f, y0, t_span, dt)
+</code></pre>
+<p>Dormand-Prince 5(4) adaptive-step ODE integrator.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Type</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>f</code></td><td>Lambda <code>(t, y) → [dy/dt...]</code></td><td>Dynamics function</td></tr>
+<tr><td><code>y0</code></td><td>List</td><td>Initial state vector</td></tr>
+<tr><td><code>t_span</code></td><td><code>[t0, t1]</code></td><td>Time interval</td></tr>
+<tr><td><code>dt</code></td><td>Number (optional)</td><td>Initial step size (default 0.1)</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Returns:</strong> List of <code>[t, [y0, y1, ...]]</code> pairs (trajectory).</p>
+<h3 id="example-harmonic-oscillator"><a class="header" href="#example-harmonic-oscillator">Example: Harmonic Oscillator</a></h3>
+<pre><code class="language-kleis">// x'' = -x  →  y = [x, x']  →  dy/dt = [x', -x]
+let f = lambda t y . [nth(y, 1), negate(nth(y, 0))]
+let traj = ode45(f, [1, 0], [0, 10], 0.05)
+// traj is [[0, [1, 0]], [0.05, [0.998, -0.05]], ...]
+</code></pre>
+<h2 id="plotting-and-diagrams"><a class="header" href="#plotting-and-diagrams">Plotting and Diagrams</a></h2>
+<p>The <code>diagram</code> function creates SVG visualizations from plot elements.</p>
+<h3 id="core-function"><a class="header" href="#core-function">Core Function</a></h3>
+<pre><code class="language-kleis">diagram(options, element1, element2, ...)
+</code></pre>
+<p><code>options</code> is a string of key-value pairs: <code>"title=My Plot; xlabel=x; ylabel=y; width=600; height=400"</code></p>
+<h3 id="plot-elements"><a class="header" href="#plot-elements">Plot Elements</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>plot(xs, ys, options)</code></td><td>Line plot</td></tr>
+<tr><td><code>scatter(xs, ys, options)</code></td><td>Scatter plot</td></tr>
+<tr><td><code>bar(xs, heights, options)</code></td><td>Vertical bar chart</td></tr>
+<tr><td><code>hbar(xs, heights, options)</code></td><td>Horizontal bar chart</td></tr>
+<tr><td><code>stem(xs, ys, options)</code></td><td>Stem plot (vertical)</td></tr>
+<tr><td><code>hstem(xs, ys, options)</code></td><td>Stem plot (horizontal)</td></tr>
+<tr><td><code>fill_between(xs, y_lower, y_upper, options)</code></td><td>Filled region between curves</td></tr>
+<tr><td><code>stacked_area(xs, ys_list, options)</code></td><td>Stacked area chart</td></tr>
+<tr><td><code>boxplot(data, options)</code></td><td>Box-and-whisker plot (vertical)</td></tr>
+<tr><td><code>hboxplot(data, options)</code></td><td>Box-and-whisker plot (horizontal)</td></tr>
+<tr><td><code>heatmap(matrix, options)</code></td><td>Heatmap / color mesh</td></tr>
+<tr><td><code>contour(matrix, options)</code></td><td>Contour plot</td></tr>
+<tr><td><code>quiver(xs, ys, us, vs, options)</code></td><td>Vector field</td></tr>
+<tr><td><code>path(commands, options)</code></td><td>SVG path element</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="axis-control"><a class="header" href="#axis-control">Axis Control</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>yaxis(options)</code></td><td>Configure secondary Y axis</td></tr>
+<tr><td><code>xaxis(options)</code></td><td>Configure secondary X axis</td></tr>
+<tr><td><code>place(element, options)</code></td><td>Position an element manually</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="example-1"><a class="header" href="#example-1">Example</a></h3>
+<pre><code class="language-kleis">let xs = linspace(0, 6.28, 100)
+let ys = list_map(lambda x . sin(x), xs)
+diagram("title=Sine Wave; xlabel=x; ylabel=sin(x)",
+    plot(xs, ys, "color=blue; label=sin"))
+</code></pre>
+<h2 id="typst-export-functions"><a class="header" href="#typst-export-functions">Typst Export Functions</a></h2>
+<p>Functions for generating Typst document fragments from Kleis data.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>export_typst(expr)</code></td><td>Export expression as Typst code</td></tr>
+<tr><td><code>export_typst_fragment(expr)</code></td><td>Export as Typst fragment (no document wrapper)</td></tr>
+<tr><td><code>table_typst(headers, rows)</code></td><td>Generate Typst table from data</td></tr>
+<tr><td><code>table_typst_raw(headers, rows)</code></td><td>Raw Typst table string</td></tr>
+<tr><td><code>typst_raw(code)</code></td><td>Emit raw Typst code string</td></tr>
+<tr><td><code>render_to_typst(editor_ast)</code></td><td>Render Editor AST node to Typst</td></tr>
+<tr><td><code>lighten(color, amount)</code></td><td>Typst color manipulation helper</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="fft--signal-processing"><a class="header" href="#fft--signal-processing">FFT / Signal Processing</a></h2>
+<p>Requires <code>numerical</code> feature.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>dft(xs)</code></td><td>Discrete Fourier Transform</td><td><code>dft([1, 0, -1, 0])</code></td></tr>
+<tr><td><code>fft(xs)</code></td><td>Fast Fourier Transform (power-of-2 optimized)</td><td><code>fft(signal)</code></td></tr>
+<tr><td><code>idft(Xs)</code></td><td>Inverse DFT</td><td><code>idft(spectrum)</code></td></tr>
+<tr><td><code>ifft(Xs)</code></td><td>Inverse FFT</td><td><code>ifft(spectrum)</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Input/output are lists of complex numbers represented as <code>[re, im]</code> pairs.</p>
+<h2 id="file-io"><a class="header" href="#file-io">File I/O</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>readFile(path)</code></td><td>Read file contents as string</td><td><code>readFile("data.csv")</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Note:</strong> Paths are relative to the working directory. Returns an error if the file cannot be read.</p>
 <h2 id="review-context"><a class="header" href="#review-context">Review Context</a></h2>
 <p>These zero-argument functions are available inside review policy files.
 They return the intent and file path set by the current <code>check_code</code>,
@@ -12241,8 +12855,9 @@ They return the intent and file path set by the current <code>check_code</code>,
 <h2 id="see-also-3"><a class="header" href="#see-also-3">See Also</a></h2>
 <ul>
 <li><a href="#appendix-operators">Operators</a> - Operator reference</li>
-<li><a href="#appendix-numerical-functions-lapack--tensor">LAPACK Functions</a> - Numerical linear algebra</li>
+<li><a href="#appendix-numerical-functions-lapack--tensor">LAPACK Functions</a> - Numerical linear algebra (eigenvalues, SVD, QR, Cholesky, etc.)</li>
 <li><a href="#matrices">Matrices</a> - Matrix chapter</li>
+<li><a href="#complex-numbers">Complex Numbers</a> - Complex number chapter</li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="appendix-numerical-functions-lapack--tensor"><a class="header" href="#appendix-numerical-functions-lapack--tensor">Appendix: Numerical Functions (LAPACK &amp; Tensor)</a></h1>
@@ -12262,7 +12877,7 @@ They return the intent and file path set by the current <code>check_code</code>,
 </tbody>
 </table>
 </div>
-<h3 id="example-1"><a class="header" href="#example-1">Example</a></h3>
+<h3 id="example-2"><a class="header" href="#example-2">Example</a></h3>
 <pre><code class="language-kleis">// 2×2 matrix
 let A = [[4, 2], [1, 3]] in
 eigenvalues(A)   // → [-5.0, 2.0] (approximately)
@@ -12321,7 +12936,7 @@ let L = cholesky(A) in
 </tbody>
 </table>
 </div>
-<h3 id="example-2"><a class="header" href="#example-2">Example</a></h3>
+<h3 id="example-2-1"><a class="header" href="#example-2-1">Example</a></h3>
 <pre><code class="language-kleis">let A = [[3, 1], [1, 2]] in
 let b = [9, 8] in
 solve(A, b)   // → [2, 3] (solution x where Ax = b)
@@ -12445,7 +13060,7 @@ K
 </ul>
 <p>Both require the system (A, B) to be controllable.</p>
 <hr>
-<h2 id="complex-matrix-operations"><a class="header" href="#complex-matrix-operations">Complex Matrix Operations</a></h2>
+<h2 id="complex-matrix-operations-1"><a class="header" href="#complex-matrix-operations-1">Complex Matrix Operations</a></h2>
 <p>For complex matrices, use the <code>cmat_*</code> variants:</p>
 <h3 id="eigenvalues-and-decompositions"><a class="header" href="#eigenvalues-and-decompositions">Eigenvalues and Decompositions</a></h3>
 <div class="table-wrapper">
@@ -12981,7 +13596,7 @@ ode45(dyn, [1], [0, 1], 0.1)
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="appendix-standard-library-reference"><a class="header" href="#appendix-standard-library-reference">Appendix: Standard Library Reference</a></h1>
-<p>The Kleis standard library provides 30 files covering mathematics, physics, and computer science.</p>
+<p>The Kleis standard library provides 34 files covering mathematics, physics, and computer science.</p>
 <h2 id="file-organization"><a class="header" href="#file-organization">File Organization</a></h2>
 <pre><code>stdlib/
 ├── types.kleis              // Core type definitions (Bool, Option, List, etc.)

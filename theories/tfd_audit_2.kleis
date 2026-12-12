@@ -1,0 +1,49 @@
+// =============================================================================
+// TENSOR-FACTOR DISCHARGE — AUDIT (2 of 2): Conjugation without fiber inverse
+// =============================================================================
+//
+// FILE:    theories/tfd_audit_2.kleis
+// PURPOSE: Verify that TFD-2b (conjugation) depends on FibInverse axioms.
+//          This file has tensor_compose but OMITS inv_l / inv_r.
+//
+// Z3 RESULTS: (filled after first run)
+//
+//   TAUD-2: TFD-2b without fiber inverse     expect ❌    result ❌ OOM (no cheap path)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_id : Fib
+operation compose : Op → Op → Op
+operation id_op : Op
+operation bop_compose : BundleOp → BundleOp → BundleOp
+operation bop_id : BundleOp
+operation tensor : Op → Fib → BundleOp
+operation space_lift : Op → BundleOp
+operation fiber_lift : Fib → BundleOp
+operation gamma : Cov → Op
+operation fib_inv : Fib → Fib
+
+structure TensorAlgebraForConj {
+    axiom space_lift_def : ∀(A : Op). space_lift(A) = tensor(A, fib_id)
+    axiom fiber_lift_def : ∀(B : Fib). fiber_lift(B) = tensor(id_op, B)
+    axiom tensor_compose : ∀(A1 : Op, A2 : Op, B1 : Fib, B2 : Fib).
+        bop_compose(tensor(A1, B1), tensor(A2, B2))
+        = tensor(compose(A1, A2), fib_compose(B1, B2))
+    axiom tensor_id : bop_id = tensor(id_op, fib_id)
+    axiom fib_id_l : ∀(B : Fib). fib_compose(fib_id, B) = B
+    axiom fib_id_r : ∀(B : Fib). fib_compose(B, fib_id) = B
+    axiom op_id_l : ∀(A : Op). compose(id_op, A) = A
+    axiom op_id_r : ∀(A : Op). compose(A, id_op) = A
+    // DELIBERATELY OMIT FibInverse (inv_l, inv_r).
+}
+
+example "TAUD-2: conjugation WITHOUT fiber inverse (expect FAIL)" {
+    assert(∀(xi : Cov, rho : Fib).
+        bop_compose(
+            bop_compose(fiber_lift(rho), space_lift(gamma(xi))),
+            fiber_lift(fib_inv(rho)))
+        = space_lift(gamma(xi)))
+}

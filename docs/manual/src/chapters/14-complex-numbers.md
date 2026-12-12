@@ -36,7 +36,7 @@ Kleis automatically converts these to the appropriate complex operations via **s
 | `r + z` (ℝ + ℂ) | `complex_add(complex(r, 0), z)` |
 | `-z` | `neg_complex(z)` |
 
-This works transparently in the REPL and for verification.
+This works transparently for verification (`:verify`, `:sat`) and in file-level assertions. For concrete evaluation with `:eval`, use the explicit function names (e.g. `complex_add`, `complex_mul`).
 
 ## Concrete Evaluation with `:eval`
 
@@ -87,15 +87,8 @@ The imaginary unit `i` is predefined in Kleis:
 
 ```kleis
 // i is the square root of -1
-define i_squared = i * i
-// Result: complex(-1, 0)  — that's -1!
-```
-
-In the REPL, you can verify this fundamental property:
-
-```kleis
 :verify i * i = complex(-1, 0)
-// ✅ Valid
+// ✅ Valid — i² = -1!
 
 // Or using the explicit function:
 :verify complex_mul(i, i) = complex(-1, 0)
@@ -146,10 +139,10 @@ verify ∀(i : ℂ). complex_add(i, complex(0, 0)) = i
 📐 Type: Complex
 
 λ> :type λ i . i + 1
-📐 Type: Scalar
+📐 Type: Int
 ```
 
-Note: `λ x . x + i` uses global `i`, while `λ i . i + 1` has parameter `i` shadowing global.
+Note: `λ x . x + i` uses global `i` (Complex), while `λ i . i + 1` has parameter `i` shadowing the global — type inference infers `Int` from `+ 1`.
 
 **Best practice:** Avoid using `i` as a variable name to prevent confusion with the imaginary unit. Use descriptive names like `idx`, `index`, or `iter` for loop-like variables.
 
@@ -433,7 +426,12 @@ define mag_sq = abs_squared(z)    // 3² + 4² = 25
 // ✅ Valid
 ```
 
-Note: Full magnitude `|z| = √(re² + im²)` requires square root, which is not yet supported.
+The full magnitude `|z| = √(re² + im²)` is also available via `abs(z)`:
+
+```kleis
+:eval abs(complex(3, 4))
+// → 5
+```
 
 ## Field Properties
 
@@ -605,16 +603,19 @@ structure ComplexTest {
 | Negate | `-z` | `neg_complex(z)` | -z |
 | Inverse | — | `complex_inverse(z)` | 1/z |
 | Conjugate | — | `conj(z)` | Complex conjugate |
-| Magnitude² | — | `abs_squared(z)` | \|z\|² |
+| Magnitude² | — | `abs_squared(z)` | \|z\|² (verify); use `complex_abs_squared(z)` for `:eval` |
+| Magnitude | — | `abs(z)` | \|z\| = √(re² + im²) |
 
 ## Current Limitations
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| Operator overloading | ✅ | `z1 + z2`, `3 + 4*i` work! |
-| Magnitude `abs(z)` | ❌ | Requires sqrt |
-| Transcendentals | ❌ | `exp`, `log`, `sin`, `cos` |
-| Polar form | ❌ | `(r, θ)` |
+| Operator overloading | ✅ | `z1 + z2`, `3 + 4*i` work in `:verify` and file assertions |
+| Magnitude `abs(z)` | ✅ | `abs(complex(3,4))` → `5` |
+| `sqrt` (real) | ✅ | `sqrt(25)` → `5` |
+| Real transcendentals | ✅ | `exp`, `ln`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan` |
+| Complex transcendentals | ❌ | `complex_exp`, `complex_sin`, etc. not yet |
+| Polar form | ❌ | `(r, θ)` representation |
 | Euler's formula | ❌ | `e^{iθ} = cos(θ) + i·sin(θ)` |
 
 ## What's Next?

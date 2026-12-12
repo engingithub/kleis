@@ -1,0 +1,249 @@
+// =============================================================================
+// Projection-Kernel Gauge Bridge — Part B: Bundle/Kernel Side
+// =============================================================================
+//
+// Run: KLEIS_Z3_SKIP_CONSISTENCY=1 kleis test theories/pot_projection_kernel_gauge_bridge_bundle.kleis
+//
+// See Part A header for why KLEIS_Z3_SKIP_CONSISTENCY=1 is needed.
+//
+// This file proves the bundle/kernel-side theorems:
+//   BRIDGE-3:  G_{Q,K} = G_Q ∩ G_K is a subgroup (id, compose, inverse)
+//   BRIDGE-3b: K_α ⊗ I ⟹ G_K = Aut(V) ⟹ G_{Q,K} = G_Q  [HEADLINE]
+//   BRIDGE-4:  G_Q-valued local equivariance ⟹ M' = U_x M U_y⁻¹
+//
+// Separated from the projection-side file because the bundle axioms
+// (BundleOpAlgebra, LiftHomomorphism, NonselectionAxiom) amplify
+// act_compose quantifier instantiations past Z3's memory limit
+// when combined with the projection-side proofs.
+//
+// Projection-side theorems (BRIDGE-1, 2, 5, 6) are in
+// pot_projection_kernel_gauge_bridge.kleis.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// PART 1: Fiber Group (shared with Part A)
+// =============================================================================
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+
+structure FibGroup {
+    axiom id_l : ∀(A : Fib). fib_compose(fib_id, A) = A
+    axiom id_r : ∀(A : Fib). fib_compose(A, fib_id) = A
+    axiom inv_l : ∀(A : Fib). fib_compose(fib_inv(A), A) = fib_id
+    axiom inv_r : ∀(A : Fib). fib_compose(A, fib_inv(A)) = fib_id
+    axiom assoc : ∀(A : Fib, B : Fib, C : Fib).
+        fib_compose(fib_compose(A, B), C)
+        = fib_compose(A, fib_compose(B, C))
+}
+
+// =============================================================================
+// PART 2: Group Action (shared with Part A)
+// =============================================================================
+
+operation fib_act : Fib → ℤ → ℤ
+operation project : ℤ → ℤ
+
+structure GroupAction {
+    axiom act_id : ∀(x : ℤ). fib_act(fib_id, x) = x
+    axiom act_compose : ∀(U : Fib, V : Fib, x : ℤ).
+        fib_act(fib_compose(U, V), x) = fib_act(U, fib_act(V, x))
+}
+
+// =============================================================================
+// PART 3: Bundle Kernel Lift
+// =============================================================================
+
+operation bop_compose : BundleOp → BundleOp → BundleOp
+operation bop_id : BundleOp
+operation fiber_lift : Fib → BundleOp
+operation K_bundle : ℤ → BundleOp
+
+structure BundleOpAlgebra {
+    axiom bop_id_l : ∀(A : BundleOp). bop_compose(bop_id, A) = A
+    axiom bop_id_r : ∀(A : BundleOp). bop_compose(A, bop_id) = A
+    axiom bop_assoc : ∀(A : BundleOp, B : BundleOp, C : BundleOp).
+        bop_compose(bop_compose(A, B), C)
+        = bop_compose(A, bop_compose(B, C))
+}
+
+structure LiftHomomorphism {
+    axiom lift_compose : ∀(U : Fib, V : Fib).
+        fiber_lift(fib_compose(U, V))
+        = bop_compose(fiber_lift(U), fiber_lift(V))
+    axiom lift_id : fiber_lift(fib_id) = bop_id
+}
+
+// Gauge-Group Nonselection (K-INT-2):
+// Every constant fiber automorphism commutes with the trivial bundle lift.
+structure NonselectionAxiom {
+    axiom all_commute : ∀(U : Fib, a : ℤ).
+        bop_compose(fiber_lift(U), K_bundle(a))
+        = bop_compose(K_bundle(a), fiber_lift(U))
+}
+
+// =============================================================================
+// PART 4: Predicates (bundle-side subset)
+// =============================================================================
+
+operation observable_trivial : Fib -> Bool
+operation kernel_compatible : Fib -> Bool
+
+structure PredicateDefinitions {
+    // observable_trivial — fwd/bwd (needed for intersection tests)
+    axiom obs_triv_fwd : ∀(U : Fib).
+        observable_trivial(U) →
+            ∀(x : ℤ). project(fib_act(U, x)) = project(x)
+    axiom obs_triv_bwd : ∀(U : Fib).
+        (∀(x : ℤ). project(fib_act(U, x)) = project(x)) →
+            observable_trivial(U)
+
+    // kernel_compatible — fwd/bwd
+    axiom ker_compat_fwd : ∀(U : Fib).
+        kernel_compatible(U) →
+            ∀(a : ℤ). bop_compose(fiber_lift(U), K_bundle(a))
+                     = bop_compose(K_bundle(a), fiber_lift(U))
+    axiom ker_compat_bwd : ∀(U : Fib).
+        (∀(a : ℤ). bop_compose(fiber_lift(U), K_bundle(a))
+                  = bop_compose(K_bundle(a), fiber_lift(U))) →
+            kernel_compatible(U)
+}
+
+// =============================================================================
+// BRIDGE-3 — G_{Q,K} = G_Q ∩ G_K is a subgroup
+// =============================================================================
+
+// G_K contains identity
+example "BRIDGE-3a: identity is kernel-compatible" {
+    assert(kernel_compatible(fib_id))
+}
+
+// G_K is closed under composition
+example "BRIDGE-3b-prep: kernel-compatible closed under compose" {
+    assert(∀(U : Fib, V : Fib).
+        implies(
+            and(kernel_compatible(U), kernel_compatible(V)),
+            kernel_compatible(fib_compose(U, V))))
+}
+
+// G_K is closed under inverse
+// Proof: L(U)K(a) = K(a)L(U) ⟹ L(U⁻¹)L(U)K(a)L(U⁻¹) = L(U⁻¹)K(a)L(U)L(U⁻¹)
+//   ⟹ K(a)L(U⁻¹) = L(U⁻¹)K(a).  Uses lift_compose + lift_id.
+example "BRIDGE-3c: kernel-compatible closed under inverse" {
+    assert(∀(U : Fib).
+        implies(kernel_compatible(U),
+                kernel_compatible(fib_inv(U))))
+}
+
+// The intersection G_Q ∩ G_K is a subgroup (id, compose, inverse)
+example "BRIDGE-3: intersection subgroup — identity" {
+    assert(and(observable_trivial(fib_id),
+               kernel_compatible(fib_id)))
+}
+
+example "BRIDGE-3: intersection subgroup — composition" {
+    assert(∀(U : Fib, V : Fib).
+        implies(
+            and(and(observable_trivial(U), kernel_compatible(U)),
+                and(observable_trivial(V), kernel_compatible(V))),
+            and(observable_trivial(fib_compose(U, V)),
+                kernel_compatible(fib_compose(U, V)))))
+}
+
+// Inverse closure: uses BRIDGE-2b (obs_triv inverse, Part A) and
+// BRIDGE-3c (ker_compat inverse, above) as local premises.
+// Both are independently Z3-checked; combining their raw proofs
+// activates two 3-variable associativity axioms simultaneously,
+// causing bop_assoc to run away (140K+ instantiations).
+example "BRIDGE-3: intersection subgroup — inverse" {
+    assert(implies(
+        and(
+            ∀(U : Fib). observable_trivial(U) → observable_trivial(fib_inv(U)),
+            ∀(U : Fib). kernel_compatible(U) → kernel_compatible(fib_inv(U))),
+        ∀(U : Fib).
+            implies(
+                and(observable_trivial(U), kernel_compatible(U)),
+                and(observable_trivial(fib_inv(U)),
+                    kernel_compatible(fib_inv(U))))))
+}
+
+// =============================================================================
+// BRIDGE-3b — HEADLINE THEOREM
+// =============================================================================
+//
+// For the trivial scalar bundle lift K_{α,E} = K_α ⊗ I_V:
+//   G_K = Aut(V)     (from Nonselection: all_commute)
+// Therefore:
+//   G_{Q,K} = G_Q ∩ Aut(V) = G_Q.
+//
+// All global gauge-group reduction comes from Q, not from K.
+
+example "BRIDGE-3b: nonselection ⟹ every U is kernel-compatible" {
+    assert(∀(U : Fib). kernel_compatible(U))
+}
+
+// Direct consequence: G_{Q,K} = G_Q
+example "BRIDGE-3b: G_{Q,K} = G_Q (kernel imposes no additional constraint)" {
+    assert(∀(U : Fib).
+        and(
+            and(observable_trivial(U), kernel_compatible(U)) → observable_trivial(U),
+            observable_trivial(U) → and(observable_trivial(U), kernel_compatible(U))))
+}
+
+// =============================================================================
+// BRIDGE-4 — Projection-Selected Local Equivariance
+// =============================================================================
+//
+// The covariance law M' = U_x M U_y⁻¹ holds for arbitrary invertible
+// U_x, U_y (proved in K-NEC-1). What is new is the DOMAIN RESTRICTION:
+// when U(x) ∈ G_Q for all x, the local transformations are valued in
+// the projection-selected subgroup.
+
+operation M_comp : Fib
+operation M_comp_prime : Fib
+operation U_x : Fib
+operation U_y : Fib
+
+structure LocalEquivarianceSetup {
+    axiom Ux_in_GQ : observable_trivial(U_x)
+    axiom Uy_in_GQ : observable_trivial(U_y)
+    axiom integrand_eq : fib_compose(M_comp_prime, U_y)
+        = fib_compose(U_x, M_comp)
+}
+
+example "BRIDGE-4: G_Q-valued local equivariance ⟹ covariance law" {
+    verify M_comp_prime
+        = fib_compose(U_x, fib_compose(M_comp, fib_inv(U_y)))
+}
+
+// =============================================================================
+// SUMMARY (Part B — Bundle/Kernel Side)
+// =============================================================================
+//
+// BRIDGE-3:  G_{Q,K} = G_Q ∩ G_K is a subgroup (id, compose, inverse)
+// BRIDGE-3b: K_α ⊗ I ⟹ G_K = Aut(V) ⟹ G_{Q,K} = G_Q  [HEADLINE]
+// BRIDGE-4:  U(x) ∈ G_Q + K-equivariance ⟹ M' = U_x M U_y⁻¹
+//
+// Combined with Part A (pot_projection_kernel_gauge_bridge.kleis):
+//   BRIDGE-1:  obs_trivial(U) ⟹ preserves_fibers(U)
+//   BRIDGE-2:  G_Q is a subgroup (id, inv, compose)
+//   BRIDGE-5:  Q constant ⟹ G_Q = Aut(V)
+//   BRIDGE-6:  Q injective + faithful ⟹ G_Q = {e}
+//   BRIDGE-7:  Q₂ = F∘Q₁ ⟹ G_{Q₁} ⊆ G_{Q₂} (coarsening monotonicity)
+//
+// The bridge theories establish an ordered structure under projection
+// refinement, with gauge redundancy monotone under coarsening.
+//
+// Open questions:
+//   1. What structural properties of Q determine G_Q?
+//   2. Does the quotient order of observational partitions (Q₁ ~ Q₂ iff
+//      same fibers) carry a useful correspondence with subgroups of Aut(V)?
+//   3. Does G_Q acquire Lie group structure from smoothness of Q?
+//   4. Does preserved structure (Hermitian form, volume form, symplectic
+//      form) on V turn G_Q into the stabilizer of that structure?
+//
+// =============================================================================

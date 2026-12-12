@@ -1,0 +1,13 @@
+{
+  "vocab_size": 359,
+  "d_model": 48,
+  "context_len": 64,
+  "max_ffn": 1920,
+  "active_ffn": 1870,
+  "adam_t": 400000,
+  "n_heads": 34,
+  "total_heads_recruited": 587,
+  "total_ffn_recruited": 3504,
+  "total_heads_pruned": 554,
+  "total_ffn_pruned": 1666
+}

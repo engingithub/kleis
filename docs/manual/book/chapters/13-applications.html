@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -652,7 +652,7 @@ structure SphericalMetric {
     operation christoffel : (ℝ, ℝ) → Tensor(1, 2)
 }
 
-implements SphericalMetric {
+implements SphericalMetric(ℝ) {
     // Metric tensor: ds² = r²(dθ² + sin²θ dφ²)
     operation metric(r, θ) = Matrix [
         [r^2, 0],

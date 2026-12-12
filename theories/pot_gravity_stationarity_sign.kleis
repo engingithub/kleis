@@ -1,0 +1,288 @@
+// =============================================================================
+// Sign Audit of the Stationarity Equation
+// =============================================================================
+//
+// The squared fixed-point equation F = 4I₂²/D² conceals a sign constraint.
+// This file works exclusively with the UNSQUARED equation and traces the
+// sign chain from the physical kernel to the stationarity condition.
+//
+// RESULT: D(0) < 0 for every positive continuous F on (0, X_max),
+// while the unsquared stationarity equation requires D > 0.
+// Therefore the squared equation has no physically regular solution.
+// A sign error exists somewhere in the derivation chain.
+//
+// PREREQUISITES:
+//   pot_gravity_riesz_normalization.kleis (C₁, C₂, γ derivation)
+//   pot_gravity_radial_fixed_point.kleis  (I₂, I₃, K₃ definitions)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// SS-1: THE UNSQUARED STATIONARITY EQUATION
+// -------------------------------------------------------
+//
+// From pot_gravity_riesz_normalization.kleis, step 4c:
+//
+//   C₁ F⁻¹ I₂(x) = C₂ F⁻¹/² D(x)             (*)
+//
+// where D(x) = I₃(x) + Λ·J = I₃(x) - ln(X_max)·J.
+//
+// With C₁ = -4π, C₂ = -2π:
+//
+//   (-4π) F⁻¹ I₂ = (-2π) F⁻¹/² D
+//
+// Divide by -2π:
+//
+//   2 F⁻¹ I₂ = F⁻¹/² D
+//
+// Multiply by F:
+//
+//   ┌─────────────────────────────────────┐
+//   │                                     │
+//   │   2 I₂(x) = √F(x) · D(x)    (**)  │
+//   │                                     │
+//   └─────────────────────────────────────┘
+//
+// Equivalently:  I₂(x) = (1/2) √F(x) · D(x)
+//
+// SIGN CONSTRAINT: Since I₂(x) > 0 and F(x) > 0 ⟹ √F > 0,
+// we REQUIRE D(x) > 0 everywhere in the domain.
+//
+
+// -------------------------------------------------------
+// SS-2: D(0) < 0 FOR EVERY POSITIVE F
+// -------------------------------------------------------
+//
+// D(x) = I₃(x) - ln(X_max) · J
+//
+//   I₃(x) = ∫₀^Xmax K₃(x,x') F(x')⁻⁷/² x'² dx'
+//   J      = ∫₀^Xmax            F(x')⁻⁷/² x'² dx'
+//
+// At x = 0, K₃(0,x') = ln(x'), so:
+//
+//   D(0) = ∫₀^Xmax [ln(x') - ln(X_max)] F(x')⁻⁷/² x'² dx'
+//        = ∫₀^Xmax ln(x'/X_max) · F(x')⁻⁷/² x'² dx'
+//
+// For 0 < x' < X_max:
+//   x'/X_max < 1  ⟹  ln(x'/X_max) < 0
+//
+// The weight F(x')⁻⁷/² x'² > 0 for F > 0, x' > 0.
+// Therefore the integrand is negative on (0, X_max),
+// and the integral is strictly negative.
+//
+//   ┌──────────────────────────────────────────────┐
+//   │  D(0) < 0  for every positive continuous F.  │
+//   └──────────────────────────────────────────────┘
+//
+// This contradicts the positivity requirement from (**).
+
+// Z3 verification: ln(x'/Xmax) < 0 for 0 < x' < Xmax
+operation xp  : ℝ
+operation Xmax_pos : ℝ
+
+structure LogNegativity {
+    axiom xp_positive    : xp > 0
+    axiom xp_less_than   : xp < Xmax_pos
+    axiom Xmax_positive  : Xmax_pos > 0
+}
+
+example "SS-2a: x'/Xmax < 1 in interior (hence ln < 0 by monotonicity)" {
+    verify xp / Xmax_pos < 1
+}
+
+// -------------------------------------------------------
+// SS-3: D(X_max) > 0
+// -------------------------------------------------------
+//
+// At x = X_max, the diagonal term dominates:
+//
+//   K₃(X_max, X_max) = ln(2 X_max) - 1/2 > 0  for X_max > √e/2 ≈ 0.82.
+//
+// More precisely, substituting y = x'/X_max:
+//
+//   K₃(X_max, X_max·y) = ln(X_max) + K₃(1, y)
+//
+// and K₃(1, y) > 0 for 0 < y ≤ 1 (by the series expansion
+//   K₃(1,y) = Σ_{n≥1} y^{2n} / [2n(2n-1)(2n+1)] > 0).
+//
+// Therefore:
+//
+//   I₃(X_max) = X³_max ∫₀¹ [ln(X_max) + K₃(1,y)] w(y) dy
+//             = X³_max [ln(X_max)·J̃ + Ĩ₃]
+//
+// where J̃, Ĩ₃ > 0 (positive weights and positive kernel).
+//
+// Then:
+//   D(X_max) = I₃(X_max) - ln(X_max)·J
+//
+// In rescaled variables (J = X³_max J̃):
+//
+//   D(X_max) = X³_max [ln(X_max)·J̃ + Ĩ₃] - ln(X_max)·X³_max·J̃
+//            = X³_max · Ĩ₃
+//            > 0.
+//
+//   ┌──────────────────────────────────────────────────┐
+//   │  D(X_max) > 0  for every positive continuous F.  │
+//   └──────────────────────────────────────────────────┘
+
+// -------------------------------------------------------
+// SS-4: THE ZERO CROSSING (structural consequence)
+// -------------------------------------------------------
+//
+//   D(0) < 0,  D(X_max) > 0,  D continuous.
+//
+// By the intermediate value theorem:
+//
+//   ∃ x_c ∈ (0, X_max) : D(x_c) = 0.
+//
+// At x_c, the squared equation F = 4I₂²/D² diverges.
+// The unsquared equation 2I₂ = √F · D requires D > 0,
+// which fails on [0, x_c).
+//
+// Therefore: neither the squared nor the unsquared equation
+// admits a positive regular solution on [0, X_max].
+//
+// ┌──────────────────────────────────────────────────────┐
+// │  THE STATIONARITY EQUATION AS CURRENTLY DERIVED      │
+// │  HAS NO REGULAR POSITIVE SOLUTION.                   │
+// │                                                      │
+// │  The D(x) zero crossing is a structural obstruction, │
+// │  not a numerical artifact.                           │
+// └──────────────────────────────────────────────────────┘
+
+// -------------------------------------------------------
+// SS-5: WHERE THE SIGN COULD LIVE
+// -------------------------------------------------------
+//
+// The sign chain from K(r) to (**) passes through:
+//
+// (a) Static Riesz shadows:
+//       R₂_stat =  1/(4πr)          [standard Green function, positive]
+//       R₃_stat = -(1/(2π)) ln r    [sign from Riesz definition]
+//
+//     ⟶ Does the R₃ shadow carry a minus sign from the Fourier
+//        transform conventions, or from the Riesz analytic continuation?
+//        A wrong sign here flips C₂.
+//
+// (b) Coefficient matching:
+//       C₁/(4π) = -1 ⟹ C₁ = -4π       (from -A/r)
+//       -C₂/(2π) = +1 ⟹ C₂ = -2π      (from +B ln r)
+//
+//     ⟶ If R₃_stat should be +(1/(2π)) ln r, then C₂ = +2π,
+//        and the equation (*) has a relative sign flip.
+//
+// (c) Angular integral factor:
+//       G_R₃ * f = -2 ∫ K_R₃ w dx    (the -2 from -1/(2π) × 4π)
+//
+//     ⟶ If the angular integral contributes +2 instead of -2
+//        (e.g., if the R₃ shadow is positive), this flips the R₃ term.
+//
+// (d) Variational derivative sign:
+//       δΓ/δφ involves the Graham-Zworski conformal weights.
+//       R₂ ↦ Ω^2 R₂,  R₃ ↦ Ω^3 R₃.
+//       The variation of Ω^α is α·Ω^{α-1}·δΩ = α·Ω^α·δφ.
+//
+//     ⟶ Both α₂ = 2 and α₃ = 3 are positive, so this cannot
+//        flip the RELATIVE sign between R₂ and R₃.
+//        But the sign of the functional Γ itself matters.
+//
+// (e) Effective functional sign:
+//       If Γ = ∫ source · G · source, then Γ > 0 requires G > 0.
+//       But K(r) = -A/r + B ln r starts NEGATIVE (attractive).
+//       The effective action for gravity is typically
+//       Γ = -∫ source · G · source (with a conventional minus).
+//
+//     ⟶ The overall sign of Γ determines whether we minimize
+//        or maximize, hence the sign of the stationarity equation.
+//
+// MOST LIKELY CANDIDATES:
+//
+//   (a) or (b): the sign of R₃_stat determines C₂.
+//               If R₃_stat = +(1/(2π)) ln r, then C₂ = +2π,
+//               γ = C₂/C₁ = +2π/(-4π) = -1/2,
+//               and the equation (**) becomes
+//                 2 I₂(x) = -½ √F(x) · D(x)
+//               i.e.,  I₂ = -(1/4) √F · D,
+//               requiring D(x) < 0.  Since D(0) < 0, this IS
+//               satisfiable near x = 0.
+//
+//   (e): the overall sign of the effective action.
+//        If Γ carries a conventional minus, the stationarity
+//        equation flips to 2 I₂ = -√F · D, again requiring D < 0.
+
+// -------------------------------------------------------
+// SS-6: NUMERICAL VERIFICATION — D(x) SIGN CHANGE
+// -------------------------------------------------------
+
+import "pot_gravity_fp_solver.kleis"
+
+example "SS-6: D(x) profile showing sign change" {
+    let xm = 6.78 in
+    let n = 30 in
+    let dx = xm / (n - 1) in
+    let lam = 0.15 in
+    let steps = 60 in
+    let grid = linspace(0.0, xm, n) in
+    let f0 = list_map(lambda x . 1.0, grid) in
+
+    let f = iterate_fp_corrected(grid, f0, n, dx, xm, lam, steps) in
+    let i3 = compute_i3(grid, f, n, dx) in
+    let j_val = compute_j(grid, f, n, dx) in
+    let ln_xm = ln(xm) in
+
+    let d_profile = list_map(lambda idx .
+        nth(i3, floor(idx)) - ln_xm * j_val,
+        linspace(0, n - 1, n)) in
+
+    out("=== SS-6: D(x) profile at X_max = 6.78 ===")
+    out("D(0) =")
+    out(nth(d_profile, 0))
+    out("D(X_max) =")
+    out(nth(d_profile, n - 1))
+
+    let d_at_third = nth(d_profile, floor(n / 3)) in
+    let d_at_half = nth(d_profile, floor(n / 2)) in
+    let d_at_twothird = nth(d_profile, floor(2 * n / 3)) in
+    out("D(x) at x = X_max/3:")
+    out(d_at_third)
+    out("D(x) at x = X_max/2:")
+    out(d_at_half)
+    out("D(x) at x = 2X_max/3:")
+    out(d_at_twothird)
+
+    let zero_line = list_map(lambda x . 0.0, grid) in
+
+    diagram(
+        plot(grid, d_profile, color = "red", label = "D(x)"),
+        plot(grid, zero_line, color = "gray", label = "D = 0"),
+        title = "D(x) sign change at Xmax = 6.78",
+        xlabel = "x",
+        ylabel = "D(x)",
+        width = 10
+    )
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+//   The unsquared stationarity equation 2 I₂ = √F · D requires D > 0.
+//   But D(0) < 0 for every positive F (proved analytically: the integrand
+//   of D(0) is ln(x'/X_max) · [positive weight], which is negative).
+//   Meanwhile D(X_max) > 0 (the ln X_max terms cancel and K₃(1,y) > 0).
+//
+//   Therefore D has a zero crossing, the squared equation diverges there,
+//   and the unsquared equation has no positive regular solution.
+//
+//   The sign error is in the derivation chain. Most likely:
+//     (a) Sign of R₃_stat (determines C₂)
+//     (e) Overall sign of the effective functional
+//
+//   If C₂ = +2π instead of -2π, then γ = -1/2 and the equation becomes
+//   2 I₂ = -(1/2) √F · D, requiring D < 0 — which IS satisfied near x = 0.
+//
+//   NEXT: verify the Riesz R₃ static shadow sign from first principles.
+//
+// =============================================================================

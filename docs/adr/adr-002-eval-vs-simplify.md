@@ -1,5 +1,8 @@
 # ADR-002: Separation of Expression Evaluation and Simplification
 
+> **Working-tree status — 2026-12-11:** Optional simplification is implemented through the default-enabled egg-simplify feature and theory MCP tools, separate from ordinary evaluation. Quantified transformations require their own soundness contract.
+> See [current implementation and validation status](../development/CURRENT_STATUS.md).
+
 ## Status
 Accepted
 

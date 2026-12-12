@@ -1,0 +1,322 @@
+// =============================================================================
+// Cartan Separation: Same Geometry, Different Dynamics
+// =============================================================================
+//
+// Step 2 of the gravity program. Now that the Riesz identification
+// gives us G_POT^R = C₁A R₂⁺ + C₂B R₃⁺, we can characterize
+// exactly what the conformal/Cartan reconstruction sees and what
+// it loses.
+//
+// THE THREE-LEVEL PICTURE:
+//
+//   Level 1 (kernel):   G_POT^R = C₁A R₂⁺ + C₂B R₃⁺
+//                       Two parameters: A (Newtonian), B (logarithmic)
+//
+//   Level 2 (geometry): [g]_POT = [g]_N
+//                       The conformal class is the same for K_N and K_POT.
+//                       B drops out. (Established: GRK-IRD-1, Step 1a.)
+//
+//   Level 3 (Cartan):   C([g]_POT) ≅ C([g]_N)
+//                       In dimension > 2, the conformal class determines
+//                       a canonical normal conformal Cartan connection.
+//                       Since [g]_POT = [g]_N, the Cartan geometries
+//                       are isomorphic.
+//
+// Information loss occurs at Level 1 → Level 2.
+// The Level 2 → Level 3 map is a bijection (canonical construction).
+// What is lost is exactly the coefficient C₂B of the R₃⁺ sector.
+//
+// FOUR TARGET RESULTS:
+//
+//   GC-1: [g]_N = [g]_POT              (from IRD bridge)
+//   GC-2: [g]₁ = [g]₂ ⟹ C₁ ≅ C₂      (canonical Cartan construction)
+//   GC-3: C_N ≅ C_POT                  (by composition)
+//   GC-4: C_N ≅ C_POT ⇏ a_N = a_POT   (Cartan separation theorem)
+//
+// DEPENDENCIES:
+//   - pot_gravity_ird_bridge.kleis:       GRK-IRD-1, GRK-IRD-2, GRK-IRD-3
+//   - pot_gravity_lorentzian_riesz.kleis: Riesz identification
+//   - pot_gravity_radial_kernel.kleis:    radial dynamics
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. TYPES AND OPERATIONS
+// -------------------------------------------------------
+
+data ConformalClass = CC(ℤ)
+data CartanGeometry = CG(ℤ)
+data GreenKernel = GK(ℤ)
+
+// Conformal class reconstructed from a kernel
+operation conformal_class : GreenKernel → ConformalClass
+
+// Normal conformal Cartan connection from a conformal class
+// (canonical construction, dim > 2)
+operation cartan : ConformalClass → CartanGeometry
+
+// The two kernels
+operation k_newton : GreenKernel
+operation k_combined : GreenKernel     // K_N + K_log = R₂⁺ + R₃⁺ sector
+
+// Radial accelerations
+operation a_newton : ℝ → ℝ → ℝ        // (A, r) → -A/r²
+operation a_combined : ℝ → ℝ → ℝ → ℝ  // (A, B, r) → -A/r² - B/r
+
+// Acceleration from the R₃⁺ sector alone
+operation a_riesz3 : ℝ → ℝ → ℝ        // (B, r) → -B/r
+
+// -------------------------------------------------------
+// 2. GC-1: CONFORMAL CLASSES ARE EQUAL
+// -------------------------------------------------------
+//
+// This is GRK-IRD-1, imported from the bridge file.
+// The logarithmic deformation preserves the conformal class:
+//
+//   [g]_{K_N + K_log} = [g]_{K_N}
+//
+// Established by: IR subordination (Step 1a, static WF analysis)
+//               + causal direction retention (Step 1b, Riesz lift)
+
+structure GC1_Import {
+    axiom conformal_equality :
+        conformal_class(k_combined) = conformal_class(k_newton)
+}
+
+example "GC-1: [g]_POT = [g]_N (conformal classes equal)" {
+    assert(conformal_class(k_combined) = conformal_class(k_newton))
+}
+
+// -------------------------------------------------------
+// 3. GC-2: CONFORMAL CLASS DETERMINES CARTAN GEOMETRY
+// -------------------------------------------------------
+//
+// EXTERNAL THEOREM (grounded, not Z3):
+//
+//   In dimension n > 2, a conformal structure [g] on a smooth
+//   manifold M determines a unique normal conformal Cartan
+//   connection on a principal bundle with structure group
+//   the conformal group CO(p,q).
+//
+// This is a standard result in conformal/Cartan geometry:
+//
+//   • Cartan (1923): original construction for Riemannian signature.
+//   • Tanaka (1979), Čap–Schichl (2000): parabolic geometry formulation.
+//   • Fefferman–Graham (1985, 2012): ambient metric approach
+//     (equivalent to the normal Cartan connection).
+//
+// The construction is CANONICAL: equal conformal classes produce
+// isomorphic normal conformal Cartan geometries.
+//
+// Formally: the functor
+//
+//   C : {conformal structures} → {normal Cartan geometries}
+//
+// maps equal objects to isomorphic objects.
+
+structure GC2_CartanConstruction {
+    axiom canonical_cartan :
+        ∀(g1 g2 : ConformalClass).
+            g1 = g2 → cartan(g1) = cartan(g2)
+}
+
+// -------------------------------------------------------
+// 4. GC-3: CARTAN GEOMETRIES ARE ISOMORPHIC
+// -------------------------------------------------------
+//
+// By composition of GC-1 and GC-2:
+//
+//   [g]_POT = [g]_N           (GC-1)
+//   [g]₁ = [g]₂ ⟹ C₁ ≅ C₂   (GC-2)
+//   ∴ C_POT ≅ C_N             (GC-3)
+
+example "GC-3: C_POT ≅ C_N (Cartan geometries isomorphic)" {
+    assert(cartan(conformal_class(k_combined)) =
+           cartan(conformal_class(k_newton)))
+}
+
+// -------------------------------------------------------
+// 5. DYNAMICAL DEFINITIONS
+// -------------------------------------------------------
+
+structure RadialDynamics {
+    axiom newton_accel :
+        ∀(A r : ℝ). A > 0 ∧ r > 0 →
+        a_newton(A, r) = -A/(r*r)
+
+    axiom combined_accel :
+        ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_combined(A, B, r) = -A/(r*r) - B/r
+
+    axiom riesz3_accel :
+        ∀(B r : ℝ). B > 0 ∧ r > 0 →
+        a_riesz3(B, r) = -B/r
+}
+
+// -------------------------------------------------------
+// 6. GC-4: THE CARTAN SEPARATION THEOREM
+// -------------------------------------------------------
+//
+// Same normal conformal Cartan geometry does NOT imply
+// same gravitational dynamics.
+//
+//   C_POT ≅ C_N           (GC-3)
+//   a_POT(r) ≠ a_N(r)     (GRK-IRD-2)
+//
+// Therefore: the normal conformal Cartan connection does not
+// determine gravitational dynamics.
+
+// Dynamics differ for any B > 0
+example "GC-4a: a_POT ≠ a_N for B > 0" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_combined(A, B, r) ≠ a_newton(A, r)
+}
+
+// THE CARTAN SEPARATION THEOREM
+//
+// Same Cartan geometry + different dynamics:
+example "GC-4: same Cartan geometry does not determine dynamics" {
+    assert(cartan(conformal_class(k_combined)) =
+           cartan(conformal_class(k_newton)))
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_combined(A, B, r) ≠ a_newton(A, r)
+}
+
+// -------------------------------------------------------
+// 7. RIESZ CHARACTERIZATION OF B
+// -------------------------------------------------------
+//
+// In the Riesz picture:
+//
+//   G_POT^R = C₁A · R₂⁺  +  C₂B · R₃⁺
+//              ↓                ↓
+//         visible to C([g])   invisible to C([g])
+//              ↓                ↓
+//         Newtonian a(r)      logarithmic correction
+//              ↓                ↓
+//           -A/r²              -B/r
+//
+// The R₃⁺ sector is dynamically observable but geometrically
+// invisible. B is not "an extra constant" — it is the
+// coefficient of a specific causal Riesz distribution whose
+// static shadow is the logarithmic radial kernel.
+
+// The dynamical difference is exactly the R₃⁺ contribution
+example "GC-R-1: acceleration difference = R₃ sector" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        a_combined(A, B, r) - a_newton(A, r) = a_riesz3(B, r)
+}
+
+// The R₃⁺ contribution is everywhere nonzero for B > 0
+example "GC-R-2: R₃ dynamical contribution never vanishes" {
+    verify ∀(B r : ℝ). B > 0 ∧ r > 0 →
+        a_riesz3(B, r) ≠ 0
+}
+
+// The relative weight of R₃⁺ vs R₂⁺ grows with radius:
+//
+//   |a_riesz3| / |a_newton| = (B/r) / (A/r²) = Br/A
+//
+// At small r: R₂⁺ dominates (Newtonian regime).
+// At large r: R₃⁺ dominates (flat rotation curve regime).
+// Crossover at r_c = A/B.
+
+operation riesz_ratio : ℝ → ℝ → ℝ → ℝ    // (A, B, r) → Br/A
+
+structure RieszDominance {
+    axiom ratio_def :
+        ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        riesz_ratio(A, B, r) = B*r/A
+}
+
+// At small r: R₂⁺ (Newtonian) dominates
+example "GC-R-3: R₂ dominates at small r" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 ∧ r < A/B →
+        riesz_ratio(A, B, r) < 1
+}
+
+// At large r: R₃⁺ (logarithmic) dominates
+example "GC-R-4: R₃ dominates at large r" {
+    verify ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 ∧ r > A/B →
+        riesz_ratio(A, B, r) > 1
+}
+
+// At r = A/B: the two sectors contribute equally
+example "GC-R-5: equal contribution at crossover" {
+    verify ∀(A B : ℝ). A > 0 ∧ B > 0 →
+        riesz_ratio(A, B, A/B) = 1
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 9 results:
+//
+//   CARTAN SEPARATION (Step 2):
+//
+//   GC-1:    [g]_POT = [g]_N (conformal classes equal).
+//   GC-3:    C_POT ≅ C_N (Cartan geometries isomorphic).
+//   GC-4a:   a_POT ≠ a_N (dynamics differ).
+//   GC-4:    THE CARTAN SEPARATION THEOREM.
+//            Same normal conformal Cartan geometry does NOT
+//            determine gravitational dynamics.
+//
+//   RIESZ CHARACTERIZATION (Step 3):
+//
+//   GC-R-1:  Acceleration difference = R₃⁺ sector exactly.
+//   GC-R-2:  R₃⁺ contribution never vanishes for B > 0.
+//   GC-R-3:  R₂⁺ dominates at small r (Newtonian regime).
+//   GC-R-4:  R₃⁺ dominates at large r (flat rotation regime).
+//   GC-R-5:  Equal contribution at crossover r_c = A/B.
+//
+// CENTRAL RESULTS:
+//
+//   1. The normal conformal Cartan connection determined by [g]
+//      is the SAME for the Newtonian and POT gravitational
+//      kernels. Cartan does not distinguish them.
+//
+//   2. The dynamical difference — flat rotation curves versus
+//      Keplerian falloff — is INVISIBLE to the Cartan connection.
+//      It lives entirely in the R₃⁺ sector of the Green kernel,
+//      which is projected out by the conformal reconstruction.
+//
+//   3. B is not "an extra constant." It is the coefficient of
+//      the Riesz distribution R₃⁺, which is:
+//        • causally well-defined (retarded, supp ⊆ J⁺)
+//        • dynamically observable (produces -B/r acceleration)
+//        • geometrically invisible (does not enter C([g]))
+//
+//   4. The crossover r_c = A/B marks where the geometrically
+//      invisible R₃⁺ sector begins to dominate the dynamics.
+//      Below r_c: Keplerian. Above r_c: flat rotation.
+//
+// THE THREE-LEVEL PICTURE:
+//
+//   Full kernel          Conformal geometry    Cartan geometry
+//   C₁A R₂⁺ + C₂B R₃⁺  →  [g]              →  C([g])
+//
+//   The projection Level 1 → Level 2 loses B.
+//   The map Level 2 → Level 3 is bijective (canonical).
+//   Therefore: what Cartan sees = what conformal geometry sees.
+//
+//   GR, viewed from this perspective, collapses Levels 1–3
+//   into a single geometric object (the Levi-Civita connection
+//   of a representative metric). POT separates them and
+//   identifies what is lost: the relative R₃⁺ weight.
+//
+// STEPS COMPLETED:
+//
+//   Step 1a: IR subordination (static WF analysis).    ✓
+//   Step 1b: Causal Riesz lift (R₂⁺ + R₃⁺).          ✓
+//   Step 2:  Cartan separation.                        ✓
+//   Step 3:  Characterization of B as R₃⁺ coefficient. ✓
+//
+// REMAINING:
+//
+//   Step 1c: Transport R₂⁺ + R₃⁺ from Minkowski to globally
+//            hyperbolic manifolds (BGP Riesz machinery).
+//            This is now a geometric extension, not a
+//            causality/well-posedness question.

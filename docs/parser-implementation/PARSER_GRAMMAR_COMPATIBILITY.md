@@ -1,5 +1,8 @@
 # Kleis Parser vs Formal Grammar Compatibility
 
+> **Working-tree status — 2026-12-11:** The December 2025 compatibility snapshot below is historical. Current parser code includes right-associative implication and iterative else-if parsing; the current grammar reference is v1.00.
+> See [current implementation and validation status](../development/CURRENT_STATUS.md).
+
 **Date:** January 1, 2026 (updated Feb 26, 2026)  
 **Formal Grammar:** Kleis v0.99 (mature)  
 **Parser Implementation:** `src/kleis_parser.rs`  
@@ -1106,8 +1109,8 @@ This is **sufficient for:**
 
 ## Related Documents
 
-- **[Kleis Grammar v0.96](../grammar/kleis_grammar_v096.md)** - Complete formal specification (CURRENT)
-- **[Kleis Grammar v0.6](../grammar/archive/kleis_grammar_v06.md)** - Historical specification
+- **[Kleis Grammar v1.00](../grammar/kleis_grammar_v100.ebnf)** - Complete formal EBNF specification (CURRENT)
+- **[Grammar Reference](../manual/src/appendix/grammar.md)** - Annotated grammar with examples
 - **[Parser Status](../archive/parser-implementation-KLEIS_PARSER_STATUS.md)** - Implementation details (archived, historical)
 - **[ADR-007](../adr/adr-007-bootstrap-grammar.md)** - Bootstrap strategy (~30% → gradual expansion)
 - **[ADR-015](../adr/adr-015-text-as-source-of-truth.md)** - Why we need Kleis text parser

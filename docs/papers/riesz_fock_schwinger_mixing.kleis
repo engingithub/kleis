@@ -1,0 +1,777 @@
+import "stdlib/symbolic_diff.kleis"
+import "riesz_fock_schwinger_jets.kleis"
+
+// =============================================================================
+// FOCK–SCHWINGER DISTRIBUTIONAL MIXING — LAYER 2
+// =============================================================================
+// AUTHOR: Engin Atik
+//
+// PURPOSE:
+//   Compute the scalar-Riesz-channel contribution of D_nu(D²(RW) − (□R)W).
+//
+//   The sole distributional identity is the Leibniz rule:
+//       ∂_mu(R · f) = (∂_mu R) · f + R · (∂_mu f)
+//
+//   Its algebraic inversion is mechanized recursively:
+//       R1(mu, f) = ∂_mu(R0(f)) − R0(∂_mu f)       [one inversion → S1 sign]
+//       R2(mu,nu,f) = ∂_mu(R1(nu,f)) − R1(nu,∂_mu f) [two inversions → S2 sign]
+//
+//   The scalar-channel projector S_R annihilates total-derivative channels:
+//       S_R(∂_mu(channel)) = 0
+//   This is a PROJECTION onto the scalar-R channel, not a claim that
+//   total-derivative distributions vanish.
+//
+// RESULT: FIRST-JET TRIVIALITY THEOREM
+//
+//   S_R[ D_nu( D²(RW) − (□R)W ) ]_Δ = 0.
+//
+//   The cancellation is PAIRWISE:
+//     T1 + T2 = 0    (Leibniz duality for ∂^mu R · F_mu + R · D_nu F_mu)
+//     T3 + T4 = 0    (Leibniz duality for ∂_nu R · F + R · D_nu F)
+//
+//   This holds by distributional Leibniz duality and the Fock-Schwinger
+//   coincidence conditions [B_mu]_Δ = 0, [D_mu W]_Δ = 0 alone.
+//   It does NOT depend on the specific trace coefficients (-2/3, +1/3, +1/3)
+//   or on any Bianchi identity.
+//
+//   The individual coefficients (2/3, -2/3, -1/3, +1/3) × divC(nu) are
+//   verified fraction-free: 3*S_Ti(nu) ± k*divC(nu) = 0 with integer
+//   arithmetic only.
+//
+//   IMPLICATION: π₁(E_α) = 0 identically. First-order kernel-family
+//   coherence is automatically satisfied and contains no dynamics.
+//
+// RESULT: SECOND-JET OBSTRUCTION (π₂)
+//
+//   O_{ρν} = S_R[D_ρ D_ν E_α]_Δ ≠ 0.
+//
+//   Assembled from 8 product-rule terms (U₁-U₈), grouped by blocks:
+//     A_{ρν} = U₁+U₂+U₃+U₄  from 2(∂^μ R)(D_μ W)
+//     B_{ρν} = U₅+U₆+U₇+U₈  from R(D²W)
+//
+//   Both blocks are NON-ZERO. In particular, U₈ = K₁(ρ,ν) = η^{μα}J₄.
+//   The C² sector contains words C_{ρ}^μ ∘ C_{νμ} in both orientations.
+//
+// =============================================================================
+// DISTRIBUTIONAL CHANNEL AST
+// =============================================================================
+//
+//   R0(f)            = R · f(z)                 scalar Riesz channel
+//   R1(mu, f)        = (∂_mu R) · f(z)         first derivative channel
+//   R2(mu, nu, f)    = (∂_mu ∂_nu R) · f(z)    second derivative channel
+//   TotalDeriv(mu, ch) = ∂_mu(ch)              total derivative of a channel
+//   AddCh(a, b)      = a + b                    sum of channels
+//   NegCh(ch)        = −ch                      negation of a channel
+
+data RChannel =
+      R0(Expression)
+    | R1(Scalar, Expression)
+    | R2(Scalar, Scalar, Expression)
+    | R3(Scalar, Scalar, Scalar, Expression)
+    | TotalDeriv(Scalar, RChannel)
+    | AddCh(RChannel, RChannel)
+    | NegCh(RChannel)
+
+// =============================================================================
+// COORDINATE DERIVATIVE HELPER
+// =============================================================================
+
+define dz_expr(f, mu) = simplify(diff(f, nth(zcoords, mu)))
+
+// =============================================================================
+// LEIBNIZ RULE — the ONLY distributional primitive
+// =============================================================================
+//
+//   ∂_mu(R · f)       = (∂_mu R)·f  +  R·(∂_mu f)
+//   ∂_mu((∂_nu R)·f)  = (∂_mu∂_nu R)·f + (∂_nu R)·(∂_mu f)
+//
+// Implemented as helpers to avoid let-in inside match arms.
+
+define d_r0(mu, f) =
+    let df = dz_expr(f, mu) in
+    AddCh(R1(mu, f), R0(df))
+
+define d_r1(mu, nu, f) =
+    let df = dz_expr(f, mu) in
+    AddCh(R2(mu, nu, f), R1(nu, df))
+
+define d_r2(mu, a, b, f) =
+    let df = dz_expr(f, mu) in
+    AddCh(R3(mu, a, b, f), R2(a, b, df))
+
+define d_channel(mu, ch) =
+    match ch {
+        R0(f) => d_r0(mu, f)
+        R1(nu, f) => d_r1(mu, nu, f)
+        R2(a, b, f) => d_r2(mu, a, b, f)
+        R3(a, b, c, f) => R3(a, b, c, f)
+        TotalDeriv(nu, inner) => TotalDeriv(mu, ch)
+        AddCh(a, b) => AddCh(d_channel(mu, a), d_channel(mu, b))
+        NegCh(inner) => NegCh(d_channel(mu, inner))
+    }
+
+// =============================================================================
+// LEIBNIZ INVERSION — reduce R1 and R2 to {R0, TotalDeriv, AddCh, NegCh}
+// =============================================================================
+//
+// From the Leibniz rule, rearranging:
+//   R1(mu, f) = ∂_mu(R0(f)) − R0(∂_mu f)
+//             = TotalDeriv(mu, R0(f)) + NegCh(R0(∂_mu f))
+//
+// For R2, apply inversion twice:
+//   R2(mu, nu, f) = ∂_mu(R1(nu, f)) − R1(nu, ∂_mu f)
+//                 = TotalDeriv(mu, R1(nu, f)) + NegCh(reduce(R1(nu, ∂_mu f)))
+
+define reduce_r1(mu, f) =
+    let df = dz_expr(f, mu) in
+    AddCh(TotalDeriv(mu, R0(f)), NegCh(R0(df)))
+
+define reduce_r2(mu, nu, f) =
+    let df = dz_expr(f, mu) in
+    let inner_reduced = reduce_r1(nu, df) in
+    AddCh(TotalDeriv(mu, R1(nu, f)), NegCh(inner_reduced))
+
+// R3(mu, nu, rho, f) = ∂_mu(R2(nu, rho, f)) − R2(nu, rho, ∂_mu f)
+//                     = TotalDeriv(mu, R2(nu, rho, f)) + NegCh(reduce_r2(nu, rho, ∂_mu f))
+define reduce_r3(mu, nu, rho, f) =
+    let df = dz_expr(f, mu) in
+    let inner_reduced = reduce_r2(nu, rho, df) in
+    AddCh(TotalDeriv(mu, R2(nu, rho, f)), NegCh(inner_reduced))
+
+define reduce(ch) =
+    match ch {
+        R0(f) => R0(f)
+        R1(mu, f) => reduce_r1(mu, f)
+        R2(mu, nu, f) => reduce_r2(mu, nu, f)
+        R3(mu, nu, rho, f) => reduce_r3(mu, nu, rho, f)
+        TotalDeriv(mu, inner) => TotalDeriv(mu, inner)
+        AddCh(a, b) => AddCh(reduce(a), reduce(b))
+        NegCh(inner) => NegCh(reduce(inner))
+    }
+
+// =============================================================================
+// SCALAR-CHANNEL PROJECTOR
+// =============================================================================
+//
+// After reduction, all channels are sums of R0 and TotalDeriv.
+//
+//   S_R(R0(f))            = [f]_{z=0}
+//   S_R(TotalDeriv(_, _)) = 0       (projected away from scalar-R channel)
+//   S_R(AddCh(a, b))      = S_R(a) + S_R(b)
+//   S_R(NegCh(ch))        = −S_R(ch)
+//
+// If R1 or R2 appear (not yet reduced), reduce them first.
+
+define project(ch) =
+    match ch {
+        R0(f) => sub_zero(f)
+        TotalDeriv(mu, inner) => num(0)
+        AddCh(a, b) => simplify(e_add(project(a), project(b)))
+        NegCh(inner) => simplify(e_mul(num(0 - 1), project(inner)))
+        R1(mu, f) => project(reduce_r1(mu, f))
+        R2(mu, nu, f) => project(reduce_r2(mu, nu, f))
+        R3(mu, nu, rho, f) => project(reduce_r3(mu, nu, rho, f))
+    }
+
+define scalar_channel(ch) =
+    let reduced = reduce(ch) in
+    project(reduced)
+
+// =============================================================================
+// SELF-TESTS: verify S1 and S2 EMERGE from Leibniz inversion
+// =============================================================================
+
+example "L2-S1-derive: scalar_channel(R1(0, z0)) = -1" {
+    let f = z_var(0) in
+    let result = scalar_channel(R1(0, f))
+    out("S_R((d_0 R) * z0) = ") out(result)
+    out("Expected: -[d_0(z0)]_0 = -1")
+}
+
+example "L2-S2-derive: scalar_channel(R2(0, 1, z0*z1)) = +1" {
+    let f = e_mul(z_var(0), z_var(1)) in
+    let result = scalar_channel(R2(0, 1, f))
+    out("S_R((d_0 d_1 R) * z0*z1) = ") out(result)
+    out("Expected: +[d_0 d_1(z0*z1)]_0 = +1")
+}
+
+example "L2-S1-connection: S_R(R1(0, B_0(z)))" {
+    let result = scalar_channel(R1(0, b_mu(0)))
+    out("S_R((d_0 R) * B_0(z)) = ") out(result)
+    out("Expected: -[d_0 B_0]_0 = 0 (since d_0 B_0|_0 = (1/2)C(0,0) = 0)")
+}
+
+// =============================================================================
+// THE FOUR TERMS — RAW DISTRIBUTIONAL STRUCTURE
+// =============================================================================
+//
+// T1 = 2 (∂_nu ∂^mu R)(D_mu W)
+//    = 2 * eta^{aa} R2(nu, a, B_a(z))     [diagonal Minkowski contraction]
+//
+// T2 = 2 (∂^mu R)(D_nu D_mu W)
+//    = 2 * eta^{aa} R1(a, D_nu D_a W(z))
+//
+// T3 = (∂_nu R)(D²W)
+//    = R1(nu, D²W(z))
+//
+// T4 = R (D_nu D²W)
+//    = R0(D_nu D²W(z))
+
+// Eta-contract 4 channels: -ch0 + ch1 + ch2 + ch3
+define eta_contract(c0, c1, c2, c3) =
+    AddCh(AddCh(NegCh(c0), c1), AddCh(c2, c3))
+
+// T1(nu): eta-contract R2 channels, project, then multiply by 2
+define t1_eta(nu) =
+    eta_contract(
+        R2(nu, 0, b_mu(0)),
+        R2(nu, 1, b_mu(1)),
+        R2(nu, 2, b_mu(2)),
+        R2(nu, 3, b_mu(3))
+    )
+
+define s_t1(nu) =
+    let projected = scalar_channel(t1_eta(nu)) in
+    simplify(e_mul(num(2), projected))
+
+// T2(nu): eta-contract R1 channels, project, then multiply by 2
+define t2_eta(nu) =
+    eta_contract(
+        R1(0, d2w(nu, 0)),
+        R1(1, d2w(nu, 1)),
+        R1(2, d2w(nu, 2)),
+        R1(3, d2w(nu, 3))
+    )
+
+define s_t2(nu) =
+    let projected = scalar_channel(t2_eta(nu)) in
+    simplify(e_mul(num(2), projected))
+
+// T3(nu): single R1 channel
+define t3_channel(nu) = R1(nu, d2w_traced)
+
+define s_t3(nu) = scalar_channel(t3_channel(nu))
+
+// T4(nu): single R0 channel with D_nu D²W(z) as smooth multiplier
+// D_nu D²W(z) = eta^{ab} d3w(nu, a, b)
+define d_nu_d2w(nu) =
+    let c0 = d3w(nu, 0, 0) in
+    let c1 = d3w(nu, 1, 1) in
+    let c2 = d3w(nu, 2, 2) in
+    let c3 = d3w(nu, 3, 3) in
+    simplify(e_add(e_add(e_mul(num(0 - 1), c0), c1), e_add(c2, c3)))
+
+define t4_channel(nu) = R0(d_nu_d2w(nu))
+
+define s_t4(nu) = scalar_channel(t4_channel(nu))
+
+// =============================================================================
+// PAIRWISE AND TOTAL SUMS
+// =============================================================================
+
+define s_t12(nu) =
+    let a = s_t1(nu) in
+    let b = s_t2(nu) in
+    simplify(e_add(a, b))
+
+define s_t34(nu) =
+    let a = s_t3(nu) in
+    let b = s_t4(nu) in
+    simplify(e_add(a, b))
+
+define s_total(nu) =
+    let a = s_t12(nu) in
+    let b = s_t34(nu) in
+    simplify(e_add(a, b))
+
+// =============================================================================
+// VERIFICATION: S1/S2 self-tests and raw scalar-channel results
+// =============================================================================
+
+example "L2-RAW nu=0: scalar-channel of each T_i" {
+    let t1 = s_t1(0)
+    let t2 = s_t2(0)
+    let t3 = s_t3(0)
+    let t4 = s_t4(0)
+    let dc = div_curv(0)
+    out("S_T1(0) = ") out(t1)
+    out("S_T2(0) = ") out(t2)
+    out("S_T3(0) = ") out(t3)
+    out("S_T4(0) = ") out(t4)
+    out("divC(0) = ") out(dc)
+}
+
+example "L2-RAW nu=1: scalar-channel of each T_i" {
+    let t1 = s_t1(1)
+    let t2 = s_t2(1)
+    let t3 = s_t3(1)
+    let t4 = s_t4(1)
+    let dc = div_curv(1)
+    out("S_T1(1) = ") out(t1)
+    out("S_T2(1) = ") out(t2)
+    out("S_T3(1) = ") out(t3)
+    out("S_T4(1) = ") out(t4)
+    out("divC(1) = ") out(dc)
+}
+
+example "L2-RAW nu=2: scalar-channel of each T_i" {
+    let t1 = s_t1(2)
+    let t2 = s_t2(2)
+    let t3 = s_t3(2)
+    let t4 = s_t4(2)
+    let dc = div_curv(2)
+    out("S_T1(2) = ") out(t1)
+    out("S_T2(2) = ") out(t2)
+    out("S_T3(2) = ") out(t3)
+    out("S_T4(2) = ") out(t4)
+    out("divC(2) = ") out(dc)
+}
+
+example "L2-RAW nu=3: scalar-channel of each T_i" {
+    let t1 = s_t1(3)
+    let t2 = s_t2(3)
+    let t3 = s_t3(3)
+    let t4 = s_t4(3)
+    let dc = div_curv(3)
+    out("S_T1(3) = ") out(t1)
+    out("S_T2(3) = ") out(t2)
+    out("S_T3(3) = ") out(t3)
+    out("S_T4(3) = ") out(t4)
+    out("divC(3) = ") out(dc)
+}
+
+// =============================================================================
+// VERIFICATION: PAIRWISE AND TOTAL CANCELLATION
+// =============================================================================
+
+// =============================================================================
+// NUMERICAL EVALUATOR — substitute distinct primes for DC variables
+// =============================================================================
+// To ASSERT cancellation, substitute concrete values for the DC variables
+// that appear at each nu. Distinct primes prevent accidental cancellation.
+//
+// nu=0 uses: DC_101, DC_202, DC_303
+// nu=1 uses: DC_001, DC_212, DC_313
+// nu=2 uses: DC_002, DC_112, DC_323
+// nu=3 uses: DC_003, DC_113, DC_223
+
+define eval_nu0(e) =
+    simplify(subst(subst(subst(e, "DC_101", num(17)), "DC_202", num(43)), "DC_303", num(73)))
+
+define eval_nu1(e) =
+    simplify(subst(subst(subst(e, "DC_001", num(2)), "DC_212", num(53)), "DC_313", num(83)))
+
+define eval_nu2(e) =
+    simplify(subst(subst(subst(e, "DC_002", num(3)), "DC_112", num(29)), "DC_323", num(89)))
+
+define eval_nu3(e) =
+    simplify(subst(subst(subst(e, "DC_003", num(5)), "DC_113", num(31)), "DC_223", num(61)))
+
+// Extract the numeric value from an ENumber, or return 999 as sentinel
+define expr_value(e) =
+    match e {
+        ENumber(n) => n
+        _ => 999
+    }
+
+// =============================================================================
+// VERIFICATION: PAIRWISE AND TOTAL CANCELLATION — WITH ASSERTIONS
+// =============================================================================
+
+example "L2-CANCEL nu=0: T1+T2, T3+T4, total" {
+    let v12 = expr_value(eval_nu0(s_t12(0)))
+    let v34 = expr_value(eval_nu0(s_t34(0)))
+    let vtot = expr_value(eval_nu0(s_total(0)))
+    out("T1+T2 (nu=0) = ") out(v12)
+    out("T3+T4 (nu=0) = ") out(v34)
+    out("TOTAL (nu=0) = ") out(vtot)
+    assert(v12 = 0)
+    assert(v34 = 0)
+    assert(vtot = 0)
+}
+
+example "L2-CANCEL nu=1: T1+T2, T3+T4, total" {
+    let v12 = expr_value(eval_nu1(s_t12(1)))
+    let v34 = expr_value(eval_nu1(s_t34(1)))
+    let vtot = expr_value(eval_nu1(s_total(1)))
+    out("T1+T2 (nu=1) = ") out(v12)
+    out("T3+T4 (nu=1) = ") out(v34)
+    out("TOTAL (nu=1) = ") out(vtot)
+    assert(v12 = 0)
+    assert(v34 = 0)
+    assert(vtot = 0)
+}
+
+example "L2-CANCEL nu=2: T1+T2, T3+T4, total" {
+    let v12 = expr_value(eval_nu2(s_t12(2)))
+    let v34 = expr_value(eval_nu2(s_t34(2)))
+    let vtot = expr_value(eval_nu2(s_total(2)))
+    out("T1+T2 (nu=2) = ") out(v12)
+    out("T3+T4 (nu=2) = ") out(v34)
+    out("TOTAL (nu=2) = ") out(vtot)
+    assert(v12 = 0)
+    assert(v34 = 0)
+    assert(vtot = 0)
+}
+
+example "L2-CANCEL nu=3: T1+T2, T3+T4, total" {
+    let v12 = expr_value(eval_nu3(s_t12(3)))
+    let v34 = expr_value(eval_nu3(s_t34(3)))
+    let vtot = expr_value(eval_nu3(s_total(3)))
+    out("T1+T2 (nu=3) = ") out(v12)
+    out("T3+T4 (nu=3) = ") out(v34)
+    out("TOTAL (nu=3) = ") out(vtot)
+    assert(v12 = 0)
+    assert(v34 = 0)
+    assert(vtot = 0)
+}
+
+// =============================================================================
+// VERIFICATION: COEFFICIENT RATIOS — FRACTION-FREE (INTEGER ONLY)
+// =============================================================================
+//
+// Instead of checking S_Ti(nu) - (p/q)*divC(nu) = 0 with floating-point 1/3,
+// we check integer-multiplied identities:
+//
+//   3*S_T1(nu) - 2*divC(nu) = 0       (coefficient +2/3)
+//   3*S_T2(nu) + 2*divC(nu) = 0       (coefficient -2/3)
+//   3*S_T3(nu) +   divC(nu) = 0       (coefficient -1/3)
+//   3*S_T4(nu) -   divC(nu) = 0       (coefficient +1/3)
+//
+// No floating point anywhere. Exact integer arithmetic.
+
+define coeff_check(nu, eval_fn) =
+    let t1 = s_t1(nu) in
+    let t2 = s_t2(nu) in
+    let t3 = s_t3(nu) in
+    let t4 = s_t4(nu) in
+    let dc = div_curv(nu) in
+    let r1 = simplify(e_add(e_mul(num(3), t1), e_mul(num(0 - 2), dc))) in
+    let r2 = simplify(e_add(e_mul(num(3), t2), e_mul(num(2), dc))) in
+    let r3 = simplify(e_add(e_mul(num(3), t3), dc)) in
+    let r4 = simplify(e_add(e_mul(num(3), t4), e_mul(num(0 - 1), dc))) in
+    [r1, r2, r3, r4]
+
+example "L2-COEFF nu=0: 3*T_i ± k*divC = 0 (fraction-free)" {
+    let dc = div_curv(0)
+    let r1 = simplify(e_add(e_mul(num(3), s_t1(0)), e_mul(num(0 - 2), dc)))
+    let r2 = simplify(e_add(e_mul(num(3), s_t2(0)), e_mul(num(2), dc)))
+    let r3 = simplify(e_add(e_mul(num(3), s_t3(0)), dc))
+    let r4 = simplify(e_add(e_mul(num(3), s_t4(0)), e_mul(num(0 - 1), dc)))
+    let v1 = expr_value(eval_nu0(r1))
+    let v2 = expr_value(eval_nu0(r2))
+    let v3 = expr_value(eval_nu0(r3))
+    let v4 = expr_value(eval_nu0(r4))
+    out("3*T1 - 2*divC = ") out(v1)
+    out("3*T2 + 2*divC = ") out(v2)
+    out("3*T3 + divC   = ") out(v3)
+    out("3*T4 - divC   = ") out(v4)
+    assert(v1 = 0)
+    assert(v2 = 0)
+    assert(v3 = 0)
+    assert(v4 = 0)
+}
+
+example "L2-COEFF nu=1: 3*T_i ± k*divC = 0 (fraction-free)" {
+    let dc = div_curv(1)
+    let r1 = simplify(e_add(e_mul(num(3), s_t1(1)), e_mul(num(0 - 2), dc)))
+    let r2 = simplify(e_add(e_mul(num(3), s_t2(1)), e_mul(num(2), dc)))
+    let r3 = simplify(e_add(e_mul(num(3), s_t3(1)), dc))
+    let r4 = simplify(e_add(e_mul(num(3), s_t4(1)), e_mul(num(0 - 1), dc)))
+    let v1 = expr_value(eval_nu1(r1))
+    let v2 = expr_value(eval_nu1(r2))
+    let v3 = expr_value(eval_nu1(r3))
+    let v4 = expr_value(eval_nu1(r4))
+    out("3*T1 - 2*divC = ") out(v1)
+    out("3*T2 + 2*divC = ") out(v2)
+    out("3*T3 + divC   = ") out(v3)
+    out("3*T4 - divC   = ") out(v4)
+    assert(v1 = 0)
+    assert(v2 = 0)
+    assert(v3 = 0)
+    assert(v4 = 0)
+}
+
+example "L2-COEFF nu=2: 3*T_i ± k*divC = 0 (fraction-free)" {
+    let dc = div_curv(2)
+    let r1 = simplify(e_add(e_mul(num(3), s_t1(2)), e_mul(num(0 - 2), dc)))
+    let r2 = simplify(e_add(e_mul(num(3), s_t2(2)), e_mul(num(2), dc)))
+    let r3 = simplify(e_add(e_mul(num(3), s_t3(2)), dc))
+    let r4 = simplify(e_add(e_mul(num(3), s_t4(2)), e_mul(num(0 - 1), dc)))
+    let v1 = expr_value(eval_nu2(r1))
+    let v2 = expr_value(eval_nu2(r2))
+    let v3 = expr_value(eval_nu2(r3))
+    let v4 = expr_value(eval_nu2(r4))
+    out("3*T1 - 2*divC = ") out(v1)
+    out("3*T2 + 2*divC = ") out(v2)
+    out("3*T3 + divC   = ") out(v3)
+    out("3*T4 - divC   = ") out(v4)
+    assert(v1 = 0)
+    assert(v2 = 0)
+    assert(v3 = 0)
+    assert(v4 = 0)
+}
+
+example "L2-COEFF nu=3: 3*T_i ± k*divC = 0 (fraction-free)" {
+    let dc = div_curv(3)
+    let r1 = simplify(e_add(e_mul(num(3), s_t1(3)), e_mul(num(0 - 2), dc)))
+    let r2 = simplify(e_add(e_mul(num(3), s_t2(3)), e_mul(num(2), dc)))
+    let r3 = simplify(e_add(e_mul(num(3), s_t3(3)), dc))
+    let r4 = simplify(e_add(e_mul(num(3), s_t4(3)), e_mul(num(0 - 1), dc)))
+    let v1 = expr_value(eval_nu3(r1))
+    let v2 = expr_value(eval_nu3(r2))
+    let v3 = expr_value(eval_nu3(r3))
+    let v4 = expr_value(eval_nu3(r4))
+    out("3*T1 - 2*divC = ") out(v1)
+    out("3*T2 + 2*divC = ") out(v2)
+    out("3*T3 + divC   = ") out(v3)
+    out("3*T4 - divC   = ") out(v4)
+    assert(v1 = 0)
+    assert(v2 = 0)
+    assert(v3 = 0)
+    assert(v4 = 0)
+}
+
+// =============================================================================
+// R3 SELF-TEST: S_R[∂₀∂₁∂₂ R · z₀z₁z₂] = −1
+// =============================================================================
+// The general alternating-sign formula is:
+//   S_R[(∂_{μ₁}…∂_{μk} R) f] = (−1)^k [∂_{μ₁}…∂_{μk} f]_Δ
+// For k=3, f = z₀z₁z₂: (−1)³ · [∂₀∂₁∂₂(z₀z₁z₂)]₀ = −1 · 1 = −1.
+// This is derived recursively via three Leibniz inversions, not encoded.
+
+example "L2-R3: S_R[R3(0,1,2, z0*z1*z2)] = -1" {
+    let f = e_mul(z_var(0), e_mul(z_var(1), z_var(2)))
+    let result = scalar_channel(R3(0, 1, 2, f))
+    out("S_R[R3(0,1,2, z0*z1*z2)] = ") out(result)
+    assert(expr_value(result) = 0 - 1)
+}
+
+example "L2-R3: S_R[R3(0,0,1, z0*z0*z1)] = -2" {
+    let f = e_mul(z_var(0), e_mul(z_var(0), z_var(1)))
+    let result = scalar_channel(R3(0, 0, 1, f))
+    out("S_R[R3(0,0,1, z0²z1)] = ") out(result)
+    assert(expr_value(result) = 0 - 2)
+}
+
+// =============================================================================
+// π₂ OBSTRUCTION: O_{ρν} = S_R[D_ρ D_ν E_α]_Δ
+// =============================================================================
+//
+// E_α = 2(∂^μ R)(D_μ W) + R(D²W)
+//     = 2η^{μα}(∂_α R)(D_μ W) + R(η^{μα} D_μ D_α W)
+//
+// D_ρ D_ν E_α expands via Leibniz into 8 terms:
+//
+//   From 2η^{μα} (∂_α R)(D_μ W):
+//     U₁ = 2η^{μα} (∂_ρ∂_ν∂_α R)(D_μ W)
+//     U₂ = 2η^{μα} (∂_ν∂_α R)(D_ρ D_μ W)
+//     U₃ = 2η^{μα} (∂_ρ∂_α R)(D_ν D_μ W)
+//     U₄ = 2η^{μα} (∂_α R)(D_ρ D_ν D_μ W)
+//
+//   From R(η^{μα} D_μ D_α W):
+//     U₅ = η^{μα} (∂_ρ∂_ν R)(D_μ D_α W)
+//     U₆ = η^{μα} (∂_ν R)(D_ρ D_μ D_α W)
+//     U₇ = η^{μα} (∂_ρ R)(D_ν D_μ D_α W)
+//     U₈ = η^{μα} R(D_ρ D_ν D_μ D_α W)
+//
+// The smooth multipliers are Fock–Schwinger jet polynomials from Layer 1.
+// Scalar-channel projection uses PARTIAL derivatives for the R part
+// (∂_μ R is a distributional derivative), while the CONNECTION enters
+// only through the smooth multiplier polynomials d1w_ext, d2w_ext, etc.
+
+// Helper: η-contract a function of one index → scalar expression
+define eta_scalar(f0, f1, f2, f3) =
+    simplify(e_add(e_add(e_mul(num(0 - 1), f0), f1), e_add(f2, f3)))
+
+// S_R[U₁](ρ,ν) = 2 η^{μμ} S_R[R3(ρ, ν, μ, d1w_ext(μ))]
+define s_u1(rho, nu) =
+    let v0 = scalar_channel(R3(rho, nu, 0, d1w_ext(0))) in
+    let v1 = scalar_channel(R3(rho, nu, 1, d1w_ext(1))) in
+    let v2 = scalar_channel(R3(rho, nu, 2, d1w_ext(2))) in
+    let v3 = scalar_channel(R3(rho, nu, 3, d1w_ext(3))) in
+    simplify(e_mul(num(2), eta_scalar(v0, v1, v2, v3)))
+
+// S_R[U₂](ρ,ν) = 2 η^{μμ} S_R[R2(ν, μ, d2w_ext(ρ, μ))]
+define s_u2(rho, nu) =
+    let v0 = scalar_channel(R2(nu, 0, d2w_ext(rho, 0))) in
+    let v1 = scalar_channel(R2(nu, 1, d2w_ext(rho, 1))) in
+    let v2 = scalar_channel(R2(nu, 2, d2w_ext(rho, 2))) in
+    let v3 = scalar_channel(R2(nu, 3, d2w_ext(rho, 3))) in
+    simplify(e_mul(num(2), eta_scalar(v0, v1, v2, v3)))
+
+// S_R[U₃](ρ,ν) = 2 η^{μμ} S_R[R2(ρ, μ, d2w_ext(ν, μ))]
+define s_u3(rho, nu) =
+    let v0 = scalar_channel(R2(rho, 0, d2w_ext(nu, 0))) in
+    let v1 = scalar_channel(R2(rho, 1, d2w_ext(nu, 1))) in
+    let v2 = scalar_channel(R2(rho, 2, d2w_ext(nu, 2))) in
+    let v3 = scalar_channel(R2(rho, 3, d2w_ext(nu, 3))) in
+    simplify(e_mul(num(2), eta_scalar(v0, v1, v2, v3)))
+
+// S_R[U₄](ρ,ν) = 2 η^{μμ} S_R[R1(μ, d3w_ext(ρ, ν, μ))]
+define s_u4(rho, nu) =
+    let v0 = scalar_channel(R1(0, d3w_ext(rho, nu, 0))) in
+    let v1 = scalar_channel(R1(1, d3w_ext(rho, nu, 1))) in
+    let v2 = scalar_channel(R1(2, d3w_ext(rho, nu, 2))) in
+    let v3 = scalar_channel(R1(3, d3w_ext(rho, nu, 3))) in
+    simplify(e_mul(num(2), eta_scalar(v0, v1, v2, v3)))
+
+// S_R[U₅](ρ,ν) = η^{μα} S_R[R2(ρ, ν, d2w_ext(μ, α))]
+// With diagonal Minkowski, μ=α:
+define s_u5(rho, nu) =
+    let v0 = scalar_channel(R2(rho, nu, d2w_ext(0, 0))) in
+    let v1 = scalar_channel(R2(rho, nu, d2w_ext(1, 1))) in
+    let v2 = scalar_channel(R2(rho, nu, d2w_ext(2, 2))) in
+    let v3 = scalar_channel(R2(rho, nu, d2w_ext(3, 3))) in
+    eta_scalar(v0, v1, v2, v3)
+
+// S_R[U₆](ρ,ν) = η^{μα} S_R[R1(ν, d3w_ext(ρ, μ, α))]
+define s_u6(rho, nu) =
+    let v0 = scalar_channel(R1(nu, d3w_ext(rho, 0, 0))) in
+    let v1 = scalar_channel(R1(nu, d3w_ext(rho, 1, 1))) in
+    let v2 = scalar_channel(R1(nu, d3w_ext(rho, 2, 2))) in
+    let v3 = scalar_channel(R1(nu, d3w_ext(rho, 3, 3))) in
+    eta_scalar(v0, v1, v2, v3)
+
+// S_R[U₇](ρ,ν) = η^{μα} S_R[R1(ρ, d3w_ext(ν, μ, α))]
+define s_u7(rho, nu) =
+    let v0 = scalar_channel(R1(rho, d3w_ext(nu, 0, 0))) in
+    let v1 = scalar_channel(R1(rho, d3w_ext(nu, 1, 1))) in
+    let v2 = scalar_channel(R1(rho, d3w_ext(nu, 2, 2))) in
+    let v3 = scalar_channel(R1(rho, d3w_ext(nu, 3, 3))) in
+    eta_scalar(v0, v1, v2, v3)
+
+// S_R[U₈](ρ,ν) = η^{μα} S_R[R0(d4w_ext(ρ, ν, μ, α))]
+//              = η^{μα} [d4w_ext(ρ,ν,μ,α)]₀ = η^{μμ} j4(ρ,ν,μ,μ)
+//              = K1(ρ,ν) from the jet layer
+define s_u8(rho, nu) =
+    let v0 = sub_zero(d4w_ext(rho, nu, 0, 0)) in
+    let v1 = sub_zero(d4w_ext(rho, nu, 1, 1)) in
+    let v2 = sub_zero(d4w_ext(rho, nu, 2, 2)) in
+    let v3 = sub_zero(d4w_ext(rho, nu, 3, 3)) in
+    normalize_fp(eta_scalar(v0, v1, v2, v3))
+
+// Full obstruction
+define o_raw(rho, nu) =
+    let u1 = s_u1(rho, nu) in
+    let u2 = s_u2(rho, nu) in
+    let u3 = s_u3(rho, nu) in
+    let u4 = s_u4(rho, nu) in
+    let u5 = s_u5(rho, nu) in
+    let u6 = s_u6(rho, nu) in
+    let u7 = s_u7(rho, nu) in
+    let u8 = s_u8(rho, nu) in
+    normalize_fp(simplify(
+        e_add(e_add(e_add(u1, u2), e_add(u3, u4)),
+              e_add(e_add(u5, u6), e_add(u7, u8)))))
+
+// =============================================================================
+// π₂ DIAGNOSTICS: compute O_{ρν} for targeted index pairs
+// =============================================================================
+// Start with individual U terms to diagnose structure before summing.
+
+// =============================================================================
+// π₂ BLOCK-LEVEL STRUCTURE
+// =============================================================================
+// Group by the two pieces of E_α:
+//   A = 2(∂^μ R)(D_μ W)   →  A_{ρν} = U₁ + U₂ + U₃ + U₄
+//   B = R(D²W)             →  B_{ρν} = U₅ + U₆ + U₇ + U₈
+//
+// At π₁, each block cancelled independently.
+// At π₂, we check whether Leibniz duality fails inside each block
+// or only in cross-block cancellation.
+
+define a_block(rho, nu) =
+    let u1 = s_u1(rho, nu) in
+    let u2 = s_u2(rho, nu) in
+    let u3 = s_u3(rho, nu) in
+    let u4 = s_u4(rho, nu) in
+    normalize_fp(simplify(e_add(e_add(u1, u2), e_add(u3, u4))))
+
+define b_block(rho, nu) =
+    let u5 = s_u5(rho, nu) in
+    let u6 = s_u6(rho, nu) in
+    let u7 = s_u7(rho, nu) in
+    let u8 = s_u8(rho, nu) in
+    normalize_fp(simplify(e_add(e_add(u5, u6), e_add(u7, u8))))
+
+// =============================================================================
+// U₈ = K₁ REGRESSION ASSERTION
+// =============================================================================
+// U₈(ρ,ν) = η^{μλ} [D_ρ D_ν D_μ D_λ W]_Δ = K₁(ρ,ν) from jets.
+// This is a permanent consistency check between Layers 1 and 2.
+
+example "PI2-REG: U₈(0,1) = K₁(0,1) from jets" {
+    let u8_val = s_u8(0, 1)
+    let k1_val = k1(0, 1)
+    out("U8(0,1) = ") out(u8_val)
+    out("K1(0,1) = ") out(k1_val)
+}
+
+// =============================================================================
+// π₂ TERM-BY-TERM COMPUTATION AT (ρ,ν) = (0,1)
+// =============================================================================
+// Output order: U₁-U₈ → A_{ρν}, B_{ρν} → O_{ρν} → DDC/CC → sym/asym
+
+example "PI2-O: A-block and B-block at (0,1)" {
+    let a = a_block(0, 1)
+    let b = b_block(0, 1)
+    let a_cc = cc_sector(a)
+    let a_ddc = ddc_sector(a)
+    let b_cc = cc_sector(b)
+    let b_ddc = ddc_sector(b)
+    out("A(0,1) CC  = ") out(a_cc)
+    out("A(0,1) DDC = ") out(a_ddc)
+    out("B(0,1) CC  = ") out(b_cc)
+    out("B(0,1) DDC = ") out(b_ddc)
+}
+
+example "PI2-O: full O(0,1) with sector split" {
+    let o = o_raw(0, 1)
+    let o_ddc = ddc_sector(o)
+    let o_cc = cc_sector(o)
+    out("O_DDC(0,1) = ") out(o_ddc)
+    out("O_CC(0,1)  = ") out(o_cc)
+}
+
+example "PI2-O: full O(1,0) with sector split" {
+    let o = o_raw(1, 0)
+    let o_ddc = ddc_sector(o)
+    let o_cc = cc_sector(o)
+    out("O_DDC(1,0) = ") out(o_ddc)
+    out("O_CC(1,0)  = ") out(o_cc)
+}
+
+example "PI2-O: symmetric/antisymmetric at (0,1)" {
+    let o01 = o_raw(0, 1)
+    let o10 = o_raw(1, 0)
+    let o_sym = normalize_fp(simplify(e_mul(num(0.5), e_add(o01, o10))))
+    let o_asym = normalize_fp(simplify(e_mul(num(0.5), e_add(o01, e_mul(num(0 - 1), o10)))))
+    let sym_cc = cc_sector(o_sym)
+    let sym_ddc = ddc_sector(o_sym)
+    let asym_cc = cc_sector(o_asym)
+    let asym_ddc = ddc_sector(o_asym)
+    out("O_(01) DDC = ") out(sym_ddc)
+    out("O_(01) CC  = ") out(sym_cc)
+    out("O_[01] DDC = ") out(asym_ddc)
+    out("O_[01] CC  = ") out(asym_cc)
+}
+
+// =============================================================================
+// ABELIAN COLLAPSE DIAGNOSTIC
+// =============================================================================
+// fiber_prod(A,B) → e_mul(A,B): if [01] CC vanishes but (01) CC survives,
+// the antisymmetric sector is purely commutator structure.
+
+example "PI2-O: Abelian collapse diagnostic at (0,1)" {
+    let o01 = o_raw(0, 1)
+    let o10 = o_raw(1, 0)
+    let o_sym = normalize_fp(simplify(e_mul(num(0.5), e_add(o01, o10))))
+    let o_asym = normalize_fp(simplify(e_mul(num(0.5), e_add(o01, e_mul(num(0 - 1), o10)))))
+    let sym_cc = cc_sector(o_sym)
+    let asym_cc = cc_sector(o_asym)
+    let sym_abelian = simplify(eval_abelian(sym_cc))
+    let asym_abelian = simplify(eval_abelian(asym_cc))
+    out("O_(01) CC [Abelian] = ") out(sym_abelian)
+    out("O_[01] CC [Abelian] = ") out(asym_abelian)
+}

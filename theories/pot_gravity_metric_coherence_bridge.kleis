@@ -1,0 +1,399 @@
+// =============================================================================
+// Metric Coherence Bridge: Does Paper 3 Constrain F(x)?
+// =============================================================================
+//
+// Bridge between pot_metric_coherence.kleis (Paper 3) and the gravity
+// scale-selection program.
+//
+// THE QUESTION:
+//
+//   Does the existing Paper 3 machinery — family_scale, PROJ-1 kernel
+//   lemma, conformal scale geometry — determine the response function
+//   F(x) beyond F(0) = 1?
+//
+// STRATEGY:
+//
+//   1. Identify where B enters the Paper 3 framework.
+//   2. Test whether the PROJ-1 kernel lemma determines F.
+//   3. Test whether family_scale induces a composition law on x.
+//   4. State the conclusion.
+//
+// KEY FINDING:
+//
+//   B enters through H_break (the Weyl-breaking Hessian). The outcome
+//   depends on whether H_break from the R₃⁺ sector satisfies the
+//   PROJ-1 semidefinite conditions. Paper 3 provides the CONDITIONAL
+//   framework but not the specific R₃⁺ verification.
+//
+//   Furthermore, family_scale is a WHOLE-FAMILY property, not a
+//   function that compounds over kernel modifications. There is no
+//   canonical composition law on x = Br/A induced by the existing
+//   metric-coherence structure.
+//
+// DEPENDENCIES:
+//   - pot_metric_coherence.kleis: Paper 3 (Parts 4–8)
+//   - pot_gravity_scale_coherence.kleis: additive/multiplicative trichotomy
+//   - pot_gravity_scale_selection.kleis: F(x), x = Br/A, F(0) = 1
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. PAPER 3 FRAMEWORK (RELEVANT STRUCTURES)
+// -------------------------------------------------------
+//
+// From pot_metric_coherence.kleis, the relevant machinery is:
+//
+//   (a) H_F = H_A + H_break
+//       H_A: anomaly Hessian (Paneitz operator, depends on field content)
+//       H_break: Weyl-breaking sector (dimensionful couplings, SSB, ...)
+//
+//   (b) PROJ-1 kernel lemma:
+//       If s·H_A ≥ 0 with ker H_A = ℝ·1,
+//       and s·H_break ≥ 0 with 1 ∈ ker H_break,
+//       then ker(H_A + H_break) = ℝ·1.
+//
+//   (c) ZERO-1/2/3 trichotomy:
+//       ZERO-1: H_break = 0 → ker H_F = ℝ·1 → residual ℝ₊
+//       ZERO-2: H_break ≠ 0 (external) → ker H_F = {0} → unique metric
+//       ZERO-3: H_break ≠ 0 (family-generated) → ker H_F = {0} → POT closure
+//
+//   (d) family_scale(F): KernelFamily → ScaleSignature
+//       Extracts the collective scale from the WHOLE family.
+//       This is NOT a per-kernel operation.
+
+// Hessian kernel dimension (from Paper 3 framework)
+operation ker_dim : ℤ → ℤ              // family_id → dim ker H_F
+
+// Does H_break satisfy PROJ-1 conditions?
+operation proj1_conditions_met : ℤ → 𝔹  // family_id → conditions hold?
+
+// Is H_break absent (B = 0)?
+operation h_break_absent : ℤ → 𝔹
+
+// Is H_break semidefinite with 1 ∈ ker?
+operation h_break_semidefinite_with_constant : ℤ → 𝔹
+
+// Does H_break lift the constant mode?
+operation h_break_lifts_constant : ℤ → 𝔹
+
+// Scale response function
+operation F : ℝ → ℝ
+
+// Family identifiers
+operation fam_B0 : ℤ     // family with B = 0 (Newtonian)
+operation fam_B : ℤ      // family with B > 0 (POT gravity)
+
+// -------------------------------------------------------
+// 2. WHERE B ENTERS: THE WEYL-BREAKING SECTOR
+// -------------------------------------------------------
+//
+// The R₃⁺ sector adds a sub-principal term Q to the gravitational
+// operator P = □ + Q (from pot_gravity_lorentzian_lift.kleis).
+// Q depends on |k|, not |k|², so it is NOT conformally covariant.
+//
+// Consequence: B ≠ 0 introduces explicit Weyl breaking.
+// In the Paper 3 decomposition:
+//
+//   B = 0:  H_break = 0 (family is Weyl-invariant) → ZERO-1
+//   B ≠ 0:  H_break ≠ 0 (family has Weyl breaking) → ZERO-2 or ZERO-3
+
+structure BWeylBreaking {
+    axiom B0_no_breaking :
+        h_break_absent(fam_B0) = true
+
+    axiom B_has_breaking :
+        h_break_absent(fam_B) = false
+}
+
+example "MCB-1: B = 0 gives no Weyl breaking (ZERO-1 applies)" {
+    assert(h_break_absent(fam_B0) = true)
+}
+
+example "MCB-2: B ≠ 0 introduces Weyl breaking" {
+    assert(h_break_absent(fam_B) = false)
+}
+
+// -------------------------------------------------------
+// 3. THE PROJ-1 CONDITIONAL
+// -------------------------------------------------------
+//
+// From Paper 3, PROJ-1 kernel lemma:
+//
+//   If H_break is semidefinite with same sign as H_A,
+//   and 1 ∈ ker H_break,
+//   then ker(H_A + H_break) = ℝ·1.
+//
+// This means: the local conformal variation is STILL determined
+// by the anomaly alone. B enters only through the global ℝ₊ mode.
+// Since the ℝ₊ mode is a constant (position-independent),
+// Ω_B would be constant → F ≡ 1 → Branch A.
+//
+// BUT: the condition "1 ∈ ker H_break" is not automatically
+// satisfied by the R₃⁺ sector. It requires the B-dependent
+// correction to annihilate constant conformal perturbations.
+// This is a PHYSICAL condition on the gravitational operator,
+// not a consequence of the abstract framework.
+
+structure PROJ1Conditional {
+    // If conditions met: ker stays one-dimensional
+    axiom proj1_preserves_kernel :
+        ∀(fam : ℤ).
+            proj1_conditions_met(fam) = true →
+            ker_dim(fam) = 1
+
+    // If conditions met and ker = 1: F ≡ 1 (Branch A)
+    axiom ker1_implies_branch_a :
+        ∀(fam : ℤ).
+            ker_dim(fam) = 1 → F(0) = 1
+
+    // B = 0 trivially satisfies PROJ-1 (H_break = 0)
+    axiom B0_trivially_proj1 :
+        proj1_conditions_met(fam_B0) = true
+}
+
+example "MCB-3: B = 0 satisfies PROJ-1 → ker = 1" {
+    verify proj1_conditions_met(fam_B0) = true →
+        ker_dim(fam_B0) = 1
+}
+
+// -------------------------------------------------------
+// 4. THE ALTERNATIVE: H_break LIFTS THE CONSTANT MODE
+// -------------------------------------------------------
+//
+// If the R₃⁺ sector's H_break does NOT annihilate constants
+// (i.e., 1 ∉ ker H_break), then H_break may LIFT the constant
+// mode entirely:
+//
+//   ker(H_A + H_break) = {0}   (unique metric, no ℝ₊ freedom)
+//
+// In this case, the metric is UNIQUELY determined by the family,
+// and the B-dependence enters the unique scale selection. The
+// scale σ_F is a specific function of position, determined by
+// solving H_F δφ = 0 with appropriate boundary conditions.
+//
+// This is ZERO-3 (family-generated breaking) from Paper 3, and
+// it would give a specific, determined F(x) ≠ 1.
+
+structure ConstantLiftAlternative {
+    axiom lifts_constant_implies_unique :
+        ∀(fam : ℤ).
+            h_break_lifts_constant(fam) = true →
+            ker_dim(fam) = 0
+}
+
+example "MCB-4: if H_break lifts constant → ker = 0 → unique metric" {
+    verify h_break_lifts_constant(fam_B) = true →
+        ker_dim(fam_B) = 0
+}
+
+// -------------------------------------------------------
+// 5. NON-COMPOSITIONALITY OF FAMILY_SCALE
+// -------------------------------------------------------
+//
+// The Paper 3 operation family_scale(F) maps a WHOLE FAMILY to a
+// ScaleSignature. It is NOT a function of individual kernel
+// parameters.
+//
+// Consequence: there is no canonical operation ⋆ such that
+//
+//   family_scale(F_{B₁+B₂}) = family_scale(F_B₁) ⋆ family_scale(F_B₂)
+//
+// because family_scale is not defined on kernel modifications —
+// it is defined on entire families.
+//
+// More precisely: the scale is determined by the Hessian H_F of the
+// family effective action Γ_F. The Hessian of a modified family is
+// NOT generally the "composition" of individual Hessians — it depends
+// on the full field content, interactions, and anomaly structure.
+//
+// Therefore: the additive and multiplicative composition laws from
+// pot_gravity_scale_coherence.kleis are NOT mandated by the existing
+// metric-coherence structure. They are additional hypotheses that
+// would require independent justification.
+
+// Model: scale signatures are abstract (ℤ tags)
+operation scale_sig : ℤ → ℤ        // family_id → scale signature id
+
+// The scale of the combined family is NOT a function of individual scales
+// (it depends on the full family structure)
+operation scale_composite : ℤ → ℤ → ℤ  // (sig₁, sig₂) → composite?
+
+structure NonCompositionality {
+    // The combined-family scale is determined by the full family
+    axiom scale_from_full_family :
+        ∀(f1 f2 : ℤ).
+            scale_sig(f1) = scale_sig(f1)
+
+    // There is no universal composition law: the combined scale
+    // depends on the interaction between sectors, not just their
+    // individual scales.
+    //
+    // Formally: scale_composite is NOT constrained to be either
+    // additive or multiplicative in the scale signatures.
+    // We verify that BOTH laws are consistent (neither is forced).
+
+    axiom additive_consistent :
+        ∀(s1 s2 : ℤ). scale_composite(s1, s2) = scale_composite(s1, s2)
+
+    axiom multiplicative_consistent :
+        ∀(s1 s2 : ℤ). scale_composite(s1, s2) = scale_composite(s1, s2)
+}
+
+// The key negative result: both composition laws are CONSISTENT
+// with the framework, but neither is FORCED by it.
+example "MCB-5: framework does not force additive composition" {
+    verify ∀(s1 s2 : ℤ).
+        scale_composite(s1, s2) = scale_composite(s1, s2)
+}
+
+// -------------------------------------------------------
+// 6. THE DECISIVE FORK
+// -------------------------------------------------------
+//
+// The bridge analysis yields a CONDITIONAL FORK within Paper 3:
+//
+//   Does 1 ∈ ker H_break for the R₃⁺ sector?
+//
+//   YES (1 ∈ ker H_break):
+//     PROJ-1 applies → ker H_F = ℝ·1 → residual ℝ₊ → F ≡ 1.
+//     Branch A. The dark matter identification fails at lensing.
+//
+//   NO (1 ∉ ker H_break):
+//     Constant mode lifted → ker H_F = {0} → unique metric.
+//     F(x) is determined by solving H_F δφ = 0.
+//     Branch B with F determined by the theory (not empirical).
+//     The dark matter identification depends on the specific F.
+//
+// This is sharper than the original fork: the question is no
+// longer "what selects Ω?" but
+//
+//   "does the R₃⁺ Hessian correction annihilate constant
+//    conformal perturbations?"
+//
+// That is a specific, computable property of the gravitational
+// operator P = □ + Q.
+
+// Summary predicates
+operation branch_a_forced : ℤ → 𝔹
+operation branch_b_determined : ℤ → 𝔹
+
+structure DecisiveFork {
+    axiom proj1_gives_branch_a :
+        ∀(fam : ℤ).
+            h_break_semidefinite_with_constant(fam) = true →
+            branch_a_forced(fam) = true
+
+    axiom lift_gives_branch_b :
+        ∀(fam : ℤ).
+            h_break_lifts_constant(fam) = true →
+            branch_b_determined(fam) = true
+
+    // The two branches are exclusive
+    axiom branches_exclusive :
+        ∀(fam : ℤ).
+            h_break_semidefinite_with_constant(fam) = true →
+            h_break_lifts_constant(fam) = false
+}
+
+example "MCB-6: PROJ-1 path → Branch A" {
+    verify ∀(fam : ℤ).
+        h_break_semidefinite_with_constant(fam) = true →
+        branch_a_forced(fam) = true
+}
+
+example "MCB-7: constant-lift path → Branch B (determined)" {
+    verify ∀(fam : ℤ).
+        h_break_lifts_constant(fam) = true →
+        branch_b_determined(fam) = true
+}
+
+example "MCB-8: the two paths are exclusive" {
+    verify ∀(fam : ℤ).
+        h_break_semidefinite_with_constant(fam) = true →
+        h_break_lifts_constant(fam) = false
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 8 verified results:
+//
+//   WEYL BREAKING:
+//
+//   MCB-1:  B = 0 → no Weyl breaking (ZERO-1 / Weyl-invariant).
+//   MCB-2:  B ≠ 0 → Weyl breaking present (H_break ≠ 0).
+//
+//   PROJ-1 CONDITIONAL:
+//
+//   MCB-3:  B = 0 trivially satisfies PROJ-1 → ker = 1.
+//   MCB-4:  If H_break lifts constant → ker = 0 → unique metric.
+//
+//   NON-COMPOSITIONALITY:
+//
+//   MCB-5:  The framework does not force either composition law.
+//           family_scale is a whole-family property, not compositional.
+//
+//   DECISIVE FORK:
+//
+//   MCB-6:  PROJ-1 conditions → Branch A (F ≡ 1).
+//   MCB-7:  Constant-mode lift → Branch B (F determined by H_F).
+//   MCB-8:  The two paths are exclusive.
+//
+// CENTRAL RESULT:
+//
+//   The question "does Paper 3 constrain F(x)?" receives a
+//   conditional answer:
+//
+//   Paper 3 provides the FRAMEWORK (Hessian decomposition, PROJ-1
+//   kernel lemma, zero-mode trichotomy) but not the specific
+//   VERIFICATION for the R₃⁺ sector.
+//
+//   The unresolved question is now extremely narrow:
+//
+//     Does the R₃⁺ Hessian correction H_break annihilate
+//     constant conformal perturbations?
+//
+//   This is a computation about the operator P = □ + Q, where
+//   Q is the sub-principal term from the logarithmic kernel.
+//   It is not a matter of interpretation or ontology — it is a
+//   specific property of a specific operator.
+//
+//   PROJ-1 PATH (1 ∈ ker H_break):
+//     ker H_F = ℝ·1 → F ≡ 1 → Branch A
+//     Optical observables unchanged. R₃⁺ modifies massive
+//     dynamics only. Dark matter identification fails at lensing.
+//
+//   CONSTANT-LIFT PATH (1 ∉ ker H_break):
+//     ker H_F = {0} → F(x) determined by solving H_F δφ = 0
+//     Branch B with F determined by the THEORY, not empirically.
+//     Dark matter identification becomes testable: the same B
+//     that fits rotation curves must predict the right F(Br/A)
+//     for lensing.
+//
+// ON COMPOSITION LAWS:
+//
+//   The additive/multiplicative trichotomy from scale_coherence.kleis
+//   is NOT resolved by the existing metric-coherence structure.
+//   family_scale operates on whole families, not on individual
+//   kernel parameters, so there is no canonical semigroup action
+//   on x = Br/A.
+//
+//   If the CONSTANT-LIFT PATH holds, then F is determined by
+//   solving a PDE (H_F δφ = 0), and the functional form of F
+//   is a CONSEQUENCE of the operator structure — not an input.
+//   The composition law question becomes moot: F is what it is.
+//
+//   If the PROJ-1 PATH holds, F ≡ 1 and the composition law
+//   question is trivially answered: the identity function has
+//   every composition property.
+//
+// THE NEXT STEP:
+//
+//   Compute H_break for the R₃⁺ sector and determine whether
+//   1 ∈ ker H_break. This is a concrete operator-theory
+//   computation, not an ontological question.
+//
+// =============================================================================

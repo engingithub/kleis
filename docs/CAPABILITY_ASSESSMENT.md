@@ -1,5 +1,8 @@
 # Kleis Capability Assessment: Bourbaki Comparison
 
+> **Working-tree status — 2026-12-11:** This dated assessment is not a current feature inventory. Consult the current grammar/manual and implementation snapshot before treating its parser blockers as still open.
+> See [current implementation and validation status](development/CURRENT_STATUS.md).
+
 **Date:** December 19, 2025  
 **Status:** Honest self-assessment  
 **Purpose:** Document what Kleis can and cannot express relative to formal mathematics

@@ -1,5 +1,23 @@
 # Kleis Scripts
 
+## Working-tree tooling — 2026-12-11
+
+| Script | Purpose |
+|---|---|
+| `format_simplified.py` | Format simplifier output as Kleis definitions and witnesses |
+| `regen_bellman.py` | Regenerate Bellman definitions from precomputed output |
+| `simplify-k2-deep.sh`, `simplify-k2-deep-v2.sh` | Standalone deep-simplification runs |
+| `test-simplify-deep-small.sh` | Smaller simplification diagnostic run |
+| `build-kleis-linux-x86_64-podman-v3.sh` | Linux x86-64 build via Podman |
+| `backup-gdrive.sh` | Configured rclone backup with artifact exclusions |
+| `deploy-site.sh` | Site/manual and paper-source publication |
+| `check_markdown_links.py` | Local Markdown link checks |
+| `pre-push.sh` | Formatting, lint, full tests, manual validation and sitemap checks |
+
+These scripts were inspected, not executed for this documentation refresh.
+The deployment script currently duplicates its paper-source copy block; cleanup
+remains code work. Regeneration from saved output is not a fresh proof run.
+
 Utility scripts for development and maintenance.
 
 ## Z3 Integration
@@ -34,7 +52,7 @@ Utility scripts for development and maintenance.
 ```
 
 **If checks fail:**
-See troubleshooting guide in `docs/session-2025-12-10/Z3_BUILD_SETUP.md`
+See troubleshooting guide in `docs/archive/sessions/session-2025-12-10/Z3_BUILD_SETUP.md`
 
 ---
 

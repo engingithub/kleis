@@ -474,7 +474,7 @@ impl Evaluator {
             .get(name)
             .ok_or_else(|| format!("Function '{}' not defined", name))?;
 
-        if args.len() != closure.params.len() {
+        if args.len() < closure.params.len() {
             return Err(format!(
                 "Function '{}' expects {} arguments, got {}",
                 name,
@@ -483,9 +483,12 @@ impl Evaluator {
             ));
         }
 
+        // Split args into those consumed by params and any extra (for curried application)
+        let (param_args, extra_args) = args.split_at(closure.params.len());
+
         // Build substitution map: param_name -> argument_value
         let mut subst = HashMap::new();
-        for (param, arg) in closure.params.iter().zip(args.iter()) {
+        for (param, arg) in closure.params.iter().zip(param_args.iter()) {
             subst.insert(param.clone(), arg.clone());
         }
 
@@ -500,7 +503,26 @@ impl Evaluator {
         }
 
         // Substitute parameters in body
-        Ok(self.substitute(&closure.body, &subst))
+        let body = self.substitute(&closure.body, &subst);
+
+        if extra_args.is_empty() {
+            return Ok(body);
+        }
+
+        // Extra args remain — the body must evaluate to a lambda for curried application
+        let evaluated_body = self.eval_internal(&body, depth)?;
+        if let Expression::Lambda { .. } = &evaluated_body {
+            let reduced = self.beta_reduce_multi(&evaluated_body, extra_args)?;
+            self.eval_internal(&reduced, depth)
+        } else {
+            Err(format!(
+                "Function '{}' expects {} arguments, got {} \
+                 (body does not evaluate to a lambda for curried application)",
+                name,
+                closure.params.len(),
+                closure.params.len() + extra_args.len()
+            ))
+        }
     }
 
     /// Evaluate an expression (symbolic evaluation)
@@ -1481,6 +1503,121 @@ mod tests {
             }
             _ => panic!("Expected Operation, got {:?}", result),
         }
+    }
+
+    #[test]
+    fn test_curried_function_application() {
+        // define add = λ x . λ y . x + y
+        // add(5) should reduce to λ y . 5 + y
+        let mut eval = Evaluator::new();
+
+        let code = "define add = λ x . λ y . x + y";
+        let program = parse_kleis_program(code).unwrap();
+        eval.load_program(&program).unwrap();
+
+        let result = eval
+            .apply_function("add", vec![Expression::Const("5".to_string())])
+            .unwrap();
+
+        match &result {
+            Expression::Lambda { params, .. } => {
+                assert_eq!(params.len(), 1);
+                assert_eq!(params[0].name, "y");
+            }
+            _ => panic!("Expected Lambda, got {:?}", result),
+        }
+    }
+
+    #[test]
+    fn test_curried_function_full_chain() {
+        // define add = λ x . λ y . x + y
+        // define add5 = add(5)
+        // define eight = add5(3)
+        // :eval eight → 8
+        let mut eval = Evaluator::new();
+
+        let code = r#"
+define add = λ x . λ y . x + y
+define add5 = add(5)
+define eight = add5(3)
+"#;
+        let program = parse_kleis_program(code).unwrap();
+        eval.load_program(&program).unwrap();
+
+        let expr = Expression::Object("eight".to_string());
+        let result = eval.eval_concrete(&expr).unwrap();
+        assert!(
+            matches!(&result, Expression::Const(s) if s == "8"),
+            "Expected Const(\"8\"), got {:?}",
+            result
+        );
+    }
+
+    #[test]
+    fn test_curried_function_with_explicit_param() {
+        // define add(x) = λ y . x + y
+        // define add5 = add(5)
+        // add5(3) → 8
+        let mut eval = Evaluator::new();
+
+        let code = r#"
+define add(x) = λ y . x + y
+define add5 = add(5)
+define eight = add5(3)
+"#;
+        let program = parse_kleis_program(code).unwrap();
+        eval.load_program(&program).unwrap();
+
+        let expr = Expression::Object("eight".to_string());
+        let result = eval.eval_concrete(&expr).unwrap();
+        assert!(
+            matches!(&result, Expression::Const(s) if s == "8"),
+            "Expected Const(\"8\"), got {:?}",
+            result
+        );
+    }
+
+    #[test]
+    fn test_curried_triple_application() {
+        // define f = λ x . λ y . λ z . x + y + z
+        // f(1)(2)(3) → 6
+        let mut eval = Evaluator::new();
+
+        let code = r#"
+define f = λ x . λ y . λ z . x + y + z
+define g = f(1)
+define h = g(2)
+define result = h(3)
+"#;
+        let program = parse_kleis_program(code).unwrap();
+        eval.load_program(&program).unwrap();
+
+        let expr = Expression::Object("result".to_string());
+        let result = eval.eval_concrete(&expr).unwrap();
+        assert!(
+            matches!(&result, Expression::Const(s) if s == "6"),
+            "Expected Const(\"6\"), got {:?}",
+            result
+        );
+    }
+
+    #[test]
+    fn test_curried_too_many_args_non_lambda_body() {
+        // define constant = 42
+        // constant(1) should error (body is not a lambda)
+        let mut eval = Evaluator::new();
+
+        let code = "define constant = 42";
+        let program = parse_kleis_program(code).unwrap();
+        eval.load_program(&program).unwrap();
+
+        let result = eval.apply_function("constant", vec![Expression::Const("1".to_string())]);
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .contains("does not evaluate to a lambda")
+        );
     }
 
     #[test]

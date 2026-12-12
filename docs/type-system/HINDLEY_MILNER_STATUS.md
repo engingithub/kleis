@@ -1,5 +1,8 @@
 # Hindley-Milner Implementation Status
 
+> **Working-tree status — 2026-12-11:** The older HM assessment below is historical. Current code includes operation-specific bit-vector inference; strict width mismatch rejection is unfinished, so the old zero-hardcoded-operations claim is not current.
+> See [current implementation and validation status](../development/CURRENT_STATUS.md).
+
 **Date:** December 6, 2025 (Updated: December 9, 2025)  
 **Question:** Are we properly following Hindley-Milner like Haskell?  
 **Answer:** ✅ **YES! It's already implemented!**

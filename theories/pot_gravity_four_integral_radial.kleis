@@ -1,0 +1,377 @@
+// =============================================================================
+// Four-Integral Radial Reduction and Origin Sign Theorem
+// =============================================================================
+//
+// Reduces the locked four-convolution stationarity equation (EF-4) to
+// dimensionless radial form in x = Br/A on [0, X], then proves the
+// origin sign theorem: no positive F satisfies the equation at x = 0.
+//
+// KEY RESULT: After all A, B, C₁, C₂ cancel, the parameter-free equation
+//
+//   2 F⁻¹ N₃ + 6 F⁻³ N₁ = F⁻¹/² L_{7/2} + 7 F⁻⁷/² L_{1/2}
+//
+// has LHS > 0 and RHS < 0 at x = 0 for every positive F.
+//
+// PREREQUISITES:
+//   pot_gravity_effective_functional.kleis (EF-1 through EF-4)
+//   pot_gravity_riesz_normalization.kleis  (C₁ = -4π, C₂ = -2π)
+//   pot_gravity_fp_solver.kleis            (K₃, compute_i2, compute_i3)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// FIR-1: DIMENSIONAL REDUCTION
+// -------------------------------------------------------
+//
+// Coordinates: r_c = A/B,  x = r/r_c = Br/A,  X = Br₀/A.
+// Convention: F(x) = e^{φ(x)} > 0,  g_POT = F² g_N.
+//
+// Newtonian convolution (static Green function of -Δ in ℝ³):
+//
+//   [G₂ * f](r) = ∫ [1/max(r,r')] f(r') r'² dr'
+//
+//   With r = r_c x, r' = r_c x':
+//     [G₂ * f](r) = r_c² · N_p[F](x)
+//
+//   where N_p[F](x) = (1/x) ∫₀ˣ x'² F(x')⁻ᵖ dx'
+//                    + ∫ₓˣ x' F(x')⁻ᵖ dx'
+//
+// Logarithmic convolution (static R₃ shadow):
+//
+//   G₃(s) = -(1/(2π)) ln(s/r₀)
+//   Angular average: 4π × G₃ gives factor -2.
+//
+//   [G₃ * f](r) = -2 ∫ K_{R₃}(r,r') f(r') r'² dr'
+//
+//   K_{R₃}(r,r') in x-coordinates:
+//     K_{R₃}(r_c x, r_c x') = K₃(x,x') + ln(r_c) - ln(r₀)
+//                             = K₃(x,x') - ln(X)
+//
+//   Define H_X(x,x') = K₃(x,x') - ln(X).
+//
+//   Then: [G₃ * f](r) = -2 r_c³ · L_p[F](x)
+//
+//   where L_p[F](x) = ∫₀ˣ H_X(x,x') F(x')⁻ᵖ x'² dx'
+
+// -------------------------------------------------------
+// FIR-2: COEFFICIENT CANCELLATION
+// -------------------------------------------------------
+//
+// The locked equation (EF-4):
+//
+//   C₁A [F⁻¹(G₂*F⁻³) + 3F⁻³(G₂*F⁻¹)]
+// + C₂B [(1/2)F⁻¹/²(G₃*F⁻⁷/²) + (7/2)F⁻⁷/²(G₃*F⁻¹/²)] = 0
+//
+// Substitute dimensional factors:
+//   G₂*F⁻ᵖ = r_c² N_p,  G₃*F⁻ᵖ = -2r_c³ L_p
+//
+//   C₁A · r_c² [...] + C₂B · (-2r_c³) [...] = 0
+//
+//   C₁A r_c² = C₁A · A²/B² = C₁ A³/B²
+//   C₂B · (-2) · r_c³ = -2C₂B · A³/B³ = -2C₂ A³/B²
+//
+// Common factor A³/B²:
+//
+//   C₁ [F⁻¹N₃ + 3F⁻³N₁] - 2C₂ [(1/2)F⁻¹/²L_{7/2}
+//                                + (7/2)F⁻⁷/²L_{1/2}] = 0
+//
+// With C₁ = -4π, C₂ = -2π:
+//
+//   -4π [F⁻¹N₃ + 3F⁻³N₁] - 2(-2π) [(1/2)F⁻¹/²L_{7/2}
+//                                    + (7/2)F⁻⁷/²L_{1/2}] = 0
+//
+//   -4π [F⁻¹N₃ + 3F⁻³N₁] + 4π [(1/2)F⁻¹/²L_{7/2}
+//                                + (7/2)F⁻⁷/²L_{1/2}] = 0
+//
+// Divide by -4π:
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │                                                              │
+// │  F⁻¹ N₃ + 3 F⁻³ N₁ = (1/2) F⁻¹/² L_{7/2}                │
+// │                      + (7/2) F⁻⁷/² L_{1/2}                 │
+// │                                                              │
+// │  Or, clearing fractions:                                     │
+// │                                                              │
+// │  2 F⁻¹ N₃ + 6 F⁻³ N₁ = F⁻¹/² L_{7/2} + 7 F⁻⁷/² L_{1/2} │
+// │                                                              │
+// │  ALL of A, B, C₁, C₂ have cancelled.                        │
+// │  The only free parameter is X = Br₀/A.                      │
+// │                                                              │
+// └──────────────────────────────────────────────────────────────┘
+
+// -------------------------------------------------------
+// FIR-3: ORIGIN SIGN THEOREM
+// -------------------------------------------------------
+//
+// At x = 0:
+//
+//   N_p(0) = ∫₀ˣ x' F(x')⁻ᵖ dx' > 0
+//     (integrand is x' · F⁻ᵖ > 0 for F > 0, x' > 0)
+//
+//   H_X(0,x') = K₃(0,x') - ln(X) = ln(x') - ln(X) = ln(x'/X)
+//     For 0 < x' < X:  x'/X < 1, hence ln(x'/X) < 0.
+//
+//   L_p(0) = ∫₀ˣ ln(x'/X) · F(x')⁻ᵖ · x'² dx' < 0
+//     (integrand is negative for all 0 < x' < X)
+//
+// Therefore at x = 0:
+//
+//   LHS = F(0)⁻¹ N₃(0) + 3 F(0)⁻³ N₁(0)
+//       > 0  (sum of positive terms, F > 0)
+//
+//   RHS = (1/2) F(0)⁻¹/² L_{7/2}(0) + (7/2) F(0)⁻⁷/² L_{1/2}(0)
+//       < 0  (sum of negative terms: F⁻ᵖ > 0 times L_p(0) < 0)
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │  ORIGIN SIGN THEOREM:                                        │
+// │                                                              │
+// │  For every positive continuous F on (0, X):                  │
+// │                                                              │
+// │    LHS(0) > 0 > RHS(0).                                     │
+// │                                                              │
+// │  Therefore NO positive F satisfies the four-integral         │
+// │  stationarity equation at x = 0.                             │
+// │                                                              │
+// │  This is independent of X, the grid, the iteration method,  │
+// │  and any squaring or normalization.                          │
+// └──────────────────────────────────────────────────────────────┘
+
+// -------------------------------------------------------
+// Z3 VERIFICATION: ln(x'/X) < 0 in interior
+// -------------------------------------------------------
+
+operation xp : ℝ
+operation X_val : ℝ
+
+structure Interior {
+    axiom xp_pos : xp > 0
+    axiom xp_lt  : xp < X_val
+    axiom X_pos  : X_val > 0
+}
+
+example "FIR-3a: x'/X < 1 in interior" {
+    verify xp / X_val < 1
+}
+
+// Corollary: if ln is monotone, ln(x'/X) < ln(1) = 0.
+
+// -------------------------------------------------------
+// FIR-4: NUMERICAL CONFIRMATION
+// -------------------------------------------------------
+//
+// At x = 0:
+//   N_p(0) = ∫₀ˣ x' F(x')⁻ᵖ dx'           (outer integral only)
+//   L_p(0) = ∫₀ˣ [ln(x'/X)] F(x')⁻ᵖ x'² dx'  (H_X(0,x') = ln(x'/X))
+//
+// For F = 1: F⁻ᵖ = 1 for all p, so all N_p(0) are equal
+// and all L_p(0) are equal. The sign test reduces to:
+//   LHS = (1 + 3) · N(0) = 4N(0) > 0
+//   RHS = (1/2 + 7/2) · L(0) = 4L(0) < 0
+
+example "FIR-4a: Origin sign test, F = 1 (analytic)" {
+    let x_max = 5.0 in
+
+    let n_val = x_max * x_max / 2.0 in
+    out("=== FIR-4a: F = 1, X = 5 ===")
+    out("N_p(0) = X²/2 =")
+    out(n_val)
+
+    let l_val = x_max * x_max * x_max * (ln(x_max) / 3.0 - 1.0 / 9.0)
+              - x_max * x_max * x_max * ln(x_max) / 3.0 in
+
+    out("L_p(0) = ∫₀ˣ ln(x'/X) x'² dx' =")
+    let l_exact = 0.0 - x_max * x_max * x_max / 9.0 in
+    out(l_exact)
+
+    let lhs = 4.0 * n_val in
+    let rhs = 4.0 * l_exact in
+    out("LHS = 4 N(0) =")
+    out(lhs)
+    out("RHS = 4 L(0) =")
+    out(rhs)
+    out("LHS > 0 > RHS confirmed:")
+    out(lhs > 0.0)
+    out(rhs < 0.0)
+}
+
+import "pot_gravity_fp_solver.kleis"
+
+example "FIR-4b: Origin sign test, F = 1 (numerical quadrature)" {
+    let x_max = 5.0 in
+    let n = 30 in
+    let dx = x_max / (n - 1) in
+    let grid = linspace(0.0, x_max, n) in
+    let ln_xm = ln(x_max) in
+
+    let np0 = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            acc + 0.5 * (x0 + x1) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    let lp0 = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            let h0 = if x0 < 0.0001 then 0.0 else (ln(x0) - ln_xm) * x0 * x0 in
+            let h1 = (ln(x1) - ln_xm) * x1 * x1 in
+            acc + 0.5 * (h0 + h1) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    out("=== FIR-4b: Numerical, F = 1, X = 5, N = 30 ===")
+    out("N_p(0) =")
+    out(np0)
+    out("L_p(0) =")
+    out(lp0)
+
+    let lhs = 4.0 * np0 in
+    let rhs = 4.0 * lp0 in
+    out("LHS = 4 N(0) =")
+    out(lhs)
+    out("RHS = 4 L(0) =")
+    out(rhs)
+    out("LHS > 0:")
+    out(lhs > 0.0)
+    out("RHS < 0:")
+    out(rhs < 0.0)
+}
+
+example "FIR-4c: Origin sign test, F = 1/(1+0.1x) (numerical)" {
+    let x_max = 5.0 in
+    let n = 30 in
+    let dx = x_max / (n - 1) in
+    let grid = linspace(0.0, x_max, n) in
+    let ln_xm = ln(x_max) in
+    let f_vals = list_map(lambda x .
+        if x < 0.0001 then 1.0 else 1.0 / (1.0 + 0.1 * x),
+        grid) in
+
+    let f0 = nth(f_vals, 0) in
+
+    let n3_0 = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            let f_0 = nth(f_vals, jj) in
+            let f_1 = nth(f_vals, jj + 1) in
+            let v0 = x0 / (f_0 * f_0 * f_0) in
+            let v1 = x1 / (f_1 * f_1 * f_1) in
+            acc + 0.5 * (v0 + v1) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    let n1_0 = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            let f_0 = nth(f_vals, jj) in
+            let f_1 = nth(f_vals, jj + 1) in
+            let v0 = x0 / f_0 in
+            let v1 = x1 / f_1 in
+            acc + 0.5 * (v0 + v1) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    let l72_0 = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            let f_0 = nth(f_vals, jj) in
+            let f_1 = nth(f_vals, jj + 1) in
+            let h0 = if x0 < 0.0001 then 0.0
+                else (ln(x0) - ln_xm) * x0 * x0 / (f_0 * f_0 * f_0 * sqrt(f_0)) in
+            let h1 = (ln(x1) - ln_xm) * x1 * x1 / (f_1 * f_1 * f_1 * sqrt(f_1)) in
+            acc + 0.5 * (h0 + h1) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    let l12_0 = list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < n - 1
+        then
+            let x0 = nth(grid, jj) in
+            let x1 = nth(grid, jj + 1) in
+            let f_0 = nth(f_vals, jj) in
+            let f_1 = nth(f_vals, jj + 1) in
+            let h0 = if x0 < 0.0001 then 0.0
+                else (ln(x0) - ln_xm) * x0 * x0 / sqrt(f_0) in
+            let h1 = (ln(x1) - ln_xm) * x1 * x1 / sqrt(f_1) in
+            acc + 0.5 * (h0 + h1) * dx
+        else acc,
+        0.0,
+        linspace(0, n - 2, n - 1)) in
+
+    let lhs = n3_0 / f0 + 3.0 * n1_0 / (f0 * f0 * f0) in
+    let rhs = 0.5 * l72_0 / sqrt(f0) + 3.5 * l12_0 / (f0 * f0 * f0 * sqrt(f0)) in
+
+    out("=== FIR-4c: F = 1/(1+0.1x), X = 5, N = 30 ===")
+    out("F(0) =")
+    out(f0)
+    out("N₃(0) =")
+    out(n3_0)
+    out("N₁(0) =")
+    out(n1_0)
+    out("L_{7/2}(0) =")
+    out(l72_0)
+    out("L_{1/2}(0) =")
+    out(l12_0)
+    out("")
+    out("LHS = F⁻¹N₃ + 3F⁻³N₁ =")
+    out(lhs)
+    out("RHS = (1/2)F⁻¹/²L_{7/2} + (7/2)F⁻⁷/²L_{1/2} =")
+    out(rhs)
+    out("LHS > 0:")
+    out(lhs > 0.0)
+    out("RHS < 0:")
+    out(rhs < 0.0)
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+//   FIR-1,2: Radial reduction of the four-integral equation.
+//            All physical parameters (A, B, C₁, C₂) cancel.
+//            Sole remaining quantity: X = Br₀/A (dimensionless range).
+//
+//   FIR-3:   Origin sign theorem:
+//              LHS(0) > 0 > RHS(0) for every positive F.
+//            Proved analytically from H_X(0,x') = ln(x'/X) < 0.
+//            Independent of squaring, normalization, or endpoint count.
+//
+//   FIR-4:   Numerical confirmation at X = 5 for F = 1 and F = 1/(1+0.1x).
+//
+//   INTERPRETATION:
+//
+//     The pure-kernel self-energy functional Γ[φ] = ∬ G_φ dV dV
+//     with u = 1 (EF-3) has no stationary conformal representative.
+//     The obstruction is structural: the Newtonian sector contributes
+//     positively at the origin while the logarithmic sector contributes
+//     negatively, and no positive F can equalize them.
+//
+//     This does NOT mean the gravity kernel has no conformal scale
+//     selection. It means the functional requires additional structure
+//     (matter source, boundary term, or conformal coupling) to admit
+//     a critical point. The "bare" kernel self-energy is too simple.
+//
+// =============================================================================

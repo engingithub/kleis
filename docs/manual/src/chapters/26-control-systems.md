@@ -32,7 +32,7 @@ System stability depends on eigenvalues of the A matrix:
 example "stability check" {
     let A = [[-1, 2], [0, -3]] in
     let eigs = eigenvalues(A) in
-    out("Eigenvalues:", eigs)
+    out(eigs)
     // If all real parts < 0, system is stable
 }
 ```
@@ -69,12 +69,12 @@ example "continuous LQR" {
     let K = nth(result, 0) in
     let P = nth(result, 1) in
     
-    out("Feedback gain K:", K)
-    out("Riccati solution P:", P)
+    out(K)
+    out(P)
     
     // Closed-loop: ẋ = (A - BK)x
     let A_cl = matrix_sub(A, matmul(B, K)) in
-    out("Closed-loop eigenvalues:", eigenvalues(A_cl))
+    out(eigenvalues(A_cl))
 }
 ```
 
@@ -133,7 +133,7 @@ example "discrete LQR" {
     let result = dlqr(A_disc, B_disc, Q, R) in
     let K = nth(result, 0) in
     
-    out("Discrete feedback gain:", K)
+    out(K)
 }
 ```
 
@@ -237,12 +237,12 @@ example "pendulum control design" {
     
     // Step 2: Check controllability
     // The system is controllable if rank([B, AB]) = n
-    out("A matrix:", A)
-    out("B matrix:", B)
+    out(A)
+    out(B)
     
     // Step 3: Check open-loop stability
     let open_loop_eigs = eigenvalues(A) in
-    out("Open-loop eigenvalues:", open_loop_eigs)
+    out(open_loop_eigs)
     // One eigenvalue is positive → unstable!
     
     // Step 4: LQR design
@@ -254,12 +254,12 @@ example "pendulum control design" {
     let k1 = nth(nth(K, 0), 0) in
     let k2 = nth(nth(K, 0), 1) in
     
-    out("LQR gain K:", K)
+    out(K)
     
     // Step 5: Check closed-loop stability
     let A_cl = matrix_sub(A, matmul(B, K)) in
     let closed_loop_eigs = eigenvalues(A_cl) in
-    out("Closed-loop eigenvalues:", closed_loop_eigs)
+    out(closed_loop_eigs)
     // All eigenvalues have negative real parts → stable!
     
     // Step 6: Simulate
@@ -317,12 +317,12 @@ example "digital pendulum control" {
     let result = dlqr(A_disc, B_disc, Q, R) in
     let K = nth(result, 0) in
     
-    out("Discrete gain K:", K)
+    out(K)
     
     // Verify discrete stability
     let A_cl = matrix_sub(A_disc, matmul(B_disc, K)) in
     let eigs = eigenvalues(A_cl) in
-    out("Closed-loop eigenvalues:", eigs)
+    out(eigs)
     // All eigenvalues should be inside unit circle
 }
 ```
@@ -334,12 +334,12 @@ Verify control system properties formally:
 ```kleis
 structure StabilityProperties {
     // Continuous-time: eigenvalues have negative real parts
-    axiom hurwitz_stability : ∀ λ : ℂ . 
-        is_eigenvalue(A, λ) → re(λ) < 0
+    axiom hurwitz_stability : ∀(lam : ℂ). 
+        is_eigenvalue(A, lam) → re(lam) < 0
     
     // Discrete-time: eigenvalues inside unit circle
-    axiom schur_stability : ∀ λ : ℂ .
-        is_eigenvalue(A_d, λ) → abs_squared(λ) < 1
+    axiom schur_stability : ∀(lam : ℂ).
+        is_eigenvalue(A_d, lam) → abs_squared(lam) < 1
     
     // Lyapunov stability: ∃ P > 0 such that A'P + PA < 0
     axiom lyapunov_continuous : ∃ P : Matrix(n, n, ℝ) .

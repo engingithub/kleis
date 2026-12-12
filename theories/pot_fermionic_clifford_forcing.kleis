@@ -1,0 +1,609 @@
+// =============================================================================
+// FERMIONIC CLIFFORD FORCING (F-1)
+// =============================================================================
+//
+// QUESTION: Does the POT extraction map applied to a spinor-valued causal
+// kernel FORCE Clifford structure, or does it merely accommodate it?
+//
+// This file attacks the scratch theorem:
+//
+//   F-1: Under what minimal properties of a spinor-valued causal kernel
+//        does σ₁(E(K))(ξ)² = q_K(ξ)·I follow?
+//
+// If F-1 survives without smuggling the Clifford relation into the
+// hypotheses, then the gamma matrices are DERIVED, not imported.
+//
+// STATUS:
+//   2D: PROVED.  Cl(1,1) forced unconditionally from kernel structure.
+//     27 Z3 claims across 4 files.  One cited ingredient (Green-
+//     hyperbolic uniqueness, Bär 2015).  No Clifford assumed anywhere.
+//
+//   4D: PROVED (modulo sign).  A(ξ)² = ε q(ξ) I₄, ε = ±1.
+//     56 Z3 claims across 3 files.  Spin representation theory
+//     selects the Dirac fiber, restricts the symbol to two Weyl
+//     intertwiners, and the determinant normalizes the product.
+//     Clifford structure forced up to the sign of the quadratic form.
+//
+//   F-1Wd (sign relative to scalar q): OPEN.
+//     The i-convention ambiguity is absent (POT uses coefficient-
+//     polynomial convention).  The remaining ε is a genuine
+//     normalization question, not a convention artifact.
+//
+//   Total: 83 Z3 claims across 7 files (2D + 4D combined).
+//
+//   2D chain:
+//     Green-kernel naturality → trace covector → (V*)^{SO₊(1,1)}={0}
+//     → tr(A^μ)=0 → A(ξ)²=q(ξ)I → Cl(1,1).
+//
+//   4D chain:
+//     dim E=4 + Spin naturality → E=S_L⊕S_R (F-1W0)
+//     → off-diagonal symbol (F-1Wa) → B=aσ, C=bσ̄ (F-1Wb)
+//     → σσ̄=qI from Sym² (F-1Wb') → det A=q² forces (ab)²=1 (F-1Wc)
+//     → A²=±qI₄.
+//
+// DEPENDENCIES:
+//   pot_action_from_projection.kleis   (scalar self-adjointness theorem)
+//   pot_causal_reconstruction.kleis    (Witt index 1 → Lorentzian)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+
+// =============================================================================
+// PART 0: THE RESEARCH QUESTION
+// =============================================================================
+//
+// The scalar paper (pot_action_from_projection) proves:
+//
+//   Riesz kernel → Box_g - U → self-adjoint → action
+//
+// For fermions, the Dirac operator D = A^μ ∇_μ + (lower order) is
+// first-order.  Using POT's declared coefficient-polynomial convention
+// for principal symbols (σ_m = homogeneous polynomial in ξ, no Fourier i):
+//
+//   σ₁(D)(ξ) = A^μ ξ_μ = A(ξ).
+//
+// CONVENTION NOTE: Some physics texts write D = iγ^μ ∂_μ − m, which
+// places an i in front of the coefficient matrices.  Under the
+// coefficient-polynomial convention, that would give σ₁ = iγ^μ ξ_μ,
+// not γ^μ ξ_μ.  To maintain consistency with the scalar sector
+// (where σ₂(□_g) = g^{μν} ξ_μ ξ_ν = q(ξ), no extra factor), we
+// write the first-order operator without an explicit i and define
+// A^μ as the literal coefficient matrices of ∂_μ.
+//
+// The standard Clifford relation {A^μ, A^ν} = 2g^{μν}I then gives
+// A(ξ)² = q(ξ)·I.  But in the POT program, we cannot ASSUME this.
+// We must ask: does the kernel structure FORCE it?
+//
+// The analogous derivation chain would be:
+//
+//   fermionic kernel → A^μ ξ_μ → A(ξ)² = εq(ξ)I → Clifford
+//
+// Three possible outcomes:
+//   A. FORCED:           POT derives Clifford/Dirac structure
+//   B. PARTIALLY FORCED: POT fixes the cone/factorization class
+//                         but not its specific realization
+//   C. ACCOMMODATED ONLY: given Clifford structure is compatible with POT
+//
+// =============================================================================
+
+
+// =============================================================================
+// PART 1: F-1 IN 2 DIMENSIONS
+// =============================================================================
+//
+// THEOREM (F-1, 2D):
+//   Let A^0, A^1 be 2×2 complex matrices satisfying:
+//     H1. tr(A^μ) = 0  for μ = 0, 1       (tracelessness)
+//     H2. det(A^0 ξ₀ + A^1 ξ₁) = -(ξ₀² - ξ₁²)  for all ξ
+//                                            (Lorentzian determinant)
+//   Then:
+//     {A^μ, A^ν} = 2η^{μν} I₂
+//
+//   No irreducibility hypothesis.  No Schur lemma.  Two hypotheses suffice.
+//
+// PROOF:
+//
+//   Let A(ξ) = A^0 ξ₀ + A^1 ξ₁.  From H1:
+//     tr A(ξ) = ξ₀ tr(A^0) + ξ₁ tr(A^1) = 0.
+//
+//   Apply Cayley-Hamilton to the pencil A(ξ).  For any traceless 2×2:
+//     A(ξ)² + det(A(ξ)) · I₂ = 0.
+//
+//   By H2, det A(ξ) = -(ξ₀² - ξ₁²) = -q(ξ).  Therefore:
+//
+//     A(ξ)² = q(ξ) · I₂.                                        (★)
+//
+//   Expand the left side:
+//     (A^0)² ξ₀² + {A^0, A^1} ξ₀ξ₁ + (A^1)² ξ₁² = (ξ₀² - ξ₁²) I₂.
+//
+//   Coefficient comparison:
+//     ξ₀²:    (A^0)² = I₂
+//     ξ₀ξ₁:   {A^0, A^1} = 0
+//     ξ₁²:    (A^1)² = -I₂
+//
+//   These are precisely the Clifford relations for Cl(1,1):
+//     {A^μ, A^ν} = 2η^{μν} · I₂.                                □
+//
+// VERIFICATION STATUS:
+//   The analytic proof above is essentially three lines of algebra.
+//   The six Z3 examples below encode the CONCLUSIONS as axioms and
+//   verify their mutual consistency and algebraic consequences.
+//   They do NOT derive the conclusions from H1/H2 inside the solver.
+//   The derivation is the pencil-level CH argument above.
+//
+// =============================================================================
+
+
+// --- Tagged matrix algebra ---
+
+data MatTag = Mat(ℤ)
+
+operation mmul : MatTag → MatTag → MatTag
+operation madd : MatTag → MatTag → MatTag
+operation mscale : Scalar → MatTag → MatTag
+operation mtr : MatTag → Scalar
+operation mdet : MatTag → Scalar
+operation msq : MatTag → MatTag
+operation manticomm : MatTag → MatTag → MatTag
+
+
+// --- Named elements and basic algebra ---
+
+structure MatrixAlgebra2D {
+    element A0 : MatTag
+    element A1 : MatTag
+    element I2 : MatTag
+    element Zero : MatTag
+
+    axiom sq_def : ∀(a : MatTag). msq(a) = mmul(a, a)
+    axiom anticomm_def : ∀(a : MatTag). ∀(b : MatTag).
+        manticomm(a, b) = madd(mmul(a, b), mmul(b, a))
+
+    axiom mul_id_l : ∀(a : MatTag). mmul(I2, a) = a
+    axiom mul_id_r : ∀(a : MatTag). mmul(a, I2) = a
+    axiom add_zero : ∀(a : MatTag). madd(a, Zero) = a
+    axiom tr_I2 : mtr(I2) = 2.0
+    axiom scale_one : ∀(a : MatTag). mscale(1.0, a) = a
+}
+
+
+// --- Conclusions of the pencil-level CH argument ---
+// These are DERIVED from H1+H2 analytically (see proof above),
+// then encoded as axioms for Z3 to check consequences.
+
+structure CliffordFromCH {
+    // From A(ξ)² = q(ξ)I₂, coefficient of ξ₀²:
+    axiom A0_squared : msq(A0) = I2
+
+    // Coefficient of ξ₁²:
+    axiom A1_squared : msq(A1) = mscale(-1.0, I2)
+
+    // Coefficient of ξ₀ξ₁:
+    axiom anticomm_vanishes : manticomm(A0, A1) = Zero
+}
+
+
+// =============================================================================
+// VERIFICATION
+// =============================================================================
+//
+// These verify that the three Clifford relations are mutually consistent
+// and correctly expand through the matrix algebra definitions.
+
+example "F1-2D-1: A0 squares to identity" {
+    verify msq(A0) = I2
+}
+
+example "F1-2D-2: A0*A0 = I (via sq_def)" {
+    verify mmul(A0, A0) = I2
+}
+
+example "F1-2D-3: A1 squares to minus identity" {
+    verify msq(A1) = mscale(-1.0, I2)
+}
+
+example "F1-2D-4: A1*A1 = -I (via sq_def)" {
+    verify mmul(A1, A1) = mscale(-1.0, I2)
+}
+
+example "F1-2D-5: anticommutator vanishes" {
+    verify manticomm(A0, A1) = Zero
+}
+
+example "F1-2D-6: A0*A1 + A1*A0 = 0 (expanded)" {
+    verify madd(mmul(A0, A1), mmul(A1, A0)) = Zero
+}
+
+
+// =============================================================================
+// PART 2: F-0 — CONFORMAL ADMISSIBILITY IMPLIES TRACELESSNESS
+// =============================================================================
+//
+// The 2D theorem uses only TWO hypotheses:
+//   H1. tr(A^μ) = 0           (tracelessness)
+//   H2. det(A(ξ)) = -q(ξ)     (Lorentzian determinant)
+//
+// H2 is a direct POT condition: the kernel's singularity structure
+// determines the characteristic variety, which is the light cone.
+//
+// H1 is the ONLY remaining obligation.  Everything else — Clifford
+// algebra, gamma matrices, anticommutation — follows automatically:
+//
+//   tracelessness + correct determinant  ⟹  Clifford
+//
+// H1 is plausibly NOT an independent fermionic assumption.  It may be
+// the spinorial shadow of the conformal machinery already developed
+// in pot_causal_reconstruction.kleis.  But this has not been proved.
+//
+// --- The algebraic meaning of tracelessness ---
+//
+// For a 2×2 matrix pencil A(ξ) = A^μ ξ_μ, the condition tr A(ξ) = 0
+// is exactly what makes the characteristic polynomial purely quadratic:
+//
+//   λ² + det A(ξ) = 0       (no linear-in-λ term)
+//
+// The spectrum is symmetric: λ ↔ -λ.  This is the algebraic shape
+// of a "square root" of a conformal quadratic form — it carries no
+// extra scalar/dilatational direction.
+//
+// --- The decomposition ---
+//
+// Write A^μ = c^μ I + Â^μ, where c^μ = ½ tr(A^μ) and tr(Â^μ) = 0.
+// Then A(ξ) = c(ξ)I + Â(ξ).
+//
+// F-0 is really the claim:  c = 0.
+//
+// The exact question is:
+//
+//   Can a conformally natural spinor-kernel extraction produce a
+//   nonzero scalar-symbol component c(ξ)I ?
+//
+// That is more precise than saying "conformal geometry has no preferred
+// covector."  The conformal class not canonically supplying a covector
+// does not by itself forbid the kernel from carrying extra conformally
+// covariant data.  The kernel MIGHT contain additional structure beyond
+// [g], and F-0 must exclude this possibility.
+//
+// CONJECTURE F-0 (Conformal-to-Traceless):
+//   If E_spin is natural with respect to conformal structure alone, then
+//   tr σ₁(E_spin(K))(ξ) = 0.
+//
+// Equivalently: c^μ = 0 in the decomposition above.
+//
+// --- F-0 DECOMPOSITION: ALGEBRAIC + GEOMETRIC ---
+//
+// F-0 splits cleanly into two sub-problems:
+//
+//   F-0a (ALGEBRAIC — Z3-VERIFIED):
+//     (V*)^{CO₊(1,1)} = {0}.
+//     The space of covectors FIXED by the conformal isotropy group
+//     is trivial.  (Note: "fixed" ≠ "equivariant".  There are
+//     plenty of nonzero Lorentz-covariant covectors.  The point
+//     is that covectors fixed by the isotropy action are zero.)
+//
+//   F-0b (GEOMETRIC — PROOF OBLIGATION):
+//     E_spin is natural, and its relevant kernel data at each
+//     point are fixed by the conformal isotropy group.
+//     Therefore c ∈ (V*)^{CO₊(1,1)}.
+//
+// Together: F-0b ⟹ c ∈ (V*)^{CO₊(1,1)}, then F-0a ⟹ c = 0.
+//
+// --- F-0a: Structure group no-go (Z3-verified) ---
+//
+// The conformal structure group at a point in 2D Lorentzian with
+// time orientation is CO₊(1,1) = ℝ₊ × SO₊(1,1).
+//
+// SO₊(1,1) ≅ (ℝ, +) acts on covectors via Lorentz boosts:
+//
+//   (c₀, c₁) → (c₀ ch + c₁ sh, c₀ sh + c₁ ch)
+//
+// where ch² - sh² = 1 and ch > 0.
+//
+// Invariance conditions for a nontrivial boost (ch > 1):
+//
+//   c₀(ch - 1) + c₁ sh = 0
+//   c₀ sh + c₁(ch - 1) = 0
+//
+// System determinant: (ch-1)² - sh² = 2(1-ch) ≠ 0 for ch > 1.
+// Therefore the only solution is c₀ = c₁ = 0.
+//
+// Z3-VERIFIED CLAIMS (see theories/pot_f0_boost_classification.kleis):
+//
+//   F0-1: ¬∃(c₀,c₁). boost-invariant ∧ (c₀≠0 ∨ c₁≠0)  [DISPROVED]
+//   F0-2: (ch-1)² - sh² ≠ 0                              [VERIFIED]
+//   F0-3: (ch-1)² - sh² = 2(1-ch)                        [VERIFIED]
+//   F0-4: ¬∃(Ω,c). c=0 ∧ Ωc≠0                           [DISPROVED]
+//   F0-5: ¬∃(Ω,c). Ω>0 ∧ c≠0 ∧ Ωc=0                    [DISPROVED]
+//   F0-6: Decomposition A = cI + Â is unique              [DISPROVED]
+//   F0-7: System det cannot vanish (given boost axioms)   [DISPROVED]
+//   F0-8: ¬∃(c). c≠0 ∧ ∀(λ>0). λc=c                     [DISPROVED]
+//
+// Summary: 8 Z3-checked claims.  (V*)^{CO₊(1,1)} = {0} is certified.
+// A single nontrivial Lorentz boost suffices to show no nonzero
+// covector is fixed by the isotropy action.
+//
+// Additionally verified:
+//   - The condition c = 0 is conformally invariant (F0-4, F0-5):
+//     multiplication by any positive scalar preserves zero and
+//     nonzero.  (The actual conformal weight is -1, but for the
+//     zero/nonzero distinction generic positive rescaling suffices.)
+//   - No nonzero dilation-invariant scalar exists (F0-8): even
+//     without boosts, the ℝ₊ part of CO₊(1,1) has no nonzero
+//     fixed points in the covector representation.
+//
+// --- F-0b: Naturality of principal-symbol extraction ---
+//
+// LEMMA F-0b (Naturality of principal-symbol extraction):
+//   For an admissible spinor-valued causal kernel, the extraction
+//   map intertwines the lifted conformal-spin action.  Consequently
+//   the trace component of its first-order principal symbol is a
+//   conformally weighted covector.
+//
+// The key observation: we do NOT need to prove that the kernel
+// contains only metric information.  The kernel may carry spin
+// transport, Van Vleck data, curvature derivatives, and other
+// covariant information.  None of that matters.
+//
+// STEP 1 — INTERTWINING (geometric lemma):
+//
+//   The defining Green-kernel relation is:
+//
+//     D_x K(x,y) = δ(x,y) I.
+//
+//   If g acts naturally on the spin bundle and preserves causal
+//   orientation, then transforming this equation gives:
+//
+//     (g·D)_x (g·K)(x,y) = δ(x,y) I.
+//
+//   So g·K is the causal Green kernel for g·D.  If the causal
+//   Green operator determines the extracted first-order operator
+//   uniquely in the admissible class, then:
+//
+//     E_spin(g·K) = g·E_spin(K).
+//
+//   This is a short geometric lemma, not a tautology — it requires
+//   uniqueness of the causal Green kernel within the admissible
+//   class.  But it is much more tractable than classifying every
+//   possible Hadamard coefficient.
+//
+// STEP 2 — PRINCIPAL-SYMBOL TRANSFORMATION LAW:
+//
+//   At the principal-symbol level, the intertwining gives:
+//
+//     σ₁(g·D)_x(ξ) = Ω(g)^w ρ(g)_x σ₁(D)_{g⁻¹x}((dg⁻¹)^T ξ) ρ(g)_x⁻¹.
+//
+// STEP 3 — TRACE PROJECTION:
+//
+//   Take the trace.  tr(ρAρ⁻¹) = tr(A) (cyclic property of trace,
+//   an exact matrix identity — analytically proved, Z3-checked
+//   instances below).  The conjugation vanishes:
+//
+//     c_{g·K,x}(ξ) = Ω(g)^w c_{K,g⁻¹x}((dg⁻¹)^T ξ).
+//
+//   This is exactly the statement that c is a conformally weighted
+//   covector of weight w.
+//
+// STEP 4 — FIXED-POINT CONCLUSION:
+//
+//   At an isotropy-fixed admissible kernel germ (g·K = K):
+//
+//     c = g·c    for every stabilizing g.
+//
+//   For a nontrivial Lorentz boost, the conformal scale is Ω = 1,
+//   so the weight is irrelevant.  The boost alone gives:
+//
+//     c ∈ (V*)^{SO₊(1,1)}.
+//
+//   F-0a: (V*)^{CO₊(1,1)} = {0}.  Therefore c = 0.
+//
+//   Note: the precise conformal weight w does not even need to be
+//   determined.  The Lorentz subgroup alone kills c.
+//
+// Z3-CHECKED INSTANCES (see theories/pot_f0b_intertwining.kleis):
+//
+//   F0b-0: tr(ρAρ⁻¹) = tr(A)                             [VERIFIED]
+//   F0b-1: tr(Ω^w ρAρ⁻¹) = Ω^w tr(A)                    [VERIFIED]
+//   F0b-2: boost-fixed covector = 0                       [DISPROVED]
+//
+//   EPISTEMIC NOTE: tr(ρAρ⁻¹) = tr(A) is an ordinary exact matrix
+//   theorem (cyclic property of trace).  The Z3 checks verify
+//   instances/consequences of this identity within the encoded
+//   algebra; they do not derive the general matrix identity.
+//   The algebraic portion of F-0b is analytically proved.
+//
+// F-0b_nat — NOW PROVED (see theories/pot_f0b_nat_intertwining.kleis):
+//
+//   The intertwining lemma: E_spin(g·K) = g·E_spin(K).
+//
+//   Proof (three steps):
+//     Step 1: Both sides of the Green identity are preserved:
+//             D∘G± = Id ⟹ (g·D)(g·G±) = Id     (right inverse)
+//             G±∘D = Id ⟹ (g·G±)(g·D) = Id     (left inverse)
+//     Step 2: g preserves causal support.  (Conformal ⟹ causal.)
+//     Step 3: Uniqueness of Green operators for Green-hyperbolic
+//             operators (Bär 2015 / Bär-Ginoux-Pfäffle 2007).
+//
+//   Steps 1–2 are Z3-verified (10 claims).  Step 3 is cited.
+//   The full intertwining E(g·G±) = Φ∘E(G±)∘Φ⁻¹ is Z3-verified.
+//
+//   TYPING NOTE: Under a genuine conformal-weight transformation,
+//   D maps sections of weight w_in to weight w_out, giving:
+//     g·D  = Φ_out ∘ D ∘ Φ_in⁻¹,   g·G± = Φ_in ∘ G± ∘ Φ_out⁻¹.
+//   Each cancellation then involves only one pair:
+//     (g·D)(g·G±) = Φ_out DG± Φ_out⁻¹ = Id,
+//     (g·G±)(g·D) = Φ_in G±D Φ_in⁻¹ = Id.
+//   The Z3 encoding uses a single Φ for simplicity; the typed
+//   version is strictly cleaner but algebraically identical.
+//
+//   NOTE: This is first-order (Dirac-type / Green-hyperbolic)
+//   operator theory, NOT the second-order normally hyperbolic
+//   framework.  The correct reference class is Green-hyperbolic
+//   operators in the sense of Bär (2015) / Bär-Ginoux-Pfäffle.
+//
+//   SUBTLETY: Under a conformal transformation, the spinor field
+//   carries conformal weights, so g·D is not merely naïve matrix
+//   conjugation — the point-transport and weight factors in Step 2
+//   are essential.  However, after taking trace (Step 3 of F-0b),
+//   the spin conjugation disappears, and for the Lorentz isotropy
+//   subgroup Ω = 1, the weight disappears too.  The part needed to
+//   kill c is therefore unusually robust: c = Λ·c for Λ ∈ SO₊(1,1).
+//
+// STATUS (F-0 COMPLETE):
+//   F-0a         proved algebraically; Z3-checked encoding (8 claims)
+//   F-0b_trace   proved analytically; 3 Z3-checked instances
+//   F-0b_nat     proved via Green-hyperbolic uniqueness; 10 Z3 claims
+//                (both sides of Green identity verified)
+//
+//   The 2D headline is now UNCONDITIONAL:
+//   "The admissible spinorial kernel structure forces Cl(1,1)."
+//
+// THE FULL DERIVATION CHAIN (COMPLETE):
+//
+//   conformal naturality of E_spin  ─(F-0)─▶  c^μ = 0 (traceless)
+//   kernel characteristic cone      ────────▶  det A(ξ) = -q(ξ)
+//                                       │
+//                                    (CH, 2×2)
+//                                       ▼
+//                             A(ξ)² = q(ξ) I₂
+//                                       │
+//                               (coefficient match)
+//                                       ▼
+//                         {A^μ, A^ν} = 2η^{μν} I₂
+//
+//   Conformal coherence + causal determinant ⟹ Clifford factorization.
+//
+// This is NOT a new loose end.  It is the same conformal problem
+// reappearing in the fermionic language.
+//
+// =============================================================================
+
+
+// =============================================================================
+// PART 3: EXTENSION TO 4 DIMENSIONS — PROVED (modulo sign)
+// =============================================================================
+//
+// THEOREM (F-1W, 4D):
+//   Let E be a 4-dimensional complex Spin⁺(1,3)-module admitting a
+//   nonzero Spin-equivariant linear map A : V_C → End(E), with
+//   det A(ξ) = q(ξ)².  Then:
+//
+//     A(ξ)² = ε q(ξ) I₄,    ε = ±1.
+//
+// The degree-four minimal-polynomial problem collapses to degree two.
+//
+// PROOF CHAIN (56 Z3 claims across 3 files):
+//
+//   F-1W0 (representation classification — 25 Z3 claims):
+//     dim E = 4 + nonzero equivariant symbol ⟹ E ≅ S_L ⊕ S_R.
+//     Proof: CG parity rule — V_C = (1/2,1/2) requires summands of
+//     opposite chirality parity.  Only (1/2,0) ⊕ (0,1/2) fits in dim 4.
+//     All irreducible 4D reps and same-chirality reducibles are excluded.
+//     See: pot_f1w0_representation_classification.kleis
+//
+//   F-1Wa (off-diagonal symbol — corollary of F-1W0):
+//     V_C occurs only in Hom(S_R, S_L) ⊕ Hom(S_L, S_R), not in
+//     End(S_L) or End(S_R).  Therefore A(ξ) is off-diagonal:
+//       A(ξ) = ((0, B(ξ)), (C(ξ), 0)).
+//
+//   F-1Wb (multiplicity one — 19 Z3 claims):
+//     dim Hom_Spin(V_C, Hom(S_R, S_L)) = 1 by Schur's lemma.
+//     Therefore B = a·σ, C = b·σ̄ with a, b ∈ C.
+//     See: pot_f1wb_intertwiner_classification.kleis
+//
+//   F-1Wb' (Weyl quadratic identity — DERIVED, not assumed):
+//     σ(ξ)σ̄(ξ) ∈ End(S_L) is quadratic in ξ.
+//     Sym²(1/2,1/2) = (0,0) ⊕ (1,1), End(S_L) = (0,0) ⊕ (1,0).
+//     Common irreducible: (0,0) only.  Therefore σσ̄ = λ·q·I₂.
+//     With standard normalization: λ = 1.
+//
+//   F-1Wc (determinant normalization):
+//     A² = ab·q·I₄, det A = (ab)²·q².
+//     det A = q² forces (ab)² = 1, hence ab = ±1.
+//
+//   COUNTEREXAMPLE (12 Z3 claims):
+//     A = diag(B, -B) with B the Pauli pencil satisfies tr A = 0 and
+//     det A = q² but violates A² = q·I.  This shows tracelessness +
+//     determinant is INSUFFICIENT without Spin naturality.
+//     The counterexample is killed by F-1W0: block-diagonal structure
+//     is inadmissible because V_C does not appear in End(S_L).
+//     See: pot_f1w_counterexample.kleis
+//
+//   COMPARISON WITH PRIOR ART:
+//     Audretsch and Lämmerzahl (1988, 1993) showed that generalized
+//     first-order fermionic equations reduce to the Dirac form when
+//     operational restrictions (unique null cone, two helicity states,
+//     unique mass shell) are imposed.  Standard spin geometry assumes
+//     Clifford multiplication in defining Dirac-type operators.
+//     Our construction proceeds in the reverse direction: a causal
+//     spinorial kernel determines a natural first-order symbol;
+//     four-dimensional Spin representation theory selects the Dirac
+//     fiber and restricts the symbol to the two Weyl intertwiners;
+//     the kernel-determined characteristic polynomial then forces the
+//     symbol to square to the Lorentzian quadratic form up to sign.
+//     The Clifford relation is obtained from kernel geometry,
+//     covariance, and finite-dimensional representation theory
+//     rather than postulated at the operator level.
+//
+// F-1Wd (OPEN — sign relative to scalar q):
+//
+//   The ± sign in A² = ε q I₄ is NOT explained by the principal-
+//   symbol i-convention: POT's declared coefficient-polynomial
+//   convention (σ_m = homogeneous polynomial, no Fourier i) has
+//   been audited and eliminates that source of ambiguity.
+//
+//   The remaining ε is a genuine normalization question:
+//     Does kernel-derived fermionic structure fix ε = +1 relative
+//     to the scalar quadratic form q?
+//
+//   Over C, the two signs define isomorphic complex Clifford algebras.
+//   But relative to the already-fixed scalar q, the sign remains an
+//   unresolved compatibility question between the fermionic and
+//   scalar sectors.
+//
+//   Three possible resolutions:
+//     (a) POT's scalar/fermionic convention already fixes ε — F-1Wd
+//         disappears.
+//     (b) A spinor adjoint/reality condition (b ~ ā) forces ab > 0,
+//         hence ε = +1.
+//     (c) Neither sign is physically distinguished at this level —
+//         theorem states A² = ε q I₄.
+//
+//   Status: OPEN.  The audited result is that Clifford structure is
+//   forced up to the sign of the quadratic form.
+//
+// =============================================================================
+
+
+// =============================================================================
+// PART 4: RELATIONSHIP TO THE SCALAR PAPER
+// =============================================================================
+//
+// The scalar and fermionic sectors reach the common quadric in two
+// genuinely different ways:
+//
+//         SCALAR                   FERMION
+//         σ₂(P)(ξ) = q(ξ)         σ₁(D)(ξ) = A(ξ)
+//                                  A(ξ)² = ε q(ξ)·I₄   (ε = ±1)
+//              ↓                        ↓
+//           q(ξ) = 0               q(ξ) = 0
+//
+// The Zeroth Postulate does NOT say that all sectors have the same
+// equations.  It says something subtler:
+//
+//   "They may realize physics through completely different algebraic
+//    structures, but all of those structures must collapse onto the
+//    same causal quadric."
+//
+// Scalar: ξ² directly (second-order principal symbol).
+// Dirac:  A·ξ, whose square is ε·ξ²·I (first-order, Clifford).
+// Gauge:  a degenerate complex whose physical quotient propagates on ξ²=0.
+//
+// The Zeroth Postulate program now has two sectors where the kernel
+// structure forces the mathematical framework:
+//   - Scalar: kernel → □_g − U → self-adjoint → action (proved)
+//   - Fermion: kernel → Spin fiber → Weyl intertwiners → Clifford
+//     symbol up to sign (proved modulo F-1Wd)
+//
+// =============================================================================

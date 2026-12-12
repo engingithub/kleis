@@ -203,6 +203,10 @@ impl TheoryMcpServer {
                     "list_session" => self.handle_list_session(),
                     "load_theory" => self.handle_load_theory(&arguments),
                     "save_theory" => self.handle_save_theory(&arguments),
+                    #[cfg(feature = "egg-simplify")]
+                    "simplify" => self.handle_simplify(&arguments),
+                    #[cfg(feature = "egg-simplify")]
+                    "simplify_deep" => self.handle_simplify_deep(&arguments),
                     _ => {
                         let content = McpToolContent {
                             content_type: "text".to_string(),
@@ -752,6 +756,261 @@ impl TheoryMcpServer {
                     text: format!("❌ Failed to save theory\n\nError: {}", e),
                 };
 
+                serde_json::json!({
+                    "content": [content],
+                    "isError": true,
+                })
+            }
+        }
+    }
+
+    #[cfg(feature = "egg-simplify")]
+    fn handle_simplify(&self, arguments: &Value) -> Value {
+        let expr_str = arguments
+            .get("expression")
+            .and_then(|e| e.as_str())
+            .unwrap_or("");
+
+        let node_limit = arguments
+            .get("node_limit")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(100_000) as usize;
+
+        let iter_limit = arguments
+            .get("iter_limit")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(10) as usize;
+
+        let time_limit_secs = arguments
+            .get("time_limit_secs")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(30);
+
+        let keep_opaque: std::collections::HashSet<String> = arguments
+            .get("keep_opaque")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|s| s.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        self.log(&format!("simplify: {}", expr_str));
+        if !keep_opaque.is_empty() {
+            self.log(&format!("  keep_opaque: {:?}", keep_opaque));
+        }
+
+        // Parse expression
+        let mut parser = crate::kleis_parser::KleisParser::new(expr_str);
+        let expr = match parser.parse_proposition() {
+            Ok(e) => e,
+            Err(e) => {
+                let content = McpToolContent {
+                    content_type: "text".to_string(),
+                    text: format!("❌ Parse error: {}", e.message),
+                };
+                return serde_json::json!({
+                    "content": [content],
+                    "isError": true,
+                });
+            }
+        };
+
+        // Expand defines before simplification (respecting keep_opaque)
+        let expanded = if keep_opaque.is_empty() {
+            self.engine.expand_expression(&expr)
+        } else {
+            self.engine
+                .expand_expression_with_opaque(&expr, &keep_opaque)
+        };
+
+        // Run equality saturation
+        match super::egg_simplify::simplify(&expanded, node_limit, iter_limit, time_limit_secs) {
+            Ok(result) => {
+                let pp = crate::pretty_print::PrettyPrinter::new();
+                let simplified_str = pp.format_expression(&result.expression);
+
+                let witnesses_str = if result.skolem_witnesses.is_empty() {
+                    String::new()
+                } else {
+                    let pairs: Vec<String> = result
+                        .skolem_witnesses
+                        .iter()
+                        .map(|(orig, sk, ty)| {
+                            let ty_str = ty.as_deref().unwrap_or("ℤ");
+                            format!("  {} : {} → {}", orig, ty_str, sk)
+                        })
+                        .collect();
+                    format!("\n\nSkolem witnesses:\n{}", pairs.join("\n"))
+                };
+
+                let text = format!(
+                    "✅ Simplified ({} → {} nodes, {} iterations, {}){}\n\n{}",
+                    result.initial_nodes,
+                    result.final_nodes,
+                    result.iterations,
+                    if result.saturated {
+                        "saturated"
+                    } else {
+                        "limit reached"
+                    },
+                    witnesses_str,
+                    simplified_str,
+                );
+
+                self.log(&format!(
+                    "  → {} → {} nodes ({}){}",
+                    result.initial_nodes,
+                    result.final_nodes,
+                    if result.saturated {
+                        "saturated"
+                    } else {
+                        "limit"
+                    },
+                    if result.skolem_witnesses.is_empty() {
+                        ""
+                    } else {
+                        " [skolemized]"
+                    }
+                ));
+
+                let content = McpToolContent {
+                    content_type: "text".to_string(),
+                    text,
+                };
+                serde_json::json!({
+                    "content": [content],
+                    "initial_nodes": result.initial_nodes,
+                    "final_nodes": result.final_nodes,
+                    "iterations": result.iterations,
+                    "saturated": result.saturated,
+                    "skolem_witnesses": result.skolem_witnesses.iter()
+                        .map(|(o, s, t)| serde_json::json!({
+                            "original": o,
+                            "skolem": s,
+                            "type": t.as_deref().unwrap_or("ℤ")
+                        }))
+                        .collect::<Vec<_>>(),
+                })
+            }
+            Err(e) => {
+                self.log(&format!("  → error: {}", e));
+                let content = McpToolContent {
+                    content_type: "text".to_string(),
+                    text: format!("❌ Simplification error: {}", e),
+                };
+                serde_json::json!({
+                    "content": [content],
+                    "isError": true,
+                })
+            }
+        }
+    }
+
+    #[cfg(feature = "egg-simplify")]
+    fn handle_simplify_deep(&self, arguments: &Value) -> Value {
+        let expr_str = arguments
+            .get("expression")
+            .and_then(|e| e.as_str())
+            .unwrap_or("");
+
+        let node_limit = arguments
+            .get("node_limit")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(10_000) as usize;
+
+        let iter_limit = arguments
+            .get("iter_limit")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(10) as usize;
+
+        let time_limit_secs = arguments
+            .get("time_limit_secs")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(5);
+
+        let opaque: std::collections::HashSet<String> = arguments
+            .get("opaque")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|s| s.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        self.log(&format!("simplify_deep: {}", expr_str));
+        if !opaque.is_empty() {
+            self.log(&format!("  opaque: {:?}", opaque));
+        }
+
+        let mut parser = crate::kleis_parser::KleisParser::new(expr_str);
+        let expr = match parser.parse_proposition() {
+            Ok(e) => e,
+            Err(e) => {
+                let content = McpToolContent {
+                    content_type: "text".to_string(),
+                    text: format!("❌ Parse error: {}", e.message),
+                };
+                return serde_json::json!({
+                    "content": [content],
+                    "isError": true,
+                });
+            }
+        };
+
+        match self
+            .engine
+            .simplify_deep(&expr, &opaque, node_limit, iter_limit, time_limit_secs)
+        {
+            Ok(result) => {
+                let pp = crate::pretty_print::PrettyPrinter::new();
+                let simplified_str = pp.format_expression(&result.expression);
+
+                let text = format!(
+                    "✅ Deep simplified ({} → {} nodes, {} visited, {} egg calls, {} expansions, depth {}, {} cache hits)\n\n{}",
+                    result.initial_nodes,
+                    result.final_nodes,
+                    result.nodes_visited,
+                    result.egg_calls,
+                    result.expansions,
+                    result.max_depth,
+                    result.cache_hits,
+                    simplified_str,
+                );
+
+                self.log(&format!(
+                    "  → {} → {} nodes ({} visited, {} egg, {} expand, {} cache hits)",
+                    result.initial_nodes,
+                    result.final_nodes,
+                    result.nodes_visited,
+                    result.egg_calls,
+                    result.expansions,
+                    result.cache_hits,
+                ));
+
+                let content = McpToolContent {
+                    content_type: "text".to_string(),
+                    text,
+                };
+                serde_json::json!({
+                    "content": [content],
+                    "initial_nodes": result.initial_nodes,
+                    "final_nodes": result.final_nodes,
+                    "nodes_visited": result.nodes_visited,
+                    "egg_calls": result.egg_calls,
+                    "expansions": result.expansions,
+                    "max_depth": result.max_depth,
+                    "cache_hits": result.cache_hits,
+                })
+            }
+            Err(e) => {
+                self.log(&format!("  → error: {}", e));
+                let content = McpToolContent {
+                    content_type: "text".to_string(),
+                    text: format!("❌ Deep simplification error: {}", e),
+                };
                 serde_json::json!({
                     "content": [content],
                     "isError": true,

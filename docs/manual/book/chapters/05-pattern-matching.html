@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -244,6 +244,9 @@
         _ =&gt; "zero"
     }
 </code></pre>
+<blockquote>
+<p><strong>Implementation note:</strong> Guard syntax parses correctly and literal guards (<code>True</code>/<code>False</code>) are evaluated at runtime. Comparison guards (like <code>x &lt; 0</code>) are recognized by the parser but are not yet fully evaluated during pattern matching — they currently pass unconditionally. Full guard evaluation is planned.</p>
+</blockquote>
 <h2 id="as-patterns"><a class="header" href="#as-patterns">As-Patterns</a></h2>
 <p>Bind the whole match while also destructuring:</p>
 <pre><code class="language-kleis">define filter_head(list) =

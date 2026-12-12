@@ -52,9 +52,9 @@ Check if one string contains another:
 
 ```kleis
 structure StringContains {
-    axiom contains_ex : contains("Hello World", "World") = true
-    axiom contains_empty : ∀(s : String). contains(s, "") = true
-    axiom contains_self : ∀(s : String). contains(s, s) = true
+    axiom contains_ex : contains("Hello World", "World")
+    axiom contains_empty : ∀(s : String). contains(s, "")
+    axiom contains_self : ∀(s : String). contains(s, s)
 }
 ```
 
@@ -63,12 +63,12 @@ structure StringContains {
 ```kleis
 structure PrefixSuffix {
     // Prefix check
-    axiom prefix_ex : hasPrefix("Hello World", "Hello") = true
-    axiom prefix_empty : ∀(s : String). hasPrefix(s, "") = true
-    
+    axiom prefix_ex : hasPrefix("Hello World", "Hello")
+    axiom prefix_empty : ∀(s : String). hasPrefix(s, "")
+
     // Suffix check
-    axiom suffix_ex : hasSuffix("Hello World", "World") = true
-    axiom suffix_empty : ∀(s : String). hasSuffix(s, "") = true
+    axiom suffix_ex : hasSuffix("Hello World", "World")
+    axiom suffix_empty : ∀(s : String). hasSuffix(s, "")
 }
 ```
 
@@ -187,24 +187,24 @@ Use `matches(s, re)` to test whether string `s` matches regex `re`:
 ```kleis
 structure RegexExamples {
     // Composable regex: one or more lowercase letters
-    axiom lower_word : matches("hello", re_plus(re_range("a", "z"))) = true
+    axiom lower_word : matches("hello", re_plus(re_range("a", "z")))
     
     // Sequence: "foo" followed by digits
     axiom foo_digits : matches("foo42", re_concat(
         re_literal("foo"),
         re_plus(re_range("0", "9"))
-    )) = true
+    ))
     
     // Alternation: "yes" or "no"
     axiom yes_no : matches("yes", re_union(
         re_literal("yes"),
         re_literal("no")
-    )) = true
+    ))
     
     // Complement: anything that's NOT all digits
     axiom not_digits : matches("abc", re_complement(
         re_plus(re_range("0", "9"))
-    )) = true
+    ))
 }
 ```
 
@@ -215,13 +215,13 @@ For common patterns, Kleis provides built-in predicates that combine regex const
 ```kleis
 structure RegexPredicates {
     // Character class checks
-    axiom digits : isDigits("12345") = true
-    axiom alpha : isAlpha("Hello") = true
-    axiom alphanum : isAlphaNum("Test123") = true
-    
+    axiom digits : isDigits("12345")
+    axiom alpha : isAlpha("Hello")
+    axiom alphanum : isAlphaNum("Test123")
+
     // ASCII printable: every character in range ' ' (0x20) to '~' (0x7E)
-    axiom ascii_ok : isAscii("Hello, World! 42 + 7 = 49") = true
-    axiom ascii_fail : isAscii("Hello 🌍") = false
+    axiom ascii_ok : isAscii("Hello, World! 42 + 7 = 49")
+    axiom ascii_fail : ¬isAscii("Hello 🌍")
 }
 ```
 
@@ -320,8 +320,8 @@ structure EmailValidation {
         contains(email, ".") ∧
         indexOf(email, "@", 0) < indexOf(email, ".", 0)
     
-    axiom valid_ex : isValidEmail("user@example.com") = true
-    axiom invalid_ex : isValidEmail("invalid") = false
+    axiom valid_ex : isValidEmail("user@example.com")
+    axiom invalid_ex : ¬isValidEmail("invalid")
 }
 ```
 

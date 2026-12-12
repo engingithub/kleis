@@ -1,0 +1,516 @@
+// =============================================================================
+// CHARACTERISTIC AND TOPOLOGICAL SIGNATURES OF PROJECTION KERNELS
+// =============================================================================
+//
+// Extends the admissible kernel framework (pot_admissible_kernels.kleis) with
+// two new derived signatures:
+//
+//   CharacteristicSignature  C(K) — causal/wavefront structure
+//   TopologySignature        T(K) — projection-invariant topology
+//
+// These are independently derived from K:
+//
+//           ┌→ T(K)  (topology)
+//   K ──────┤                    ──→ G(K)?  (open)
+//           └→ C(K)  (causal)
+//
+// T and C do NOT factor through each other. Both come from K directly.
+// Whether T + C (+ possibly more) determine G is an open obligation.
+//
+// GeometrySignature G(K) is deliberately left as an OPEN OBLIGATION.
+// It should be introduced by a sufficiency theorem, not by fiat.
+//
+// Epistemic status:
+//   AXIOMATIZED:           Z(p) = Z(p^m), projector forgetting,
+//                          Stokes quotient, formulation invariance
+//   DERIVED (Z3):          C_QED = C_GR = C_CG (from axioms + assignments)
+//   OPEN:                  (T, C, ...) determine G?
+//   TODO:                  Derive CHAR-1 from polynomial zero-set semantics
+//                          Derive CHAR-2 from projector nondegeneracy definition
+//
+// Most Z3 results are consistency/closure checks over axiomatized
+// structures, not independent derivations. The value is in the
+// dependency graph: CHAR-3..5 genuinely compose earlier assumptions.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "pot_admissible_kernels_v2.kleis"
+
+
+// =============================================================================
+// PART 1: CHARACTERISTIC SIGNATURE
+// =============================================================================
+//
+// The characteristic signature C(K) extracts the causal/wavefront structure
+// of a kernel — the zero set of its principal symbol — while deliberately
+// forgetting multiplicity. This is the structure that determines light cones,
+// causal propagation, and the distinction between spacelike and timelike.
+
+data PrincipalSymbol = PSym(ℤ)
+data CharacteristicSignature = CharSig(ℤ)
+
+operation principal_symbol : GreenKernel → PrincipalSymbol
+operation char_sig : PrincipalSymbol → CharacteristicSignature
+operation char_of_kernel : GreenKernel → CharacteristicSignature
+
+structure CharacteristicFromKernel {
+    axiom char_factors_through_symbol : ∀(K : GreenKernel).
+        char_of_kernel(K) = char_sig(principal_symbol(K))
+}
+
+// --- Multiplicity Invariance ---
+//
+// Z(p) = Z(p^m) for m ≥ 1.
+// The zero set of a polynomial equals the zero set of any positive power.
+// This is the algebraic foundation: second-order and fourth-order propagators
+// can share the same causal geometry while differing dynamically.
+
+operation sym_power : PrincipalSymbol → ℤ → PrincipalSymbol
+
+structure CharacteristicMultiplicityInvariance {
+    axiom multiplicity_invariant : ∀(p : PrincipalSymbol, m : ℤ).
+        implies(m ≥ 1, char_sig(sym_power(p, m)) = char_sig(p))
+}
+
+example "CHAR-1: multiplicity invariance Z(p) = Z(p^m)" {
+    assert(∀(p : PrincipalSymbol, m : ℤ).
+        implies(m ≥ 1, char_sig(sym_power(p, m)) = char_sig(p)))
+}
+
+// --- Projector Forgetting Lemma ---
+//
+// Physical propagators have the form K(k) = P(k) / p(k)^m where P is a
+// tensor projector (spin-specific) and p is the scalar characteristic
+// polynomial. The characteristic signature depends only on p, not P,
+// provided P is nondegenerate on the physical sector.
+//
+// This allows comparing spin-1 (photon) and spin-2 (graviton) propagators
+// despite their different tensor structures.
+
+data TensorProjector = TProj(ℤ)
+
+operation projector_nondegenerate : TensorProjector → Bool
+operation projected_symbol : TensorProjector → PrincipalSymbol → PrincipalSymbol
+
+structure ProjectorForgetting {
+    axiom projector_invariance : ∀(P : TensorProjector, p : PrincipalSymbol).
+        implies(projector_nondegenerate(P),
+            char_sig(projected_symbol(P, p)) = char_sig(p))
+}
+
+example "CHAR-2: nondegenerate projector does not alter characteristic variety" {
+    assert(∀(P : TensorProjector, p : PrincipalSymbol).
+        implies(projector_nondegenerate(P),
+            char_sig(projected_symbol(P, p)) = char_sig(p)))
+}
+
+// --- Types needed by physical kernel instances (defined fully in Part 5) ---
+
+data ConformalClass = CConf(ℤ)
+operation conformal_class : GreenKernel → ConformalClass
+
+// --- Physical kernel instances ---
+//
+// QED:              K ~ P_photon / k²         → C = Z(k²)
+// Einstein GR:      K ~ P_graviton / k²       → C = Z(k²)
+// Conformal gravity: K ~ P_conformal / (k²)²  → C = Z((k²)²) = Z(k²)
+//
+// The last equality is CharacteristicMultiplicityInvariance.
+
+structure PhysicalKernels {
+    element k_squared : PrincipalSymbol
+
+    element P_photon : TensorProjector
+    element P_graviton : TensorProjector
+    element P_conformal : TensorProjector
+
+    axiom photon_nondegenerate : projector_nondegenerate(P_photon)
+    axiom graviton_nondegenerate : projector_nondegenerate(P_graviton)
+    axiom conformal_nondegenerate : projector_nondegenerate(P_conformal)
+
+    element K_QED : GreenKernel
+    element K_GR : GreenKernel
+    element K_CG : GreenKernel
+
+    axiom qed_symbol : principal_symbol(K_QED) = projected_symbol(P_photon, k_squared)
+    axiom gr_symbol : principal_symbol(K_GR) = projected_symbol(P_graviton, k_squared)
+    axiom cg_symbol : principal_symbol(K_CG) = projected_symbol(P_conformal, sym_power(k_squared, 2))
+
+    // Conformal class assignments: all three share the Minkowski conformal class
+    element eta_conformal : ConformalClass
+    axiom qed_conformal : conformal_class(K_QED) = eta_conformal
+    axiom gr_conformal : conformal_class(K_GR) = eta_conformal
+    axiom cg_conformal : conformal_class(K_CG) = eta_conformal
+}
+
+example "CHAR-3: QED and Einstein GR share characteristic signature" {
+    assert(char_of_kernel(K_QED) = char_of_kernel(K_GR))
+}
+
+example "CHAR-4: QED and conformal gravity share characteristic signature" {
+    assert(char_of_kernel(K_QED) = char_of_kernel(K_CG))
+}
+
+example "CHAR-5: all three — QED, GR, CG — have common causal skeleton" {
+    assert(char_of_kernel(K_QED) = char_of_kernel(K_GR) ∧
+           char_of_kernel(K_GR) = char_of_kernel(K_CG))
+}
+
+
+// =============================================================================
+// PART 2: TOPOLOGY SIGNATURE
+// =============================================================================
+//
+// The topology signature T(K) is the projection-invariant quotient of
+// Picard-Lefschetz thimble data under Stokes rearrangements:
+//
+//   T(K) = {thimbles, n_σ, intersection data} / Stokes
+//
+// Raw thimble decompositions change at Stokes lines (intersection numbers
+// n_σ jump). But the equivalence class under all such rearrangements is
+// an invariant of the kernel — it captures the topology that survives
+// projection through Q.
+
+data ThimbleData = TD(ℤ)
+data TopologySignature = TSig(ℤ)
+
+operation thimble_data_of : GreenKernel → ThimbleData
+operation topo_sig : ThimbleData → TopologySignature
+operation topo_of_kernel : GreenKernel → TopologySignature
+operation stokes_equivalent : ThimbleData → ThimbleData → Bool
+
+structure TopologyFromKernel {
+    axiom topo_factors_through_thimbles : ∀(K : GreenKernel).
+        topo_of_kernel(K) = topo_sig(thimble_data_of(K))
+}
+
+// --- Stokes Quotient Well-Defined ---
+//
+// D₁ ~_Stokes D₂ ⟹ T(D₁) = T(D₂)
+//
+// The topology signature respects Stokes equivalence: decompositions
+// related by intersection-number jumps at Stokes lines map to the same
+// topology signature. This makes T a well-defined function on the
+// equivalence class, not on a particular thimble basis.
+
+structure StokesQuotientWellDefined {
+    axiom quotient_respects_stokes : ∀(d1 d2 : ThimbleData).
+        implies(stokes_equivalent(d1, d2),
+            topo_sig(d1) = topo_sig(d2))
+}
+
+example "TOPO-1: Stokes quotient is well-defined" {
+    assert(∀(d1 d2 : ThimbleData).
+        implies(stokes_equivalent(d1, d2),
+            topo_sig(d1) = topo_sig(d2)))
+}
+
+// --- Stokes equivalence is an equivalence relation ---
+
+structure StokesEquivalenceRelation {
+    axiom stokes_refl : ∀(d : ThimbleData). stokes_equivalent(d, d)
+    axiom stokes_sym : ∀(d1 d2 : ThimbleData).
+        implies(stokes_equivalent(d1, d2), stokes_equivalent(d2, d1))
+    axiom stokes_trans : ∀(d1 d2 d3 : ThimbleData).
+        implies(stokes_equivalent(d1, d2) ∧ stokes_equivalent(d2, d3),
+            stokes_equivalent(d1, d3))
+}
+
+example "TOPO-2: Stokes equivalence is reflexive" {
+    assert(∀(d : ThimbleData). stokes_equivalent(d, d))
+}
+
+example "TOPO-3: Stokes equivalence is transitive" {
+    assert(∀(d1 d2 d3 : ThimbleData).
+        implies(stokes_equivalent(d1, d2) ∧ stokes_equivalent(d2, d3),
+            stokes_equivalent(d1, d3)))
+}
+
+// --- Formulation-Fiber Topology Invariance ---
+//
+// K₁ ~_F K₂ ⟹ T(K₁) = T(K₂)
+//
+// Kernels in the same formulation fiber (physically equivalent formulations)
+// share the same topology signature. This connects the Picard-Lefschetz
+// paper (thimble topology) to the kernel factorization paper (formulation
+// fiber). It says topology is an invariant of the physical theory, not
+// its representation.
+
+operation formulation_equivalent : GreenKernel → GreenKernel → Bool
+
+structure FormulationFiberTopologyInvariance {
+    axiom formulation_preserves_topology : ∀(K1 K2 : GreenKernel).
+        implies(formulation_equivalent(K1, K2),
+            topo_of_kernel(K1) = topo_of_kernel(K2))
+}
+
+example "TOPO-4: formulation-equivalent kernels share topology signature" {
+    assert(∀(K1 K2 : GreenKernel).
+        implies(formulation_equivalent(K1, K2),
+            topo_of_kernel(K1) = topo_of_kernel(K2)))
+}
+
+// --- Formulation fiber also preserves characteristic signature ---
+
+structure FormulationFiberCharacteristicInvariance {
+    axiom formulation_preserves_characteristic : ∀(K1 K2 : GreenKernel).
+        implies(formulation_equivalent(K1, K2),
+            char_of_kernel(K1) = char_of_kernel(K2))
+}
+
+example "TOPO-5: formulation-equivalent kernels share characteristic signature" {
+    assert(∀(K1 K2 : GreenKernel).
+        implies(formulation_equivalent(K1, K2),
+            char_of_kernel(K1) = char_of_kernel(K2)))
+}
+
+
+// =============================================================================
+// PART 3: THE SIGNATURE HIERARCHY
+// =============================================================================
+//
+// The two signatures form a hierarchy with the existing K-Q framework:
+//
+//   K → (T(K), C(K)) → Q∘K
+//
+// T and C are derived from K but coarser than K itself.
+// Q∘K (observable) is determined by K but may depend on more than T and C.
+//
+// The OPEN QUESTION is whether T and C (plus possibly local data L)
+// suffice to determine geometry G:
+//
+//   G(K) = Γ(T(K), C(K), L(K), ...)     ← open obligation
+//
+// We do NOT axiomatize this. We state it as a conjecture to be proved
+// or refuted, not assumed.
+
+data GeometrySignature = GSig(ℤ)
+operation geom_of_kernel : GreenKernel → GeometrySignature
+
+// The factorization conjecture: geometry factors through T and C.
+// This is NOT an axiom. It is stated here as documentation of the
+// open problem. If it can be proved from the other axioms, it becomes
+// a theorem. If a counterexample is found, it is falsified.
+//
+// CONJECTURE (Common Geometry):
+//   T(K₁) = T(K₂) ∧ C(K₁) = C(K₂) ⟹ G(K₁) = G(K₂)
+//
+// A weaker form that may be provable first:
+//   K₁ ~_F K₂ ⟹ G(K₁) = G(K₂)
+// (formulation-equivalent kernels share geometry)
+
+
+// =============================================================================
+// PART 4: IMMEDIATE COROLLARIES
+// =============================================================================
+
+// Second- and fourth-order field equations can differ dynamically
+// while projecting the same causal skeleton.
+
+example "COR-1: Einstein and conformal gravity share causal skeleton" {
+    assert(char_of_kernel(K_GR) = char_of_kernel(K_CG))
+}
+
+// The common characteristic result does not collapse the theories —
+// field-specific content (spin, coupling, residues) can still differ.
+
+operation field_signature : GreenKernel → ℤ
+
+structure FieldDistinction {
+    axiom fields_can_differ : field_signature(K_QED) ≠ field_signature(K_GR)
+    axiom common_char_not_field_identity :
+        char_of_kernel(K_QED) = char_of_kernel(K_GR) ∧
+        field_signature(K_QED) ≠ field_signature(K_GR)
+}
+
+example "COR-2: shared characteristic structure does not imply shared field content" {
+    assert(char_of_kernel(K_QED) = char_of_kernel(K_GR) ∧
+           field_signature(K_QED) ≠ field_signature(K_GR))
+}
+
+
+// =============================================================================
+// PART 5: CONFORMAL COUNTERMODEL — T+C DO NOT DETERMINE FULL GEOMETRY
+// =============================================================================
+//
+// The characteristic signature C(K) captures the null cone structure:
+// Z(k²) = 0 defines the light cone. But null cones determine only the
+// CONFORMAL class of the metric:
+//
+//   g_μν ~ Ω²(x) g_μν
+//
+// have identical null cones. Topology is also conformally invariant.
+// Therefore two kernels can share T and C while differing by a conformal
+// factor — they reconstruct different metric geometries from the same
+// causal and topological data.
+//
+// This is not a failure. It identifies what T+C ACTUALLY determine:
+// conformal geometry. And this connects directly to Mannheim, where
+// conformal gravity treats g ~ Ω²g as gauge equivalence — conformal
+// geometry IS the physical geometry in that theory.
+//
+// The ladder becomes:
+//
+//   K → (T, C) → [g]_conformal → S → g_metric
+//
+// where S is an additional signature (to be discovered) needed only
+// if POT must reconstruct an absolute metric representative.
+
+data ConformalFactor = CFac(ℤ)
+
+operation rescale_geometry : GeometrySignature → ConformalFactor → GeometrySignature
+operation conformal_class_of_geom : GeometrySignature → ConformalClass
+
+// Two kernels that share T and C but differ by a conformal factor.
+
+structure ConformalCountermodel {
+    element K_flat : GreenKernel
+    element K_curved : GreenKernel
+    element omega : ConformalFactor
+
+    // Same topology
+    axiom same_topology : topo_of_kernel(K_flat) = topo_of_kernel(K_curved)
+
+    // Same characteristic signature (same null cones)
+    axiom same_characteristic : char_of_kernel(K_flat) = char_of_kernel(K_curved)
+
+    // Different metric geometry (differ by conformal factor)
+    axiom different_geometry : geom_of_kernel(K_flat) ≠ geom_of_kernel(K_curved)
+
+    // But same conformal class
+    axiom same_conformal_class :
+        conformal_class_of_geom(geom_of_kernel(K_flat)) =
+        conformal_class_of_geom(geom_of_kernel(K_curved))
+
+    // The geometry difference is precisely the conformal factor
+    axiom geometry_related_by_rescaling :
+        geom_of_kernel(K_curved) = rescale_geometry(geom_of_kernel(K_flat), omega)
+}
+
+// T+C do NOT determine full metric geometry.
+example "CONF-1: same T and C, different metric geometry" {
+    assert(topo_of_kernel(K_flat) = topo_of_kernel(K_curved) ∧
+           char_of_kernel(K_flat) = char_of_kernel(K_curved) ∧
+           geom_of_kernel(K_flat) ≠ geom_of_kernel(K_curved))
+}
+
+// CONF-2 is a CONSISTENCY/COUNTERMODEL result, not a derivation.
+// It demonstrates that T+C, full-metric nonidentity, and common
+// conformal class can COEXIST. It does NOT establish:
+//
+//   T(K₁) = T(K₂) ∧ C(K₁) = C(K₂) ⟹ [g₁]_conf = [g₂]_conf
+//
+// That implication is an OPEN THEOREM OBLIGATION. The axiom
+// same_conformal_class was assumed, not derived from T+C agreement.
+example "CONF-2: consistent model — same T+C with same conformal class" {
+    assert(topo_of_kernel(K_flat) = topo_of_kernel(K_curved) ∧
+           char_of_kernel(K_flat) = char_of_kernel(K_curved) ∧
+           conformal_class_of_geom(geom_of_kernel(K_flat)) =
+           conformal_class_of_geom(geom_of_kernel(K_curved)))
+}
+
+// SUMMARY of what is established vs. open:
+//
+//   ESTABLISHED:  Common characteristic structure C_QED = C_GR = C_CG
+//   ESTABLISHED:  T+C need not determine a metric representative (CONF-1)
+//   CONSISTENT:   Residual ambiguity can be exactly conformal (CONF-2)
+//   OPEN:         T+C sufficient to determine [g]_conformal?
+//   OPEN:         What additional signature S selects g from [g]_conf?
+
+// REFINED CONJECTURE (Conformal Common Geometry):
+//   T(K₁) = T(K₂) ∧ C(K₁) = C(K₂) ⟹ [g(K₁)]_conf = [g(K₂)]_conf
+//
+// This is now SUPPORTED by the countermodel: T+C fix the conformal
+// class but leave the conformal factor undetermined.
+
+// The conformal class is what QED, GR, and CG share.
+example "CONF-3: QED, GR, CG share conformal geometry" {
+    assert(conformal_class(K_QED) = conformal_class(K_GR) ∧
+           conformal_class(K_GR) = conformal_class(K_CG))
+}
+
+// --- Scale Signature (intentionally uninterpreted) ---
+//
+// To reconstruct full metric geometry from conformal geometry,
+// additional information beyond T+C is required. We call this S(K).
+//
+// NO AXIOMS are supplied because the physical identity of S has not
+// been established. This is a placeholder, not a result. Do not
+// mistake it for a claim.
+//
+// The research direction (CONJECTURAL, not formalized):
+//
+//   Null cone:    g_μν k^μ k^ν = 0  → conformally invariant → gives [g]_conf
+//   Mass shell:   g_μν p^μ p^ν = m² → NOT conformally invariant → may give g
+//
+//   massless propagation  → (T, C) → [g]_conformal
+//   mass-bearing propagation → (T, C, S) → g_metric  (?)
+//
+// But S should NOT be identified with mass itself. The stronger
+// possibility is:
+//
+//   S = projection invariant associated with conformal symmetry breaking
+//
+// with massive propagator structure merely the first candidate PROBE
+// of S. This distinction matters because if Mannheim's mechanism is
+// correct, mass is DOWNSTREAM of symmetry breaking. Identifying S
+// with m would reverse the causal order. Instead:
+//
+//   K → [g]_conformal
+//   B(K) → S  (some projection/coherence phenomenon)
+//   S simultaneously selects g ∈ [g]_conf and permits dimensionful
+//   quantities (m, G, length scales)
+//
+// The question for the next investigation (separate file/paper):
+//   Where in the POT kernel construction does the first dimensionful
+//   invariant enter? That may tell us more about S than starting
+//   from gravity does.
+
+data ScaleSignature = SSig(ℤ)
+operation scale_of_kernel : GreenKernel → ScaleSignature
+
+// OPEN OBLIGATION:
+//   T(K₁) = T(K₂) ∧ C(K₁) = C(K₂) ∧ S(K₁) = S(K₂) ⟹ G(K₁) = G(K₂)
+//
+// We do not assert this. The identity of S must be discovered first.
+//
+// RESEARCH DIRECTION (for next file, not this one):
+//
+//   Stage 1: Isolate massless POT-QED kernel.
+//            K_QED(m=0) → (T, C) → [g]_conf?
+//            Confirm that no metric information survives.
+//
+//   Stage 2: Turn on fermion mass. Identify structurally what changes:
+//            new poles, spectral support, heat-kernel coefficients,
+//            proper-time dependence, threshold structure.
+//            The null cone g_μν k^μ k^ν = 0 is conformally invariant.
+//            The mass shell g_μν p^μ p^ν = m² is NOT.
+//            A candidate S is the mass-shell signature M(K; m):
+//              C(K) = {p : p² = 0}      (null cone → conformal)
+//              M(K; m) = {p : p² = m²}   (mass shell → metric ruler)
+//            Theorem target: C(K₁)=C(K₂) ∧ M(K₁)=M(K₂) ⟹ g₁ = g₂
+//
+//   Stage 3: Ask whether renormalization explains S's origin.
+//            Inspect pot_renormalization_kernel.kleis for every
+//            dimensionful quantity entering the kernel: m, proper
+//            time s, renormalization scale μ, cutoff, finite-part
+//            normalization. Classify each as physical, auxiliary,
+//            or projection-invariant. S is hiding among them.
+//
+//   Key distinction: scale need not be primitive. Dimensional
+//   transmutation (dimensionless coupling + RG → dimensionful scale)
+//   means S may EMERGE from quantum dynamics rather than being
+//   put in by hand. This connects directly to Mannheim's program
+//   of deriving physical scales from conformal symmetry breaking.
+//
+// THIS FILE IS FROZEN. Its boundary is scientifically useful.
+// The next file should investigate the missing scale information
+// rather than extending this one.
+//
+// PAPER STRUCTURE:
+//   Paper 1: "Emergent Conformal Geometry from Projection Kernels"
+//            = this file's results (C_QED=C_GR=C_CG, conformal
+//              countermodel, T+C → [g]_conf boundary)
+//   Paper 2: "Scale Selection and Metric Emergence in POT"
+//            = Stages 1-3 above (discover S, prove sufficiency)

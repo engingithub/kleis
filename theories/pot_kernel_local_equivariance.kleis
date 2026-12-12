@@ -1,0 +1,300 @@
+// =============================================================================
+// Local Equivariance and the Two-Point Transporter
+// =============================================================================
+//
+// Prerequisites:
+//   pot_kernel_symmetry.kleis           (scalar external symmetry, 14 Z3)
+//   pot_kernel_internal_symmetry.kleis  (trivial bundle baseline, 4 Z3)
+//
+// This file answers the question:
+//
+//   What is the most general two-point object W(x,y) that restores
+//   local equivariance of a bundle-valued convolution operator?
+//
+// PLAN:
+//   Part 1: Modified kernel K^W with two-point compensator W(x,y)
+//   Part 2: K-LOC-1 — the transporter transformation law
+//   Part 3: Algebraic consistency of W (identity, inversion, composition)
+//   Part 4: The defect equation (stated, relating to Δ_K)
+//
+// KEY DESIGN DECISION:
+//   No connection A_μ.  No covariant derivative D_μ.  No gauge potential.
+//   The two-point transporter W(x,y) is the NATIVE object of a nonlocal
+//   (convolution) kernel.  We derive its properties from equivariance alone.
+//
+//   The infinitesimal limit W(x, x+ε) ≈ I − ε^μ A_μ(x) is a CONSEQUENCE,
+//   not a starting point.  It belongs in a later file.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// PART 1: Algebra of Two-Point Objects
+// =============================================================================
+//
+// A two-point object W(x,y) acts on the fiber at y and delivers a
+// result in the fiber at x.  For our purposes it is an element of
+// Hom(V_y, V_x) ≅ End(V) on a trivial bundle.
+//
+// We model:
+//   - W : a two-point transporter (abstract)
+//   - U, V : local (pointwise) fiber automorphisms
+//   - K : a scalar kernel operator
+//   - K_W : the compensated bundle kernel  K^W f(x) = ∫ R(x-y) W(x,y) f(y) dy
+//
+// At the algebraic level, the key objects are:
+//   - fiber_at(x)     : the fiber endomorphism U(x) at a point
+//   - transport(x,y)  : the two-point object W(x,y)
+
+// Fiber endomorphisms (local: depend on a point)
+operation fiber_at : Fib → Point → FibLocal      // U(x)
+operation fib_local_compose : FibLocal → FibLocal → FibLocal
+operation fib_local_inv : FibLocal → FibLocal
+operation fib_local_id : FibLocal
+
+structure FiberLocalAlgebra {
+    axiom fib_local_id_l : ∀(A : FibLocal). fib_local_compose(fib_local_id, A) = A
+    axiom fib_local_id_r : ∀(A : FibLocal). fib_local_compose(A, fib_local_id) = A
+    axiom fib_local_inv_l : ∀(A : FibLocal). fib_local_compose(fib_local_inv(A), A) = fib_local_id
+    axiom fib_local_inv_r : ∀(A : FibLocal). fib_local_compose(A, fib_local_inv(A)) = fib_local_id
+    axiom fib_local_assoc : ∀(A : FibLocal, B : FibLocal, C : FibLocal).
+        fib_local_compose(fib_local_compose(A, B), C)
+        = fib_local_compose(A, fib_local_compose(B, C))
+}
+
+// Two-point transporter
+operation transport : Point → Point → FibLocal    // W(x,y)
+
+// Gauge-transformed transporter
+operation transport_prime : Point → Point → FibLocal  // W'(x,y)
+
+// =============================================================================
+// PART 2: The Transporter Transformation Law
+// =============================================================================
+//
+// THEOREM K-LOC-1:
+//
+//   If the two-point transporter transforms as
+//
+//     W'(x,y) = U(x) W(x,y) U(y)^{-1}
+//
+//   then the modified kernel K^W is locally equivariant:
+//
+//     K^{W'} (U f) = U (K^W f).
+//
+// Proof (pointwise at x):
+//
+//   K^{W'} (Uf)(x) = ∫ R(x-y) W'(x,y) U(y) f(y) dy
+//                   = ∫ R(x-y) [U(x) W(x,y) U(y)^{-1}] U(y) f(y) dy
+//                   = U(x) ∫ R(x-y) W(x,y) f(y) dy
+//                   = U(x) (K^W f)(x).
+//
+// We encode this as: the transformation law implies the cancellation
+// that makes the integrand factor through U(x).
+
+structure TransporterLaw {
+    // W'(x,y) = U(x) W(x,y) U(y)^{-1}
+    axiom transporter_gauge_law : ∀(U : Fib, x : Point, y : Point).
+        transport_prime(x, y)
+        = fib_local_compose(
+            fiber_at(U, x),
+            fib_local_compose(transport(x, y), fib_local_inv(fiber_at(U, y)))
+          )
+}
+
+// K-LOC-1: The cancellation — W'(x,y) U(y) = U(x) W(x,y)
+//
+// This is the KEY identity.  It says: after transforming the transporter
+// and the source section, the combined action at (x,y) equals the
+// target transformation at x times the original transporter.
+//
+// This identity IS the local equivariance of K^W.
+
+example "K-LOC-1: W'(x,y) U(y) = U(x) W(x,y)  [local equivariance]" {
+    verify ∀(U : Fib, x : Point, y : Point).
+        fib_local_compose(transport_prime(x, y), fiber_at(U, y))
+        = fib_local_compose(fiber_at(U, x), transport(x, y))
+}
+
+// =============================================================================
+// PART 3: Algebraic Consistency of the Transporter
+// =============================================================================
+//
+// If W(x,y) is to function as a "parallel transport," it should
+// satisfy three properties derivable from its role:
+//
+// (a) W(x,x) = I        (no transport needed along a zero path)
+// (b) W(y,x) = W(x,y)^{-1}  (transport is invertible)
+// (c) W(x,z) = W(x,y) W(y,z)  (composition / transitivity)
+//
+// We AXIOMATIZE these as consistency conditions, then verify
+// that (a) and (b) are compatible with the gauge law,
+// and that (c) propagates correctly.
+
+structure TransporterConsistency {
+    // (a) Identity at coincident points
+    axiom transport_diag : ∀(x : Point). transport(x, x) = fib_local_id
+
+    // (b) Inversion
+    axiom transport_inv : ∀(x : Point, y : Point).
+        fib_local_compose(transport(x, y), transport(y, x)) = fib_local_id
+
+    // (c) Composition (transitivity)
+    axiom transport_compose : ∀(x : Point, y : Point, z : Point).
+        transport(x, z) = fib_local_compose(transport(x, y), transport(y, z))
+}
+
+// K-LOC-2: The diagonal condition is gauge-covariant.
+// W'(x,x) = U(x) W(x,x) U(x)^{-1} = U(x) I U(x)^{-1} = I.
+
+example "K-LOC-2: gauge transform preserves W(x,x) = I" {
+    verify ∀(U : Fib, x : Point).
+        transport_prime(x, x) = fib_local_id
+}
+
+// K-LOC-3: The inversion property is gauge-covariant.
+// W'(x,y) W'(y,x) = [U(x) W(x,y) U(y)^{-1}][U(y) W(y,x) U(x)^{-1}]
+//                  = U(x) W(x,y) W(y,x) U(x)^{-1}
+//                  = U(x) I U(x)^{-1} = I.
+
+example "K-LOC-3: gauge transform preserves W(x,y) W(y,x) = I" {
+    verify ∀(U : Fib, x : Point, y : Point).
+        fib_local_compose(transport_prime(x, y), transport_prime(y, x))
+        = fib_local_id
+}
+
+// K-LOC-4: The composition law is gauge-covariant.
+// W'(x,z) = U(x) W(x,z) U(z)^{-1}
+//         = U(x) W(x,y) W(y,z) U(z)^{-1}
+//         = U(x) W(x,y) U(y)^{-1} U(y) W(y,z) U(z)^{-1}
+//         = W'(x,y) W'(y,z).
+
+example "K-LOC-4: gauge transform preserves W(x,z) = W(x,y) W(y,z)" {
+    verify ∀(U : Fib, x : Point, y : Point, z : Point).
+        transport_prime(x, z)
+        = fib_local_compose(transport_prime(x, y), transport_prime(y, z))
+}
+
+// =============================================================================
+// PART 4: Connection to the Equivariance Defect
+// =============================================================================
+//
+// The bare lifted kernel has W(x,y) = I for all x,y (no transporter).
+// With W = I, the gauge law gives:
+//
+//   W'(x,y) = U(x) · I · U(y)^{-1} = U(x) U(y)^{-1}
+//
+// The failure of local equivariance for the bare kernel is then:
+//
+//   Δ_K[U] f(x) = ∫ R(x-y) [U(x) - U(y)] f(y) dy
+//
+// which is exactly the defect we identified in pot_kernel_internal_symmetry.
+//
+// The transporter W(x,y) generalizes the bare identity to absorb this
+// defect.  Equating:
+//
+//   ∫ R(x-y) W(x,y) f(y) dy     (compensated kernel)
+//
+// vs
+//
+//   ∫ R(x-y) I f(y) dy           (bare kernel)
+//
+// the transporter is the minimal modification to the kernel's integrand
+// that restores equivariance.
+//
+// In particular, for the bare kernel:
+
+operation transport_bare : Point → Point → FibLocal
+
+structure BareTransporter {
+    axiom bare_is_identity : ∀(x : Point, y : Point).
+        transport_bare(x, y) = fib_local_id
+}
+
+// K-LOC-5: Gauge-transforming the bare transporter gives U(x)U(y)^{-1},
+// which is NOT the identity unless U is constant.
+// This is the two-point "gap" that the equivariance defect measures.
+
+operation transport_bare_prime : Point → Point → FibLocal
+
+structure BareGaugeTransform {
+    axiom bare_gauge : ∀(U : Fib, x : Point, y : Point).
+        transport_bare_prime(x, y)
+        = fib_local_compose(fiber_at(U, x), fib_local_inv(fiber_at(U, y)))
+}
+
+example "K-LOC-5: bare transporter gauge-transforms to U(x)U(y)⁻¹" {
+    verify ∀(U : Fib, x : Point, y : Point).
+        transport_bare_prime(x, y)
+        = fib_local_compose(fiber_at(U, x), fib_local_inv(fiber_at(U, y)))
+}
+
+// K-LOC-6: For constant U, the gap vanishes: U(x)U(y)^{-1} = I.
+
+operation const_fiber : FibLocal    // a constant (x-independent) automorphism
+
+structure ConstantFiber {
+    axiom const_is_const : ∀(x : Point). fiber_at(const_fib, x) = const_fiber
+}
+
+// We need a name the axiom can reference
+operation const_fib : Fib
+
+example "K-LOC-6: constant U ⟹ bare gauge transform is trivial" {
+    verify ∀(x : Point, y : Point).
+        fib_local_compose(
+            fiber_at(const_fib, x),
+            fib_local_inv(fiber_at(const_fib, y))
+        ) = fib_local_id
+}
+
+// =============================================================================
+// PART 5: Summary and Open Questions
+// =============================================================================
+//
+// ESTABLISHED IN THIS FILE:
+//
+// K-LOC-1: The transporter transformation law W'=UWU⁻¹ implies
+//          local equivariance of the compensated kernel.
+//
+// K-LOC-2,3,4: The algebraic consistency conditions (diagonal,
+//              inversion, composition) are all gauge-covariant.
+//
+// K-LOC-5: The bare kernel's "transporter" is W=I, whose gauge
+//          transform U(x)U(y)⁻¹ encodes the equivariance defect.
+//
+// K-LOC-6: For constant U, the defect vanishes (consistency with
+//          the baseline theorem K-INT-2 from the bundle file).
+//
+// OPEN QUESTIONS (for the next file):
+//
+// Q1. INFINITESIMAL LIMIT:
+//     W(x, x+ε) = I − ε^μ A_μ(x) + O(ε²)
+//     What does the transporter gauge law imply for A_μ?
+//     Expected: A'_μ = U A_μ U⁻¹ − (∂_μ U) U⁻¹
+//
+// Q2. CURVATURE:
+//     The composition axiom W(x,z) = W(x,y)W(y,z) holds along paths.
+//     For distinct paths γ₁, γ₂ from y to x, is W_γ₁ = W_γ₂?
+//     If not, the discrepancy is a curvature (field strength).
+//
+// Q3. STRUCTURE GROUP:
+//     W(x,y) takes values in GL(V).  Does equivariance alone
+//     restrict it to a subgroup?  (On a flat trivial bundle, no.
+//     But compatibility with the kernel's causal structure might.)
+//
+// Q4. COMPARISON WITH UTIYAMA:
+//     Utiyama (1956) derived the gauge transformation law from
+//     Lagrangian invariance under local transformations.
+//     We derived the SAME law from kernel equivariance.
+//     The two derivations are logically independent.
+//     Is there a formal equivalence?
+//
+//     Utiyama:  Lagrangian invariance → connection → gauge law
+//     POT:      kernel equivariance  → transporter → gauge law (Q1)
+//
+// These questions are deferred.  This file establishes only the
+// two-point transporter and its algebraic properties.
+//
+// =============================================================================

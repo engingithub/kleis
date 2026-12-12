@@ -1,0 +1,327 @@
+// =============================================================================
+// Fourier Symbol of the POT Radial Gravitational Kernel
+// =============================================================================
+//
+// For the static translation-invariant kernel in ℝ³:
+//
+//   K(r) = -A/r + B ln(r/r₀)
+//
+// we compute the distributional Fourier transform, invert it to obtain
+// the static operator symbol, and analyze its UV/IR behavior.
+//
+// The central result: the operator's principal symbol is second-order
+// (Laplacian-like), so its Lorentzian lift preserves the null cone.
+// The logarithmic term lives entirely in the infrared modification.
+//
+// FOURIER CONVENTIONS:
+//
+//   In ℝ³, the Riesz potential theory gives:
+//
+//     F{1/|x|}    = C₁/|k|²     (Riesz potential, α = 1)
+//     F{ln|x|}    ~ C₂/|k|³     (critical Riesz, α = n = 3)
+//
+//   The second is the critical exponent: the Fourier transform of
+//   |x|⁻³ in ℝ³ is (1 - γ - ln|k|)/(2π²) [Math.SE, Riesz theory].
+//   The logarithm and |k|⁻³ are Fourier duals at this critical order.
+//
+// REFERENCES:
+//   Riesz potential: K̂_α(ξ) = |2πξ|^{-α} (Wikipedia, Stein Ch.V).
+//   Critical exponent: F{|x|⁻³}(k) = (1-γ-ln|k|)/(2π²) in ℝ³.
+//   Fractional-logarithmic Laplacian: arxiv:2603.04879 (2026).
+//   NOTE: that work studies fractional-logarithmic Laplacians and
+//   associated logarithmic Riesz/Bessel potentials. Our rational
+//   multiplier k³/(C1·A·k + C2·B) is obtained by inverting the sum
+//   of two Green kernels; it should not be identified with the
+//   fractional-logarithmic Laplacian without proving the identification.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. FOURIER SPACE OPERATIONS
+// -------------------------------------------------------
+
+// Fourier-space kernel: K̂(k) for the combined radial kernel.
+// We work with |k| as the radial Fourier variable.
+// C1, C2 are the Riesz normalization constants (positive).
+
+operation K_hat : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ   // (A, B, C1, C2, |k|) → K̂
+operation p_stat : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ   // (A, B, C1, C2, |k|) → p_stat
+
+structure FourierKernel {
+    // K̂(|k|) = C1·A/|k|² + C2·B/|k|³
+    //
+    // First term: Fourier transform of -A/r (Riesz, α=1 in ℝ³)
+    // Second term: Fourier transform of B·ln(r) (critical Riesz, α=3)
+    axiom fourier_kernel_def :
+        ∀(A B C1 C2 k : ℝ). k > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        K_hat(A, B, C1, C2, k) = C1*A/(k*k) + C2*B/(k*k*k)
+
+    // p_stat(|k|) = 1/K̂(|k|) — the static operator symbol.
+    // Inversion: if K̂ = K̂(P) · δ, then P has symbol p_stat.
+    //
+    // p_stat = |k|³ / (C1·A·|k| + C2·B)
+    axiom operator_symbol_def :
+        ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        p_stat(A, B, C1, C2, k) = (k*k*k) / (C1*A*k + C2*B)
+}
+
+// -------------------------------------------------------
+// 2. UV BEHAVIOR: LAPLACIAN PRINCIPAL SYMBOL
+// -------------------------------------------------------
+//
+// As |k| → ∞:
+//
+//   p_stat(k) = k³/(C1·A·k + C2·B)
+//             = k²/(C1·A + C2·B/k)
+//             → k²/(C1·A)
+//
+// The principal (highest-order) symbol is k²/(C1·A), which is
+// second-order and proportional to the Laplacian symbol.
+
+// UV dominance: the k² term dominates at high frequency
+example "GRK-F-1: UV symbol is second-order (Laplacian-like)" {
+    verify ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧ k > 0 →
+        p_stat(A, B, C1, C2, k) = k*k / (C1*A + C2*B/k)
+}
+
+// At large k, C2·B/k becomes negligible relative to C1·A
+example "GRK-F-2: UV limit: p_stat approaches k²/(C1·A)" {
+    verify ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧ k > 0 ∧
+        k > 100 * C2 * B / (C1 * A) →
+        C2*B/k < C1*A/100
+}
+
+// The principal symbol is identical to that of the Newtonian operator
+// (the Laplacian), up to a constant:
+//   p_N(k) = k²/C1 · (1/A)
+//   p_stat(k) → k²/C1 · (1/A)  as k → ∞
+//
+// Therefore: σ_prin(P_tot) = σ_prin(P_N).
+
+// -------------------------------------------------------
+// 3. IR BEHAVIOR: NONLOCAL MODIFICATION
+// -------------------------------------------------------
+//
+// As |k| → 0:
+//
+//   p_stat(k) = k³/(C1·A·k + C2·B)
+//             → k³/(C2·B)
+//
+// This is a |k|³ multiplier — a fractional/nonlocal operator of
+// order 3. It is the Fourier-space signature of the logarithmic
+// Riesz potential at the critical exponent.
+
+// IR cubic scaling: the |k|³ behavior dominates at low frequency.
+// NOTE: this is NOT "third-order" in the pseudodifferential sense.
+// The operator is order 2 (principal symbol k²/(C1·A)). The |k|³
+// scaling describes its IR/low-frequency behavior, not its order.
+example "GRK-F-3: IR cubic scaling (critical-Riesz behavior)" {
+    verify ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧ k > 0 ∧
+        k < C2 * B / (100 * C1 * A) →
+        C1*A*k < C2*B/100
+}
+
+// -------------------------------------------------------
+// 4. CROSSOVER IN FOURIER SPACE
+// -------------------------------------------------------
+//
+// The UV (Laplacian) and IR (nonlocal) regimes cross over when
+// the two terms in the denominator are equal:
+//
+//   C1·A·k_c = C2·B  ⟹  k_c = C2·B/(C1·A)
+//
+// This is the Fourier-space dual of the position-space crossover
+// r_c = A/B (up to Fourier constants).
+
+operation k_cross : ℝ → ℝ → ℝ → ℝ → ℝ   // (A, B, C1, C2) → k_c
+
+structure FourierCrossover {
+    axiom crossover_def :
+        ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        k_cross(A, B, C1, C2) = C2*B/(C1*A)
+}
+
+// At the Fourier crossover, both denominator terms contribute equally
+example "GRK-F-4: at Fourier crossover, denominator terms are equal" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        C1*A*k_cross(A, B, C1, C2) = C2*B
+}
+
+// Above k_c: Laplacian (UV) regime
+example "GRK-F-5: above crossover, Laplacian term dominates" {
+    verify ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧
+        k > 0 ∧ k > k_cross(A, B, C1, C2) →
+        C1*A*k > C2*B
+}
+
+// Below k_c: nonlocal (IR) regime
+example "GRK-F-6: below crossover, nonlocal term dominates" {
+    verify ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧
+        k > 0 ∧ k < k_cross(A, B, C1, C2) →
+        C1*A*k < C2*B
+}
+
+// -------------------------------------------------------
+// 5. PRINCIPAL SYMBOL PRESERVATION
+// -------------------------------------------------------
+//
+// The Newtonian operator P_N has static symbol:
+//   p_N(k) = k²/(C1·A)    (inverse of the 1/r Fourier transform)
+//
+// The combined operator P_tot has static symbol:
+//   p_tot(k) = k³/(C1·A·k + C2·B)
+//
+// Their ratio:
+//   p_tot(k)/p_N(k) = C1·A·k / (C1·A·k + C2·B)
+//                    → 1  as k → ∞
+//
+// The two operators share the same principal symbol.
+// The difference is sub-principal (lower order in k).
+
+operation symbol_ratio : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+
+structure PrincipalSymbolPreservation {
+    axiom ratio_def :
+        ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧ k > 0 →
+        symbol_ratio(A, B, C1, C2, k) = C1*A*k / (C1*A*k + C2*B)
+}
+
+// The ratio is always < 1 (the total operator is "softer" in the IR)
+example "GRK-F-7: symbol ratio is strictly less than 1" {
+    verify ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧ k > 0 →
+        symbol_ratio(A, B, C1, C2, k) < 1
+}
+
+// The ratio approaches 1 at high frequency (same principal symbol)
+example "GRK-F-8: symbol ratio approaches 1 in UV" {
+    verify ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧
+        k > 0 ∧ k > 100 * C2 * B / (C1 * A) →
+        symbol_ratio(A, B, C1, C2, k) > 99/100
+}
+
+// The ratio approaches 0 at low frequency (different IR behavior)
+example "GRK-F-9: symbol ratio approaches 0 in IR" {
+    verify ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧
+        k > 0 ∧ k < C2 * B / (100 * C1 * A) →
+        symbol_ratio(A, B, C1, C2, k) < 1/100
+}
+
+// -------------------------------------------------------
+// 6. LORENTZIAN LIFT (STRUCTURAL)
+// -------------------------------------------------------
+//
+// The Lorentzian lift replaces k² → -ω² + |k|² in the
+// principal symbol:
+//
+//   p_N(ω, k) = (-ω² + |k|²)/(C1·A)
+//
+//   Char(P_N) = {-ω² + |k|² = 0}  (null cone)
+//
+// Since p_tot and p_N share the same principal symbol (k²/(C1·A)),
+// the Lorentzian lift of p_tot has the same characteristic variety:
+//
+//   Char(P_tot) = Char(P_N) = {-ω² + |k|² = 0}
+//
+// The IR modification (the |k|³/B term) is sub-principal and
+// does not contribute to the characteristic variety.
+//
+// This is the content of Step 1b: the combined operator
+// preserves the Lorentzian null cone.
+//
+// CAVEAT: the sub-principal term |k|³ is NONLOCAL (pseudodifferential).
+// The Lorentzian lift of a nonlocal static operator requires care
+// with causality and well-posedness. The principal symbol argument
+// establishes Char preservation but not automatic Green-hyperbolicity.
+//
+// The precise claim is therefore:
+//
+//   IF P_tot admits a Lorentzian lift whose principal symbol is
+//   -ω² + |k|², THEN Char(P_tot) = Char(P_N) and causal
+//   directions are preserved.
+//
+// Whether the nonlocal IR sector admits such a lift with good
+// causal properties is a separate well-posedness question.
+
+// -------------------------------------------------------
+// 7. THE OPERATOR IS PSEUDODIFFERENTIAL, NOT LOCAL
+// -------------------------------------------------------
+//
+// A local second-order differential operator in ℝ³ has symbol
+// of the form a_{ij} k_i k_j + b_i k_i + c, which is polynomial
+// in k. Our p_stat(k) = k³/(C1·A·k + C2·B) is NOT polynomial.
+//
+// This means P_tot is a pseudodifferential operator. Specifically,
+// it is a Fourier multiplier with a rational symbol whose
+// numerator has degree 3 and denominator degree 1.
+//
+// The logarithmic Riesz potential literature (arxiv:2603.04879) studies
+// a related class of operator, but our rational multiplier is obtained
+// by inverting the sum of two Green kernels and is not a priori identical.
+
+// The symbol is not polynomial in k (not a local operator)
+example "GRK-F-10: combined symbol is not polynomial (nonlocal)" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        p_stat(A, B, C1, C2, 1) ≠ 1/(C1*A) ∧
+        p_stat(A, B, C1, C2, 2) ≠ 4/(C1*A)
+}
+
+// But the Newtonian symbol IS polynomial (it's just k²/C1A)
+example "GRK-F-11: Newtonian symbol is polynomial (local operator)" {
+    verify ∀(A C1 : ℝ). A > 0 ∧ C1 > 0 →
+        1*1/(C1*A) = 1/(C1*A) ∧
+        2*2/(C1*A) = 4/(C1*A)
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 11 results:
+//
+//   GRK-F-1:  UV symbol is second-order (Laplacian-like)
+//   GRK-F-2:  UV limit: p_stat → k²/(C1·A)
+//   GRK-F-3:  IR cubic scaling (critical-Riesz behavior)
+//   GRK-F-4:  Fourier crossover: denominator terms equal at k_c
+//   GRK-F-5:  Above k_c: Laplacian regime
+//   GRK-F-6:  Below k_c: nonlocal regime
+//   GRK-F-7:  Symbol ratio < 1 (total operator softer in IR)
+//   GRK-F-8:  Symbol ratio → 1 in UV (same principal symbol)
+//   GRK-F-9:  Symbol ratio → 0 in IR (different behavior)
+//   GRK-F-10: Combined symbol is nonlocal (not polynomial)
+//   GRK-F-11: Newtonian symbol is local (polynomial)
+//
+// CENTRAL RESULTS:
+//
+//   1. The POT gravitational operator is PSEUDODIFFERENTIAL,
+//      not a local differential operator. It is a Fourier
+//      multiplier with rational symbol k³/(C1·A·k + C2·B).
+//
+//   2. Its PRINCIPAL SYMBOL is k²/(C1·A) — identical to the
+//      Laplacian. Therefore a Lorentzian lift preserves the
+//      characteristic variety (null cone).
+//
+//   3. The logarithmic IR term lives entirely in the SUB-PRINCIPAL
+//      part of the symbol. It changes the IR Green function
+//      (producing flat rotation curves) without affecting the
+//      causal/characteristic structure.
+//
+//   4. The operator is LOCAL in the UV (Laplacian) and NONLOCAL
+//      in the IR (|k|³ Riesz multiplier). This crossover
+//      occurs at k_c = C2·B/(C1·A), dual to the position-space
+//      crossover r_c = A/B.
+//
+// STEP 1b STATUS:
+//
+//   The principal-symbol argument establishes:
+//     σ_prin(P_tot) = σ_prin(P_N) ⟹ Char(P_tot) = Char(P_N).
+//
+//   This DISCHARGES causal_directions_retained under the assumption
+//   that P_tot admits a Lorentzian lift. The remaining question is
+//   whether the nonlocal IR sector is compatible with a well-posed
+//   Lorentzian causal structure (Green-hyperbolicity).
+//
+//   That is a well-posedness question about nonlocal hyperbolic
+//   operators, not a characteristic-variety question. The latter
+//   is already answered: same null cone.

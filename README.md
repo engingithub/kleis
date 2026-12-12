@@ -1,5 +1,8 @@
 # Kleis
 
+> **Working-tree status — 2026-12-11:** The local tree includes new simplification, bit-vector and solver work; these additions have not been validated together in this review.
+> See [current implementation and validation status](docs/development/CURRENT_STATUS.md).
+
 **Kleis** is a **structure-oriented mathematical formalization language** with Z3 verification and LAPACK numerics.
 
 > *Structures — the foundation of everything.*
@@ -7,8 +10,8 @@
 | Metric | Value |
 |--------|-------|
 | **Grammar** | Fully implemented |
-| **Tests** | 2,490 Rust unit tests |
-| **Examples** | 223 Kleis files across 38 domains |
+| **Tests** | Unit and integration suites; current pass count requires a fresh run |
+| **Examples** | Examples across mathematics, physics, games and other domains; inventory grows with the working tree |
 | **Built-in Functions** | 100+ (including LAPACK numerical operations) |
 | **Tooling** | REPL, Jupyter kernel, VS Code extension, DAP debugger |
 | **Turing Complete** | Yes — proven via LISP interpreter in Kleis |

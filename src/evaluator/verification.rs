@@ -295,18 +295,32 @@ impl Evaluator {
     /// - Concrete values - Directly check if true
     /// - Symbolic values - Return Unknown (for future Z3 integration)
     pub(crate) fn eval_assert(&self, condition: &Expression) -> AssertResult {
+        let z3_debug = std::env::var("KLEIS_Z3_DEBUG").unwrap_or_default() == "1";
+
         // Check if this is an equality assertion: a = b
         if let Expression::Operation { name, args, .. } = condition
             && (name == "eq" || name == "equals" || name == "=")
             && args.len() == 2
         {
+            if z3_debug {
+                eprintln!("[EVAL_ASSERT] routing: equality assertion");
+            }
             return self.eval_equality_assert(&args[0], &args[1]);
         }
 
         // For quantified assertions, try Z3 first (they can't be evaluated concretely)
         if matches!(condition, Expression::Quantifier { .. }) {
+            if z3_debug {
+                eprintln!("[EVAL_ASSERT] routing: quantifier → verify_with_z3");
+            }
             if let Some(result) = self.verify_with_z3(condition) {
+                if z3_debug {
+                    eprintln!("[EVAL_ASSERT] verify_with_z3 returned: {:?}", result);
+                }
                 return result;
+            }
+            if z3_debug {
+                eprintln!("[EVAL_ASSERT] verify_with_z3 returned None → Unknown");
             }
             // Z3 couldn't help - return unknown
             return AssertResult::Unknown(
@@ -386,12 +400,26 @@ impl Evaluator {
 
     /// Try to verify an assertion using Z3 (for symbolic claims)
     pub fn verify_with_z3(&self, condition: &Expression) -> Option<AssertResult> {
+        let z3_debug = std::env::var("KLEIS_Z3_DEBUG").unwrap_or_default() == "1";
+
         // Fast path: if we already know axioms are inconsistent, skip solver entirely
         if let Some(Some(false)) = *self.axiom_consistency_cache.borrow() {
             return Some(AssertResult::InconsistentAxioms);
         }
 
         let registry = self.build_registry_internal();
+
+        if z3_debug {
+            eprintln!("[VERIFY_WITH_Z3] Registry built:");
+            eprintln!("  structures: {}", registry.structure_names().len());
+            eprintln!("  functions: {}", registry.function_count());
+            let func_names: Vec<_> = registry
+                .functions()
+                .map(|f| f.name.clone())
+                .take(20)
+                .collect();
+            eprintln!("  first 20 functions: {:?}", func_names);
+        }
 
         match AxiomVerifier::new(&registry) {
             Ok(mut verifier) => {
@@ -426,13 +454,28 @@ impl Evaluator {
                             *self.axiom_consistency_cache.borrow_mut() = Some(Some(false));
                             Some(AssertResult::InconsistentAxioms)
                         }
-                        VerificationResult::Unknown => None,
+                        VerificationResult::Unknown => {
+                            if z3_debug {
+                                eprintln!("[VERIFY_WITH_Z3] Z3 returned Unknown → mapping to None");
+                            }
+                            None
+                        }
                         VerificationResult::Disabled => None,
                     },
-                    Err(_) => None,
+                    Err(e) => {
+                        if z3_debug {
+                            eprintln!("[VERIFY_WITH_Z3] Z3 returned Err: {}", e);
+                        }
+                        None
+                    }
                 }
             }
-            Err(_) => None,
+            Err(e) => {
+                if z3_debug {
+                    eprintln!("[VERIFY_WITH_Z3] AxiomVerifier::new failed: {}", e);
+                }
+                None
+            }
         }
     }
 

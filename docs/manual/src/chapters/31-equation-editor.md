@@ -64,8 +64,8 @@ resizable; drag the bottom-right corner to adjust its size.
 
 ## The Palette
 
-The palette sits below the canvas and contains ten tabs. Each tab groups
-related operations.
+The palette sits below the canvas and contains eleven tabs (nine static, two
+loaded dynamically from the server). Each tab groups related operations.
 
 ### Basics
 
@@ -146,6 +146,19 @@ notation.
 ![Equation Editor showing Egyptian hieroglyphs in a matrix arrangement](../images/equation_editor_egyptian.png)
 
 *The Egyptian tab showing the Gardiner sign palette, category filter, and a 2×3 matrix of hieroglyphs in the structural editor. The gallery of mathematical examples appears below.*
+
+### Electronics
+
+Circuit components (resistors, capacitors, inductors, voltage/current sources,
+diodes, op-amps, and more) loaded dynamically from the server. Features:
+
+- **Category filter** — filter by component type and package
+- **Series/Parallel composition** — click composition buttons to build
+  series or parallel connections structurally
+
+Electronics symbols are rendered as SVG through the same Typst pipeline,
+and the resulting expressions can be verified against circuit theory axioms
+via the Graph Editor's electronics domain.
 
 ## Building Expressions
 
@@ -236,9 +249,9 @@ on your expression. A type indicator panel appears below the toolbar:
   mismatch in matrix multiplication).
 - **💡 Suggestion** — an orange hint with additional context.
 
-![Matrix multiplication with type checking](../images/equation_editor_matrices.png)
+<!-- TODO: add screenshot of matrix multiplication with type checking -->
 
-*The type indicator confirms `Matrix(2, 2, Scalar)` for a matrix multiplication involving a rotation matrix.*
+For example, the type indicator confirms `Matrix(2, 2, Scalar)` for a matrix multiplication involving a rotation matrix.
 
 Type checking uses the same Hindley-Milner inference engine as the Kleis
 language itself, with type definitions loaded from the standard library. An

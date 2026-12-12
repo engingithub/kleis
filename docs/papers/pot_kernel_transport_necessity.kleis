@@ -1,0 +1,198 @@
+// =============================================================================
+// Necessity of the Transporter Covariance Law
+// =============================================================================
+//
+// Prerequisites: pot_kernel_local_equivariance.kleis (K-LOC-1 through K-LOC-6)
+//
+// K-LOC-1 showed SUFFICIENCY: W'=UWU⁻¹ implies local equivariance.
+//
+// This file proves NECESSITY: local equivariance forces W'=UWU⁻¹.
+//
+// The argument:
+//
+//   Given K^M f(x) = ∫ R_α(x−y) M(x,y) f(y) dy
+//   where M(x,y) ∈ Hom(V_y, V_x) is a multiplicative fiber completion.
+//
+//   Demand:  K^{M'} (Uf) = U K^M f   for all sections f.
+//
+//   Expanding:
+//     ∫ R_α(x−y) M'(x,y) U(y) f(y) dy = U(x) ∫ R_α(x−y) M(x,y) f(y) dy
+//
+//   Since this holds for arbitrary f, and R_α(x−y) ≠ 0 on a neighborhood
+//   of x (Riesz kernels have support on or inside the light cone, not
+//   just at isolated points), the integrands must agree:
+//
+//     M'(x,y) U(y) = U(x) M(x,y)       [pointwise in y]
+//
+//   Right-multiplying by U(y)⁻¹:
+//
+//     M'(x,y) = U(x) M(x,y) U(y)⁻¹.
+//
+// Division of labor:
+//   EXTERNAL: the step from integral identity to pointwise integrand
+//             identity (requires nonvanishing of R_α and arbitrariness of f).
+//   KLEIS/Z3: the algebraic consequence — from the integrand identity
+//             to the transformation law M' = U M U⁻¹.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// Fiber endomorphism algebra (same as previous files)
+operation fib_compose : Fib → Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+
+structure FibGroup {
+    axiom id_l : ∀(A : Fib). fib_compose(fib_id, A) = A
+    axiom id_r : ∀(A : Fib). fib_compose(A, fib_id) = A
+    axiom inv_l : ∀(A : Fib). fib_compose(fib_inv(A), A) = fib_id
+    axiom inv_r : ∀(A : Fib). fib_compose(A, fib_inv(A)) = fib_id
+    axiom assoc : ∀(A : Fib, B : Fib, C : Fib).
+        fib_compose(fib_compose(A, B), C)
+        = fib_compose(A, fib_compose(B, C))
+}
+
+// =============================================================================
+// PART 1: The Integrand Identity (axiomatized from analysis)
+// =============================================================================
+//
+// For any multiplicative fiber completion M(x,y), if K^{M'} (Uf) = U K^M f
+// for all sections f, then pointwise:
+//
+//   M'(x,y) U(y) = U(x) M(x,y)
+//
+// We axiomatize this as the starting point.  The external justification
+// is: R_α has nonempty support, f is arbitrary, integral kernels agree
+// pointwise where the scalar kernel is nonvanishing.
+
+operation M_comp : Fib          // M(x,y): fiber completion
+operation M_comp_prime : Fib    // M'(x,y): transformed completion
+operation U_x : Fib             // U(x): fiber automorphism at x
+operation U_y : Fib             // U(y): fiber automorphism at y
+
+structure IntegrandIdentity {
+    // The pointwise integrand condition (from integral equivariance + R_α ≠ 0)
+    axiom integrand_eq : fib_compose(M_comp_prime, U_y)
+        = fib_compose(U_x, M_comp)
+}
+
+// =============================================================================
+// PART 2: K-NEC-1 — Necessity of the Transformation Law
+// =============================================================================
+//
+// From M' U(y) = U(x) M, right-multiply by U(y)⁻¹:
+//   M' = U(x) M U(y)⁻¹
+//
+// This is the SAME law as K-LOC-1's transporter gauge law,
+// but now derived as NECESSARY rather than assumed as sufficient.
+
+example "K-NEC-1: equivariance forces M' = U(x) M U(y)⁻¹" {
+    verify M_comp_prime
+        = fib_compose(U_x, fib_compose(M_comp, fib_inv(U_y)))
+}
+
+// =============================================================================
+// PART 3: K-NEC-2 — Uniqueness of the Transformation Law
+// =============================================================================
+//
+// Suppose there existed TWO fiber completions M₁, M₂ both satisfying
+// the equivariance condition for the same U.  Then:
+//
+//   M₁' U(y) = U(x) M₁   and   M₂' U(y) = U(x) M₂
+//
+// This does NOT force M₁ = M₂ (different completions can both work).
+// But it forces M₁' = U(x) M₁ U(y)⁻¹ and M₂' = U(x) M₂ U(y)⁻¹.
+//
+// So the TRANSFORMATION LAW is unique, even if the completion is not.
+
+operation M1 : Fib
+operation M2 : Fib
+operation M1_prime : Fib
+operation M2_prime : Fib
+
+structure TwoCompletions {
+    axiom eq1 : fib_compose(M1_prime, U_y) = fib_compose(U_x, M1)
+    axiom eq2 : fib_compose(M2_prime, U_y) = fib_compose(U_x, M2)
+}
+
+example "K-NEC-2: transformation law is unique (both obey same rule)" {
+    verify M1_prime = fib_compose(U_x, fib_compose(M1, fib_inv(U_y)))
+        ∧ M2_prime = fib_compose(U_x, fib_compose(M2, fib_inv(U_y)))
+}
+
+// =============================================================================
+// PART 4: K-NEC-3 — Bare kernel is the unique flat completion
+// =============================================================================
+//
+// If M(x,y) = I for all x,y (the bare kernel), then:
+//   M' = U(x) I U(y)⁻¹ = U(x) U(y)⁻¹.
+//
+// The only completion that is BOTH flat (M=I) AND equivariant
+// (M'=UMU⁻¹) requires M' = U(x)U(y)⁻¹, which is nontrivial
+// unless U is constant.
+//
+// In other words: you cannot have both M=I and M'=I unless U=const.
+// The bare kernel is equivariance-incompatible with localization.
+
+example "K-NEC-3: bare M=I forces M' = U(x)U(y)⁻¹ (not I)" {
+    verify fib_compose(U_x, fib_compose(fib_id, fib_inv(U_y)))
+        = fib_compose(U_x, fib_inv(U_y))
+}
+
+// K-NEC-4: M' = I only if U(x) = U(y)
+
+example "K-NEC-4: bare completion preserved iff U is constant" {
+    verify (fib_compose(U_x, fib_inv(U_y)) = fib_id)
+        ↔ (U_x = U_y)
+}
+
+// =============================================================================
+// PART 5: K-NEC-5 — Sufficiency + Necessity = Equivalence
+// =============================================================================
+//
+// Combining K-LOC-1 (sufficiency) and K-NEC-1 (necessity):
+//
+//   K^{M'}(Uf) = U K^M f  for all f
+//     ⟺  M'(x,y) = U(x) M(x,y) U(y)⁻¹
+//
+// (modulo R_α support / nondegeneracy — the external analytic input)
+//
+// This is the strongest form of the theorem:
+//
+//   THEOREM (K-LOC/NEC):
+//     Among multiplicative fiber completions K^M of a nondegenerate
+//     scalar convolution kernel, local equivariance and the
+//     transformation law M' = UMU⁻¹ are equivalent.
+//
+// We verify the biconditional algebraically.
+
+example "K-NEC-5: transformation law ⟺ integrand equivariance" {
+    verify (M_comp_prime = fib_compose(U_x, fib_compose(M_comp, fib_inv(U_y))))
+        ↔ (fib_compose(M_comp_prime, U_y) = fib_compose(U_x, M_comp))
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// K-NEC-1: equivariance forces M' = U(x) M(x,y) U(y)⁻¹  [NECESSITY]
+// K-NEC-2: transformation law is unique for any completion  [UNIQUENESS]
+// K-NEC-3: bare M=I forces nontrivial M' under localization [INCOMPATIBILITY]
+// K-NEC-4: bare completion preserved iff U is constant       [CONSTANT CASE]
+// K-NEC-5: transformation law ⟺ integrand equivariance      [EQUIVALENCE]
+//
+// Combined with K-LOC-1 (sufficiency), the full theorem is:
+//
+//   Local equivariance of a multiplicative fiber completion of a
+//   nondegenerate scalar convolution kernel is equivalent to the
+//   completion transforming as M'(x,y) = U(x) M(x,y) U(y)⁻¹.
+//
+// This upgrades "here is a transporter that works" to
+// "local equivariance FORCES transporter covariance."
+//
+// External analytic input: R_α(x−y) has nonempty support and f is
+// arbitrary, so ∫ R(x−y)[A(y)−B(y)]f(y)dy = 0 ∀f ⟹ A=B a.e.
+// on supp(R_α).  This is standard distribution theory.
+//
+// =============================================================================

@@ -1,0 +1,463 @@
+// =============================================================================
+// Lorentzian Lift of the POT Gravitational Operator
+// =============================================================================
+//
+// The static operator symbol derived in pot_gravity_fourier_symbol.kleis is:
+//
+//   p_stat(k) = k³ / (C₁·A·k + C₂·B)
+//
+// This is an order-2 pseudodifferential operator with principal symbol
+// k²/(C₁·A) and an order-1 sub-principal correction.
+//
+// To obtain a spacetime operator, we decompose:
+//
+//   P_tot = □/(C₁·A)  +  Q
+//
+// where □ = -∂_t² + Δ is the d'Alembertian, and Q is a pseudodifferential
+// operator of order ≤ 1, chosen so that the static restriction of P_tot
+// reproduces p_stat(k).
+//
+// The sub-principal correction in the static sector is:
+//
+//   q_stat(k) = p_stat(k) - k²/(C₁·A) = -C₂·B·k² / [C₁·A·(C₁·A·k + C₂·B)]
+//
+// which satisfies:
+//
+//   q_stat(k) ~ -λ·k + O(1)   as k → ∞,   λ = C₂·B/(C₁·A)²
+//
+// So Q is order 1 in the UV and does not alter σ₂(P_tot) = σ₂(□).
+//
+// This file formalizes the SIX OBLIGATIONS that a Lorentzian extension
+// q(ω,k) of q_stat(k) must satisfy, verifies that the first three are
+// structural consequences of the decomposition, and states the remaining
+// three as the precise mathematical frontier of Step 1b.
+//
+// DEPENDENCIES:
+//   - pot_gravity_fourier_symbol.kleis: p_stat, GRK-F-1 through GRK-F-11
+//   - pot_gravity_ird_bridge.kleis:     GRK-IRD-1 through GRK-IRD-5
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. STATIC SUB-PRINCIPAL CORRECTION
+// -------------------------------------------------------
+//
+// q_stat(k) = p_stat(k) - k²/(C₁·A)
+//           = k³/(C₁Ak + C₂B) - k²/(C₁A)
+//           = [C₁A·k³ - k²·(C₁Ak + C₂B)] / [C₁A·(C₁Ak + C₂B)]
+//           = -C₂B·k² / [C₁A·(C₁Ak + C₂B)]
+//
+// This is EXACT.
+
+operation p_stat : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ     // (A, B, C1, C2, |k|) → p_stat
+operation q_stat : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ     // (A, B, C1, C2, |k|) → q_stat
+
+structure StaticCorrection {
+    axiom p_stat_def :
+        ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        p_stat(A, B, C1, C2, k) = (k*k*k) / (C1*A*k + C2*B)
+
+    axiom q_stat_def :
+        ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        q_stat(A, B, C1, C2, k) = -(C2*B*k*k) / (C1*A*(C1*A*k + C2*B))
+}
+
+// Verify decomposition: p_stat = k²/(C₁A) + q_stat
+example "LIFT-V-1: static decomposition is exact" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        p_stat(A, B, C1, C2, k) = k*k/(C1*A) + q_stat(A, B, C1, C2, k)
+}
+
+// q_stat is strictly negative (the IR term softens the operator)
+example "LIFT-V-2: sub-principal correction is negative" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        q_stat(A, B, C1, C2, k) < 0
+}
+
+// -------------------------------------------------------
+// 2. UV BEHAVIOR OF q_stat: ORDER 1
+// -------------------------------------------------------
+//
+// As k → ∞:
+//
+//   q_stat(k) = -C₂B·k² / [C₁A·(C₁Ak + C₂B)]
+//             = -C₂B·k  / [C₁A·(C₁A + C₂B/k)]
+//             → -C₂B·k  / [(C₁A)²]
+//             =  -λ·k     where λ = C₂B/(C₁A)²
+//
+// This is order 1 in k. Therefore Q is a pseudodifferential
+// operator of order 1, which does not contribute to σ₂.
+
+operation lambda_uv : ℝ → ℝ → ℝ → ℝ → ℝ      // (A, B, C1, C2) → λ
+
+structure UVCorrection {
+    axiom lambda_def :
+        ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        lambda_uv(A, B, C1, C2) = C2*B / (C1*A * C1*A)
+
+    // Rewrite q_stat in terms that expose the UV leading term
+    axiom q_stat_uv_form :
+        ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        q_stat(A, B, C1, C2, k) = -C2*B*k / (C1*A*(C1*A + C2*B/k))
+}
+
+// At large k, the denominator approaches (C₁A)², confirming order 1
+example "LIFT-V-3: UV: q_stat is order 1 (not order 2)" {
+    verify ∀(A B C1 C2 k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧
+        k > 0 ∧ k > 100 * C2 * B / (C1 * A) →
+        C2*B/k < C1*A/100
+}
+
+// Ratio |q_stat(k)| / k → λ as k → ∞
+// (the correction grows linearly, not quadratically)
+example "LIFT-V-4: |q_stat|/k is bounded by λ" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        -q_stat(A, B, C1, C2, k) / k = C2*B*k / (C1*A*(C1*A*k + C2*B))
+}
+
+// The ratio |q_stat|/k is monotonically bounded by λ
+example "LIFT-V-5: |q_stat|/k < λ for all k > 0" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        -q_stat(A, B, C1, C2, k) / k < lambda_uv(A, B, C1, C2)
+}
+
+// -------------------------------------------------------
+// 3. THE LORENTZIAN DECOMPOSITION
+// -------------------------------------------------------
+//
+// The Lorentzian candidate:
+//
+//   p_L(ω, k) = (-ω² + |k|²)/(C₁·A)  +  q(ω, k)
+//
+// where q(ω, k) is a Lorentzian extension of q_stat(k),
+// meaning q(0, k) = q_stat(k).
+//
+// We do NOT specify q(ω, k) for ω ≠ 0 here. That is the
+// construction problem. We only state what it must satisfy.
+
+// Lorentzian symbol: depends on (A, B, C1, C2, ω, |k|)
+operation p_L : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+operation q_L : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+
+// Principal symbol of □/(C₁A)
+operation sigma_box : ℝ → ℝ → ℝ → ℝ          // (C1, A, ω, |k|) → σ₂
+
+structure LorentzianDecomposition {
+    // □/(C₁A) has symbol (-ω² + k²)/(C₁A)
+    axiom box_symbol :
+        ∀(C1 A w k : ℝ). C1 > 0 ∧ A > 0 →
+        sigma_box(C1, A, w, k) = (-w*w + k*k) / (C1*A)
+
+    // P_L = □/(C₁A) + Q: total Lorentzian symbol
+    axiom lorentzian_decomposition :
+        ∀(A B C1 C2 w k : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        p_L(A, B, C1, C2, w, k) = sigma_box(C1, A, w, k) + q_L(A, B, C1, C2, w, k)
+}
+
+// =============================================================================
+// 4. THE SIX LIFT OBLIGATIONS
+// =============================================================================
+//
+// LIFT-1 through LIFT-3 are structural consequences of the decomposition.
+// LIFT-4 through LIFT-6 are the analytic frontier.
+
+// -------------------------------------------------------
+// LIFT-1: STATIC RESTRICTION
+// -------------------------------------------------------
+//
+// q(0, k) = q_stat(k), so that:
+//
+//   p_L(0, k) = k²/(C₁A) + q_stat(k) = p_stat(k)
+//
+// This is a DEFINITION of what it means for q_L to extend q_stat.
+
+structure LIFT_1 {
+    axiom static_restriction :
+        ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        q_L(A, B, C1, C2, 0, k) = q_stat(A, B, C1, C2, k)
+}
+
+// Verify: p_L(0,k) recovers p_stat(k)
+example "LIFT-1: static restriction recovers p_stat" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        p_L(A, B, C1, C2, 0, k) = p_stat(A, B, C1, C2, k)
+}
+
+// -------------------------------------------------------
+// LIFT-2: PRINCIPAL-SYMBOL PRESERVATION
+// -------------------------------------------------------
+//
+// Since ord(Q) ≤ 1 < 2 = ord(□/(C₁A)), the principal symbol of
+// P_L is that of □/(C₁A). That is:
+//
+//   σ₂(P_L) = σ₂(□/(C₁A)) = (-ω² + |k|²)/(C₁A)
+//
+// This is a CONSEQUENCE of Q being sub-principal (order < 2).
+// We cannot verify this arithmetically, since it is a statement
+// about the symbol class, not about specific values. But we can
+// verify the prerequisite: q_stat is order 1 (already done in
+// LIFT-V-3 through LIFT-V-5).
+//
+// OBLIGATION ON q_L: for any fixed ω, as |k| → ∞,
+//
+//   |q_L(ω, k)| / k²  →  0
+//
+// i.e. q_L grows at most linearly in |k| (order ≤ 1).
+// Any construction of q_L must verify this.
+
+// -------------------------------------------------------
+// LIFT-3: CHARACTERISTIC VARIETY PRESERVATION
+// -------------------------------------------------------
+//
+// Char(P_L) = {(x, ξ) : σ₂(P_L)(x, ξ) = 0}
+//           = {(x, ξ) : -ω² + |k|² = 0}
+//           = Char(□)
+//
+// This is an IMMEDIATE CONSEQUENCE of LIFT-2.
+// The characteristic variety depends only on the principal symbol.
+// Sub-principal terms do not affect it.
+//
+// Therefore: the null cone is preserved. Exactly.
+
+// -------------------------------------------------------
+// LIFT-4 through LIFT-6: THE ANALYTIC FRONTIER
+// -------------------------------------------------------
+//
+// These three obligations are NOT consequences of the decomposition.
+// They require constructing q_L(ω, k) and proving analytic properties
+// of the resulting operator P_L.
+//
+// We formalize them as HYPOTHESES with precise mathematical content.
+
+// Boolean predicates for the three frontier obligations
+operation has_advanced_green : 𝔹          // P_L has advanced Green operator G_A
+operation has_retarded_green : 𝔹          // P_L has retarded Green operator G_R
+operation has_causal_support : 𝔹          // supp(G_R f) ⊂ J⁺(supp f), etc.
+
+structure LIFT_Frontier {
+    // LIFT-4: ADVANCED GREEN OPERATOR EXISTS
+    //
+    // There exists a distribution G_A such that:
+    //   P_L ∘ G_A = id  on C_c^∞(M)
+    //   supp(G_A f) ⊆ J⁻(supp f)  (past causal support)
+    //
+    // For normally hyperbolic operators (local, order 2) this
+    // is guaranteed by the Leray theory. For P_L, which has a
+    // nonlocal sub-principal part, additional conditions are needed.
+    //
+    // RELEVANT LITERATURE:
+    //   Fewster (2015) — generalized Green operators for nonlocal
+    //     modifications of normally hyperbolic operators.
+    //   Bär, Ginoux, Pfäffle (2007) — wave equations on Lorentzian
+    //     manifolds, §3 (Green operators for normally hyperbolic).
+    //   Dappiaggi, Drago (2016) — nonlocal modifications preserving
+    //     Green-hyperbolicity under explicit kernel conditions.
+    axiom lift_4 :
+        has_advanced_green = true
+
+    // LIFT-5: RETARDED GREEN OPERATOR EXISTS
+    //
+    // There exists a distribution G_R such that:
+    //   P_L ∘ G_R = id  on C_c^∞(M)
+    //   supp(G_R f) ⊆ J⁺(supp f)  (future causal support)
+    //
+    // Same status as LIFT-4. For a normally hyperbolic operator,
+    // G_R = G_A^T. For a pseudodifferential modification, the
+    // transpose structure must be verified separately.
+    axiom lift_5 :
+        has_retarded_green = true
+
+    // LIFT-6: CAUSAL PROPAGATOR AND SUPPORT
+    //
+    // The causal propagator G = G_R - G_A satisfies:
+    //   supp(G f) ⊆ J(supp f)      (causal hull)
+    //   singsupp(G) ⊆ Char(P_L)    (propagation of singularities)
+    //
+    // The second condition is where LIFT-3 becomes physically
+    // meaningful: singularities propagate along the null cone of □,
+    // not along any new directions introduced by Q.
+    //
+    // For local operators this follows from Hörmander's propagation
+    // of singularities theorem. For pseudodifferential Q of order 1,
+    // the theorem still applies if Q satisfies the transmission
+    // condition and has proper symbol estimates.
+    axiom lift_6 :
+        has_causal_support = true
+}
+
+// =============================================================================
+// 5. WHAT THE FRONTIER REQUIRES
+// =============================================================================
+//
+// The three hypotheses LIFT-4, LIFT-5, LIFT-6 reduce to a single
+// well-posed mathematical question:
+//
+//   Is the operator P_L = □/(C₁A) + Q Green-hyperbolic?
+//
+// where Q is the Lorentzian extension of q_stat, with:
+//
+//   • ord(Q) = 1   (sub-principal)
+//   • Q is a Fourier multiplier (hence translation-invariant)
+//   • Q has rational symbol in the static sector
+//
+// KNOWN SUFFICIENT CONDITIONS (from the literature):
+//
+// (a) Bär-Ginoux-Pfäffle (2007): if P is normally hyperbolic
+//     (= □ + lower order with smooth coefficients), then P is
+//     Green-hyperbolic. But Q is pseudodifferential, not a local
+//     differential operator. So this does not apply directly.
+//
+// (b) Fewster (2015): studies P + εR where R is a nonlocal
+//     modification and ε is small. Shows Green-hyperbolicity is
+//     preserved for sufficiently small ε. Our Q is NOT small
+//     in the IR (it is comparable to □ near k_c). So this gives
+//     a perturbative result, not a global one.
+//
+// (c) Dappiaggi-Drago (2016): nonlocal Green-hyperbolic operators
+//     under explicit kernel conditions on the nonlocal part.
+//     The conditions involve the integral kernel of Q decaying
+//     sufficiently rapidly at spacelike separation.
+//
+// (d) Lorentzian fractional powers: recent work constructs
+//     fractional powers of □ with appropriate causal structure.
+//     Our Q is not a fractional power but has a related symbol
+//     structure (order 1, rational).
+//
+// STRATEGY FOR DISCHARGE:
+//
+// The most promising route is to verify that Q satisfies the
+// conditions of (c): since q_stat(k) = -C₂Bk²/[C₁A(C₁Ak+C₂B)]
+// has a well-defined inverse Fourier transform that decays
+// polynomially, the corresponding integral kernel is spatially
+// localized. The Lorentzian extension must then be shown to
+// respect the causal structure.
+//
+// Alternatively, one can try to show that Q is a RELATIVELY
+// BOUNDED perturbation of □/(C₁A) in the sense of Kato, with
+// relative bound < 1. Since ord(Q) < ord(□), this is plausible
+// but requires careful functional-analytic estimates.
+
+// =============================================================================
+// 6. STRUCTURAL VERIFICATION
+// =============================================================================
+//
+// We verify the structural properties of q_stat that any Lorentzian
+// extension must preserve.
+
+// q_stat vanishes at k = 0 (the correction is zero at zero frequency)
+example "LIFT-V-6: q_stat(0) = 0 (by continuity)" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        -(C2*B*0*0) / (C1*A*(C1*A*0 + C2*B)) = 0
+}
+
+// Monotonicity: |q_stat| increases with k (the correction grows)
+example "LIFT-V-7: |q_stat| increases with k" {
+    verify ∀(A B C1 C2 k1 k2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 ∧
+        k2 > k1 ∧ k1 > 0 →
+        -q_stat(A, B, C1, C2, k2) > -q_stat(A, B, C1, C2, k1)
+}
+
+// The correction is always smaller than the principal part
+// (q_stat is a genuine correction, not the dominant term)
+example "LIFT-V-8: |q_stat(k)| < k²/(C₁A) for all k > 0" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        -q_stat(A, B, C1, C2, k) < k*k/(C1*A)
+}
+
+// p_stat is always positive (the total symbol never vanishes for k > 0)
+example "LIFT-V-9: p_stat(k) > 0 for all k > 0" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        p_stat(A, B, C1, C2, k) > 0
+}
+
+// Ratio q_stat/p_stat measures the relative sub-principal weight
+example "LIFT-V-10: relative weight |q_stat|/p_stat < 1" {
+    verify ∀(A B C1 C2 k : ℝ). k > 0 ∧ A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        -q_stat(A, B, C1, C2, k) / p_stat(A, B, C1, C2, k) < 1
+}
+
+// =============================================================================
+// 7. CROSSOVER IN THE CORRECTION
+// =============================================================================
+//
+// The correction q_stat(k) has the same crossover wavenumber k_c as
+// the total symbol. At k = k_c = C₂B/(C₁A):
+//
+//   |q_stat(k_c)| / [k_c²/(C₁A)] = C₁A·k_c / (C₁A·k_c + C₂B) = 1/2
+//
+// Below k_c, the correction is nearly as large as the principal part.
+// Above k_c, it becomes progressively negligible.
+
+operation k_cross : ℝ → ℝ → ℝ → ℝ → ℝ    // (A, B, C1, C2) → k_c
+
+structure CorrectionCrossover {
+    axiom crossover_def :
+        ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        k_cross(A, B, C1, C2) = C2*B / (C1*A)
+}
+
+// At crossover, the correction is exactly half the principal part
+example "LIFT-V-11: at k_c, |q_stat| = (1/2)·k²/(C₁A)" {
+    verify ∀(A B C1 C2 : ℝ). A > 0 ∧ B > 0 ∧ C1 > 0 ∧ C2 > 0 →
+        -q_stat(A, B, C1, C2, k_cross(A, B, C1, C2)) * (C1*A) / (k_cross(A, B, C1, C2) * k_cross(A, B, C1, C2)) = 1/2
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 12 results (LIFT-V-1 through LIFT-V-11, plus LIFT-1):
+//
+//   STRUCTURAL (verified):
+//
+//   LIFT-V-1:   p_stat = k²/(C₁A) + q_stat  (exact decomposition)
+//   LIFT-V-2:   q_stat < 0  (IR term softens the operator)
+//   LIFT-V-3:   q_stat is order 1 in UV (not order 2)
+//   LIFT-V-4:   |q_stat|/k has a closed form (ratio to order-1)
+//   LIFT-V-5:   |q_stat|/k < λ for all k (uniformly bounded)
+//   LIFT-V-6:   q_stat(0) = 0 (correction vanishes at zero)
+//   LIFT-V-7:   |q_stat| is monotone increasing in k
+//   LIFT-V-8:   |q_stat| < k²/(C₁A) (correction < principal part)
+//   LIFT-V-9:   p_stat > 0 for k > 0 (total symbol is positive)
+//   LIFT-V-10:  |q_stat|/p_stat < 1 (relative weight bounded)
+//   LIFT-V-11:  At k_c, |q_stat| = (1/2)·principal part
+//   LIFT-1:     Static restriction: p_L(0,k) = p_stat(k)
+//
+//   STRUCTURAL BUT NOT ARITHMETICALLY VERIFIABLE:
+//
+//   LIFT-2:     σ₂(P_L) = σ₂(□/(C₁A))  — follows from ord(Q) < 2.
+//   LIFT-3:     Char(P_L) = Char(□)     — follows from LIFT-2.
+//
+//   HYPOTHESES (the frontier):
+//
+//   LIFT-4:     Advanced Green operator exists.
+//   LIFT-5:     Retarded Green operator exists.
+//   LIFT-6:     Causal support of propagator.
+//
+// EPISTEMIC STATUS:
+//
+//   LIFT-1 through LIFT-3 are UNDER CONTROL.
+//     - LIFT-1 is definitional.
+//     - LIFT-2 follows from q_stat being order 1 (LIFT-V-3/V-5).
+//     - LIFT-3 follows from LIFT-2 (characteristic variety = σ₂⁻¹(0)).
+//
+//   LIFT-4 through LIFT-6 are the OPEN FRONTIER.
+//     - They ask: is □/(C₁A) + Q Green-hyperbolic?
+//     - Q is pseudodifferential of order 1, with rational static symbol.
+//     - The literature provides sufficient conditions (Fewster, Dappiaggi-
+//       Drago, Bär-Ginoux-Pfäffle) but none directly covers our case.
+//     - The most promising route is Kato-type relative boundedness
+//       (ord(Q) < ord(□)) or explicit integral kernel estimates.
+//
+// OVERALL STATUS OF THE GRAVITY PROGRAM:
+//
+//   43 verified Kleis results have reduced "derive GR from POT" to:
+//
+//     Is the order-2 pseudodifferential operator
+//       P = □/(C₁A) + Q,   q_stat(k) = -C₂Bk²/[C₁A(C₁Ak + C₂B)],
+//     Green-hyperbolic on a globally hyperbolic Lorentzian manifold?
+//
+//   That is a specific, attackable problem in Lorentzian microlocal
+//   analysis, not a vague philosophical question about gravity.

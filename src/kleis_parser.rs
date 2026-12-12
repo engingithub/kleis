@@ -31,7 +31,7 @@
 //! NOTE: π, e, i are parsed as identifiers (user-defined, domain-specific)
 //! NOTE: □ (placeholder) is an editor concept, not a Kleis language construct
 //!
-//! See docs/grammar/kleis_grammar_v095.md for full specification.
+//! See docs/grammar/kleis_grammar_v100.ebnf for full specification.
 //!
 //! **Grammar (simplified):**
 //!   expression := term (('+' | '-') term)*
@@ -524,6 +524,53 @@ impl KleisParser {
         }
     }
 
+    /// Parse set literal: {a, b, c} or empty set {}
+    /// Produces: set(a, b, c) as an Operation node
+    fn parse_set_literal(&mut self) -> Result<Expression, KleisParseError> {
+        assert_eq!(self.advance(), Some('{'));
+
+        let mut elements = Vec::new();
+
+        self.skip_whitespace();
+        if self.peek() == Some('}') {
+            self.advance();
+            return Ok(Expression::Operation {
+                name: "set".to_string(),
+                args: elements,
+                span: Some(self.current_span()),
+            });
+        }
+
+        loop {
+            self.skip_whitespace();
+            elements.push(self.parse_expression()?);
+            self.skip_whitespace();
+
+            match self.peek() {
+                Some(',') => {
+                    self.advance();
+                    continue;
+                }
+                Some('}') => {
+                    self.advance();
+                    break;
+                }
+                _ => {
+                    return Err(KleisParseError {
+                        message: "Expected ',' or '}' in set literal".to_string(),
+                        position: self.pos,
+                    });
+                }
+            }
+        }
+
+        Ok(Expression::Operation {
+            name: "set".to_string(),
+            args: elements,
+            span: Some(self.current_span()),
+        })
+    }
+
     fn parse_list_literal(&mut self) -> Result<Expression, KleisParseError> {
         // Consume '['
         assert_eq!(self.advance(), Some('['));
@@ -843,6 +890,11 @@ impl KleisParser {
             return self.parse_list_literal();
         }
 
+        // Set literal: {a, b, c} or empty set {}
+        if self.peek() == Some('{') {
+            return self.parse_set_literal();
+        }
+
         // Parenthesized expression or tuple expression
         // () -> Unit, (a) -> a, (a, b) -> Pair(a, b), (a, b, c) -> Tuple3(a, b, c)
         if self.peek() == Some('(') {
@@ -960,17 +1012,46 @@ impl KleisParser {
         self.skip_whitespace();
         if self.peek() == Some('^') {
             self.advance();
-            // Recurse to parse_factor for right-associativity: 2^3^2 = 2^(3^2)
-            let right = self.parse_factor()?;
-            let expr_span = left
-                .get_span()
-                .cloned()
-                .unwrap_or_else(|| start_span.clone());
-            left = Expression::Operation {
-                name: "power".to_string(),
-                args: vec![left, right],
-                span: Some(expr_span),
-            };
+
+            // Special case: ^T means transpose, ^† means dagger (adjoint)
+            // These are ASCII equivalents of the Unicode postfix operators ᵀ and †
+            if self.peek() == Some('T')
+                && !matches!(self.peek_ahead(1), Some(c) if c.is_alphanumeric() || c == '_')
+            {
+                self.advance(); // consume T
+                let expr_span = left
+                    .get_span()
+                    .cloned()
+                    .unwrap_or_else(|| start_span.clone());
+                left = Expression::Operation {
+                    name: "transpose".to_string(),
+                    args: vec![left],
+                    span: Some(expr_span),
+                };
+            } else if self.peek() == Some('†') {
+                self.advance(); // consume †
+                let expr_span = left
+                    .get_span()
+                    .cloned()
+                    .unwrap_or_else(|| start_span.clone());
+                left = Expression::Operation {
+                    name: "dagger".to_string(),
+                    args: vec![left],
+                    span: Some(expr_span),
+                };
+            } else {
+                // Regular exponentiation: 2^3^2 = 2^(3^2)
+                let right = self.parse_factor()?;
+                let expr_span = left
+                    .get_span()
+                    .cloned()
+                    .unwrap_or_else(|| start_span.clone());
+                left = Expression::Operation {
+                    name: "power".to_string(),
+                    args: vec![left, right],
+                    span: Some(expr_span),
+                };
+            }
         }
 
         Ok(left)
@@ -1109,34 +1190,42 @@ impl KleisParser {
         Ok(left)
     }
 
-    /// Parse implication: A ⟹ B or A → B (right associative)
+    /// Parse implication: A ⟹ B or A → B or A -> B (right associative)
+    ///
+    /// Right-associativity is achieved by recursing into parse_implication
+    /// for the right-hand side, matching the pattern used by parse_function_type.
+    /// This means A → B → C parses as A → (B → C), which is standard
+    /// mathematical convention for implication.
     fn parse_implication(&mut self) -> Result<Expression, KleisParseError> {
         let start_span = self.current_span();
-        let mut left = self.parse_disjunction()?;
+        let left = self.parse_disjunction()?;
 
-        loop {
-            self.skip_whitespace();
-            // Supports: → (U+2192), ⇒ (U+21D2), ⟹ (U+27F9)
-            let is_implies = matches!(self.peek(), Some('→') | Some('⇒') | Some('⟹'));
+        self.skip_whitespace();
+        // Supports: → (U+2192), ⇒ (U+21D2), ⟹ (U+27F9), -> (ASCII)
+        let is_implies = matches!(self.peek(), Some('→') | Some('⇒') | Some('⟹'));
+        let is_ascii_arrow =
+            !is_implies && self.peek() == Some('-') && self.peek_ahead(1) == Some('>');
 
-            if !is_implies {
-                break;
-            }
-
-            self.advance(); // consume ⟹ or →
-            let right = self.parse_disjunction()?;
-            let expr_span = left
-                .get_span()
-                .cloned()
-                .unwrap_or_else(|| start_span.clone());
-            left = Expression::Operation {
-                name: "implies".to_string(),
-                args: vec![left, right],
-                span: Some(expr_span),
-            };
+        if !is_implies && !is_ascii_arrow {
+            return Ok(left);
         }
 
-        Ok(left)
+        if is_ascii_arrow {
+            self.advance(); // consume -
+            self.advance(); // consume >
+        } else {
+            self.advance(); // consume Unicode arrow
+        }
+        let right = self.parse_implication()?; // Right-associative recursion
+        let expr_span = left
+            .get_span()
+            .cloned()
+            .unwrap_or_else(|| start_span.clone());
+        Ok(Expression::Operation {
+            name: "implies".to_string(),
+            args: vec![left, right],
+            span: Some(expr_span),
+        })
     }
 
     /// Parse disjunction: A ∨ B or A or B (logical or)
@@ -1289,6 +1378,30 @@ impl KleisParser {
                     self.advance();
                     Some("neq")
                 }
+                Some('∈') => {
+                    self.advance();
+                    Some("in_set")
+                }
+                Some('∉') => {
+                    self.advance();
+                    Some("not_in_set")
+                }
+                Some('⊂') => {
+                    self.advance();
+                    Some("proper_subset")
+                }
+                Some('⊆') => {
+                    self.advance();
+                    Some("subset")
+                }
+                Some('⊃') => {
+                    self.advance();
+                    Some("proper_superset")
+                }
+                Some('⊇') => {
+                    self.advance();
+                    Some("superset")
+                }
                 _ => None,
             }
         });
@@ -1361,8 +1474,13 @@ impl KleisParser {
                     Some("plus".to_string())
                 }
                 Some('-') => {
-                    self.advance();
-                    Some("minus".to_string())
+                    // Don't consume '->' as subtraction; it's the implication arrow
+                    if self.peek_ahead(1) == Some('>') {
+                        None
+                    } else {
+                        self.advance();
+                        Some("minus".to_string())
+                    }
                 }
                 _ => {
                     // Try custom operators (like •, ⊗, ⊕, etc.)
@@ -2546,37 +2664,56 @@ impl KleisParser {
     ///
     /// Note: The condition expression is parsed at comparison precedence level
     /// to avoid ambiguity with infix operators.
+    ///
+    /// Iterative on else-if chains to avoid stack overflow on deeply nested
+    /// conditionals (e.g. 20K+ node Bellman expressions).
     fn parse_conditional(&mut self) -> Result<Expression, KleisParseError> {
-        // Consume 'if' keyword
+        let mut chain: Vec<(Expression, Expression)> = Vec::new();
+
+        // Consume 'if' keyword (already peeked by caller)
         self.expect_word("if")?;
-        self.skip_whitespace();
 
-        // Parse condition expression
-        // We need to parse until we hit 'then', so use a limited expression parse
-        let condition = self.parse_conditional_part("then")?;
-        self.skip_whitespace();
+        loop {
+            self.skip_whitespace();
 
-        // Expect 'then' keyword
-        self.expect_word("then")?;
-        self.skip_whitespace();
+            let condition = self.parse_conditional_part("then")?;
+            self.skip_whitespace();
 
-        // Parse then branch
-        let then_branch = self.parse_conditional_part("else")?;
-        self.skip_whitespace();
+            self.expect_word("then")?;
+            self.skip_whitespace();
 
-        // Expect 'else' keyword
-        self.expect_word("else")?;
-        self.skip_whitespace();
+            let then_branch = self.parse_conditional_part("else")?;
+            self.skip_whitespace();
 
-        // Parse else branch (can be full expression)
-        let else_branch = self.parse_expression()?;
+            self.expect_word("else")?;
+            self.skip_whitespace();
 
-        Ok(Expression::Conditional {
-            condition: Box::new(condition),
-            then_branch: Box::new(then_branch),
-            else_branch: Box::new(else_branch),
-            span: Some(self.current_span()),
-        })
+            chain.push((condition, then_branch));
+
+            // If the else branch starts with another `if`, loop instead of recursing
+            if self.peek_word("if") {
+                self.expect_word("if")?;
+                continue;
+            }
+
+            break;
+        }
+
+        // Parse the final else branch (not an if)
+        let mut result = self.parse_expression()?;
+        let span = Some(self.current_span());
+
+        // Fold the chain right-to-left to build nested Conditional nodes
+        for (condition, then_branch) in chain.into_iter().rev() {
+            result = Expression::Conditional {
+                condition: Box::new(condition),
+                then_branch: Box::new(then_branch),
+                else_branch: Box::new(result),
+                span: span.clone(),
+            };
+        }
+
+        Ok(result)
     }
 
     /// Parse a let binding expression
@@ -3416,35 +3553,28 @@ impl KleisParser {
 
         self.skip_whitespace();
 
-        // Optional extends clause: extends ParentStructure(Args)
-        let extends_clause = if self.peek_word("extends") {
-            // Skip "extends"
-            for _ in 0..7 {
-                self.advance();
-            }
+        // Optional extends and over clauses (either order accepted)
+        let mut extends_clause = None;
+        let mut over_clause = None;
+
+        for _ in 0..2 {
             self.skip_whitespace();
-
-            // Parse parent structure type (e.g., Semigroup(M))
-            Some(self.parse_type()?)
-        } else {
-            None
-        };
-
-        self.skip_whitespace();
-
-        // Optional over clause: over Field(F)
-        let over_clause = if self.peek_word("over") {
-            // Skip "over"
-            for _ in 0..4 {
-                self.advance();
+            if extends_clause.is_none() && self.peek_word("extends") {
+                for _ in 0..7 {
+                    self.advance();
+                }
+                self.skip_whitespace();
+                extends_clause = Some(self.parse_type()?);
+            } else if over_clause.is_none() && self.peek_word("over") {
+                for _ in 0..4 {
+                    self.advance();
+                }
+                self.skip_whitespace();
+                over_clause = Some(self.parse_type()?);
+            } else {
+                break;
             }
-            self.skip_whitespace();
-
-            // Parse field type (e.g., Field(F))
-            Some(self.parse_type()?)
-        } else {
-            None
-        };
+        }
 
         self.skip_whitespace();
 

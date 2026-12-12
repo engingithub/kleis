@@ -390,13 +390,15 @@ $ c_1 = (-1)^s dot.op 2^(2 s + 1) dot.op (Gamma((mu + nu)\/2 + s + 1)) / (Gamma(
 
 For QED with dimensional regularization $d = 4 - 2 epsilon$, the parameter identification is: $s = epsilon \/ 2$ (the regularization parameter), $nu$ is the free-field spectral index (determined by spin and mass), and $mu$ is the interacting-field spectral index (shifted by the electromagnetic coupling). The transmutation operator maps free-field Green's functions to renormalized interacting-field Green's functions in a *single integral operation* --- not as a perturbative series in $alpha$, but as a closed-form integral with hypergeometric kernel.
 
-This is a non-perturbative result. Standard QED provides renormalized amplitudes as power series in $alpha$; the ITCM provides the *exact integral operator* whose Taylor expansion reproduces those series. The kernel decomposes into two terms: an inner integral over $[0, x]$ and an outer integral over $[x, infinity)$, each weighted by a Gauss hypergeometric function $attach(, bl: 2) F_1$. The two terms correspond to two integration regions --- forward and reflected channels --- and their specific hypergeometric weights encode all the information that perturbative QED distributes across Feynman diagrams of every loop order.
+This is a non-perturbative result. Standard QED provides renormalized amplitudes as power series in $alpha$; the ITCM provides the *exact integral operator* whose Taylor expansion reproduces those series. The kernel decomposes into two terms: an inner integral over $[0, x]$ and an outer integral over $[x, infinity)$, each weighted by a Gauss hypergeometric function $attach(, bl: 2) F_1$. The two terms correspond to two integration regions --- inner and outer radial channels --- and their specific hypergeometric weights encode all the information that perturbative QED distributes across Feynman diagrams of every loop order.
+
+_Terminology note._ Earlier versions of this paper described the two Hankel-domain integration regions as forward and reflected channels and referred to the diagonal singular locus $y = x$ as a lightcone. Subsequent causal-lift analysis (Atik 2026, theories/riesz_causal_lift.kleis) establishes that the Riesz--ITCM correspondence passes through a static radial reduction ($omega = 0$ Fourier projection) under which future/past causal orientation ($Gamma_plus.minus$) is erased: $Q_(\"static\") (R_alpha^+) = Q_(\"static\") (R_alpha^-)$. Accordingly, the two integration regions are here termed inner ($y < x$) and outer ($y > x$) radial channels, and $y = x$ is identified as the diagonal singular locus of the Hankel-domain kernel --- not a Lorentzian characteristic surface inherited through this bridge. The mathematical content of the kernel, the Euler factorization, and the spectral-deformation invariant $c - a - b = -1 - 2 s$ are unaffected by this terminological correction.
 
 === Symmetries of the hypergeometric kernel
 
 The kernel has three symmetries that dramatically simplify its structure.
 
-*Exchange symmetry ($mu arrow.l.r nu$).* The second-term parameters $(a_2, b_2, c_2)$ are obtained from the first by swapping $mu$ and $nu$: $a_2 = a_1$ (it is symmetric in $mu, nu$), $b_2 = (nu - mu)\\/2 + s + 1$, and $c_2 = nu + 1$. The relation $b_1 + b_2 = 2(s + 1)$ holds. The two causal regions are therefore *spectral duals*: they exchange the free-field index $nu$ and interacting-field index $mu$. The full kernel is invariant under simultaneous $mu arrow.l.r nu$ and transposition of the integration regions.
+*Exchange symmetry ($mu arrow.l.r nu$).* The second-term parameters $(a_2, b_2, c_2)$ are obtained from the first by swapping $mu$ and $nu$: $a_2 = a_1$ (it is symmetric in $mu, nu$), $b_2 = (nu - mu)\\/2 + s + 1$, and $c_2 = nu + 1$. The relation $b_1 + b_2 = 2(s + 1)$ holds. The two radial regions are therefore *spectral duals*: they exchange the free-field index $nu$ and interacting-field index $mu$. The full kernel is invariant under simultaneous $mu arrow.l.r nu$ and transposition of the integration regions.
 
 *Euler factorization.* Applying Euler's hypergeometric transformation $attach(, bl: 2) F_1 (a, b ; c ; z) = (1 - z)^(c - a - b) attach(, bl: 2) F_1 (c - a, c - b ; c ; z)$ to the first term, the Euler exponent is:
 
@@ -406,7 +408,7 @@ The kernel factors into a *universal pole* and a *regular correction*:
 
 $ attach(, bl: 2) F_1 (a_1, b_1 ; c_1 ; y^2 \/ x^2) = (1 - y^2 \/ x^2)^(-1 - 2 s) dot.op attach(, bl: 2) F_1 ((mu - nu)\/2 - s, (mu + nu)\/2 - s ; mu + 1 ; y^2 \/ x^2) $
 
-The singular factor $(1 - y^2 \/ x^2)^(-1 - 2 s)$ has a branch point at $y = x$ (the lightcone). The remaining $attach(, bl: 2) F_1$ is *regular* for all $y^2 \/ x^2 in [0, 1]$. This factorization separates the *universal singularity structure* --- which generates the divergences when $s arrow 0$ --- from the *theory-specific content*, which determines the finite parts.
+The singular factor $(1 - y^2 \/ x^2)^(-1 - 2 s)$ has a branch point at $y = x$ (the diagonal singular locus). The remaining $attach(, bl: 2) F_1$ is *regular* for all $y^2 \/ x^2 in [0, 1]$. This factorization separates the *universal singularity structure* --- which generates the divergences when $s arrow 0$ --- from the *theory-specific content*, which determines the finite parts.
 
 At $s = 0$ (the physical limit), the singular factor becomes $(1 - y^2 \/ x^2)^(-1) = x^2 \/ (x^2 - y^2)$, a simple Cauchy-type pole. The full kernel reduces to:
 
@@ -416,7 +418,7 @@ $ K(x, y)|_(s = 0) = x^2 / (x^2 - y^2) dot.op attach(, bl: 2) F_1 ((mu - nu)\/2,
 
 $ x^2 / (x^2 - y^2) = x^2 / ((x - y)(x + y)) = x / 2 dot.op lr([ 1 / (x - y) + 1 / (x + y) ]) $
 
-The pole $1 \/ (x - y)$ is the *direct channel*: singular when $y = x$ (the source coincides with the observation point, forward propagation). The pole $1 \/ (x + y)$ is the *reflected channel*: singular at $y = -x$ (backward propagation, the crossed channel). Their sum realizes a propagator-like decomposition into direct and reflected channels, structurally analogous to the momentum-space scalar propagator $1 \/ (k^2 - m^2) = 1 \/ ((k - m)(k + m))$. The ITCM does not assume this propagator structure --- it *derives* it from the composition of integral transforms.
+The pole $1 \/ (x - y)$ is the *direct channel*: singular when $y = x$ (the source coincides with the observation point). The pole $1 \/ (x + y)$ is the *reflected channel*: singular at $y = -x$ (the geometric reflection). Their sum realizes a propagator-like decomposition into direct and reflected channels, structurally analogous to the momentum-space scalar propagator $1 \/ (k^2 - m^2) = 1 \/ ((k - m)(k + m))$. The ITCM does not assume this propagator structure --- it *derives* it from the composition of integral transforms.
 
 The full kernel at $s = 0$ then reads:
 

@@ -1,0 +1,288 @@
+// =============================================================================
+// Scale Coherence: Does Metric-Scale Selection Impose a Functional
+// Equation on F?
+// =============================================================================
+//
+// From pot_gravity_scale_selection.kleis:
+//
+//   g_B = F(x)² g_N,   x = Br/A,   F(0) = 1.
+//
+// This file asks whether INTERNAL POT structure — not empirical
+// fitting — constrains F beyond the boundary condition.
+//
+// THE QUESTION:
+//
+//   If the metric representative selection is path-independent
+//   (changing the kernel ratio in steps must give the same metric
+//   as changing it directly), does that impose a functional
+//   equation on F?
+//
+// TWO CANDIDATE COMPOSITION LAWS:
+//
+//   ADDITIVE:   F(x₁ + x₂) = F(x₁) · F(x₂)
+//     Under mild regularity + F(0) = 1, this gives F(x) = e^{λx}.
+//     One free parameter λ.
+//
+//   MULTIPLICATIVE:   F(x₁ · x₂) = F(x₁) · F(x₂)
+//     Under mild regularity, this gives F(x) = x^λ.
+//     But F(0) = 1 forces λ = 0, hence F ≡ 1 (Branch A).
+//     So the multiplicative law KILLS Branch B.
+//
+// Therefore:
+//
+//   If composition is additive: one-parameter family F = e^{λx}.
+//   If composition is multiplicative: Branch A forced (F ≡ 1).
+//   If no composition law holds: F is genuinely free.
+//
+// This file tests each scenario and derives the consequences.
+//
+// DEPENDENCIES:
+//   - pot_gravity_scale_selection.kleis: F(x), x = Br/A, F(0) = 1
+//   - pot_gravity_metric_representative.kleis: Branch A/B fork
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// 1. THE SCALE RESPONSE FUNCTION
+// -------------------------------------------------------
+
+operation F : ℝ → ℝ
+operation x_var : ℝ → ℝ → ℝ → ℝ    // (A, B, r) → Br/A
+
+structure Baseline {
+    axiom F_boundary : F(0) = 1
+
+    axiom x_def :
+        ∀(A B r : ℝ). A > 0 ∧ B > 0 ∧ r > 0 →
+        x_var(A, B, r) = B*r/A
+}
+
+example "SC-1: F(0) = 1" {
+    assert(F(0) = 1)
+}
+
+// -------------------------------------------------------
+// 2. ADDITIVE COMPOSITION LAW
+// -------------------------------------------------------
+//
+// HYPOTHESIS: F(x₁ + x₂) = F(x₁) · F(x₂)
+//
+// Physical interpretation: if the kernel ratio changes in two
+// independent steps (x₁ then x₂), the conformal factor
+// compounds multiplicatively. This is the statement that
+// conformal rescaling is GROUP-LIKE in the kernel variable.
+//
+// Combined with F(0) = 1, this is Cauchy's functional equation
+// f(x+y) = f(x)f(y) with f(0) = 1. Under any regularity
+// condition (measurability, monotonicity, continuity at a point),
+// the unique solution is F(x) = e^{λx} for some λ ∈ ℝ.
+
+structure AdditiveComposition {
+    axiom additive_law :
+        ∀(x1 x2 : ℝ). F(x1 + x2) = F(x1) * F(x2)
+}
+
+// Immediate consequences of the additive law:
+
+// F(0) = 1 is consistent: F(0+0) = F(0)·F(0) = 1·1 = 1
+example "SC-2a: additive law consistent with F(0) = 1" {
+    assert(F(0 + 0) = F(0) * F(0))
+}
+
+// F(x) · F(-x) = F(0) = 1, so F(-x) = 1/F(x)
+// (F is never zero)
+example "SC-2b: F(x) · F(-x) = 1" {
+    verify ∀(x : ℝ). F(x) * F(-x) = 1
+}
+
+// F(nx) = F(x)^n for integer n (by induction; spot check n=2,3)
+example "SC-2c: F(2x) = F(x)²" {
+    verify ∀(x : ℝ). F(2*x) = F(x) * F(x)
+}
+
+example "SC-2d: F(3x) = F(x)³" {
+    verify ∀(x : ℝ). F(3*x) = F(x) * F(x) * F(x)
+}
+
+// -------------------------------------------------------
+// 3. EXPONENTIAL CHARACTERIZATION
+// -------------------------------------------------------
+//
+// EXTERNAL THEOREM (Cauchy 1821; Aczél 1966, §2.1):
+//
+//   If f : ℝ → ℝ₊ satisfies f(x+y) = f(x)f(y) and is
+//   measurable (or monotone, or continuous at a point),
+//   then f(x) = e^{λx} for a unique λ ∈ ℝ.
+//
+// We axiomatize the characterized form and verify consistency.
+
+operation lambda_param : ℝ   // the single free parameter
+
+structure ExponentialForm {
+    axiom exp_form :
+        ∀(x : ℝ). F(x) = exp(lambda_param * x)
+}
+
+// Consistency: exp(λ·0) = exp(0) = 1 = F(0)
+example "SC-3a: exponential form satisfies F(0) = 1" {
+    verify exp(0) = 1
+}
+
+// Consistency: exp(λ(x+y)) = exp(λx) · exp(λy)
+example "SC-3b: exponential form satisfies additive law" {
+    verify ∀(x1 x2 : ℝ).
+        exp(lambda_param * (x1 + x2)) =
+        exp(lambda_param * x1) * exp(lambda_param * x2)
+}
+
+// -------------------------------------------------------
+// 4. MULTIPLICATIVE COMPOSITION LAW
+// -------------------------------------------------------
+//
+// HYPOTHESIS: F(x₁ · x₂) = F(x₁) · F(x₂)
+//
+// Physical interpretation: if composition is multiplicative
+// in the kernel variable x.
+//
+// Under regularity, this gives F(x) = x^λ for x > 0.
+// But F(0) = 1 requires:
+//
+//   lim_{x→0} x^λ = 1,
+//
+// which holds only for λ = 0.
+//
+// Therefore: multiplicative composition + F(0) = 1 forces F ≡ 1.
+// This is Branch A. The multiplicative law KILLS Branch B.
+
+// Test: F(0·y) = F(0)·F(y) = 1·F(y) = F(y)
+// But F(0·y) = F(0) = 1
+// Therefore F(y) = 1 for all y
+
+operation F_mult : ℝ → ℝ   // separate symbol for multiplicative case
+
+structure MultiplicativeComposition {
+    axiom mult_law :
+        ∀(x1 x2 : ℝ). F_mult(x1 * x2) = F_mult(x1) * F_mult(x2)
+
+    axiom mult_boundary :
+        F_mult(0) = 1
+}
+
+// Multiplicative law forces F ≡ 1:
+// F_mult(0·y) = F_mult(0)·F_mult(y) = 1·F_mult(y) = F_mult(y)
+// But 0·y = 0, so F_mult(0·y) = F_mult(0) = 1
+// Hence F_mult(y) = 1 for all y
+example "SC-4: multiplicative law forces F ≡ 1 (Branch A)" {
+    verify ∀(y : ℝ). F_mult(y) = 1
+}
+
+// -------------------------------------------------------
+// 5. THE TRICHOTOMY
+// -------------------------------------------------------
+//
+// The scale-coherence analysis produces three outcomes:
+//
+//   (i)   ADDITIVE composition:  F(x) = e^{λx}, one parameter.
+//   (ii)  MULTIPLICATIVE composition: F ≡ 1 (Branch A forced).
+//   (iii) NO composition law: F is genuinely free.
+//
+// Outcome (i) is the most interesting: it reduces the dark
+// matter question from an unknown function to a single number λ.
+//
+//   λ = 0:  Branch A (no optical effect of B).
+//   λ > 0:  Branch B with F(x) = e^{λBr/A}.
+//           At galactic scales (x ~ 1): Ω ~ e^λ.
+//           At Solar System (x ~ 10⁻⁶): Ω ~ 1 + λ·10⁻⁶.
+//   λ < 0:  Branch B with diminishing Ω (less natural).
+//
+// Outcome (ii) settles the fork: Branch A wins, the dark
+// matter interpretation fails at lensing.
+//
+// Outcome (iii) means POT fixes x but not F. Empirical
+// metrology is unavoidable and sharply localized.
+//
+// WHICH OUTCOME IS CORRECT?
+//
+// This depends on whether the POT scale-selection mechanism
+// has a group-like structure in x. The answer requires
+// examining the metric-coherence / family-scale machinery
+// from Paper 3. That is the next step.
+
+// Under additive composition, Branch A is the λ = 0 subcase
+example "SC-5: λ = 0 gives Branch A within additive family" {
+    verify exp(0 * 1) = 1
+}
+
+// Under additive composition, λ ≠ 0 gives Branch B
+example "SC-5a: λ ≠ 0 gives Ω ≠ 1 at x = 1" {
+    verify ∀(lam : ℝ). lam ≠ 0 →
+        exp(lam * 1) ≠ 1
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+// 10 verified results:
+//
+//   BASELINE:
+//
+//   SC-1:    F(0) = 1 (imported).
+//
+//   ADDITIVE COMPOSITION:
+//
+//   SC-2a:   Additive law consistent with F(0) = 1.
+//   SC-2b:   F(x) · F(-x) = 1 (F never zero).
+//   SC-2c:   F(2x) = F(x)² (doubling).
+//   SC-2d:   F(3x) = F(x)³ (tripling).
+//
+//   EXPONENTIAL CHARACTERIZATION:
+//
+//   SC-3a:   Exponential form F = e^{λx} satisfies F(0) = 1.
+//   SC-3b:   Exponential form satisfies additive law.
+//
+//   MULTIPLICATIVE COMPOSITION:
+//
+//   SC-4:    Multiplicative law + F(0) = 1 forces F ≡ 1
+//            (Branch A). This KILLS Branch B.
+//
+//   TRICHOTOMY:
+//
+//   SC-5:    λ = 0 gives Branch A within the additive family.
+//   SC-5a:   λ ≠ 0 gives Branch B (Ω ≠ 1 at x = 1).
+//
+// CENTRAL RESULT — THE TRICHOTOMY:
+//
+//   (i)   Additive composition → F = e^{λx}, one parameter λ.
+//         Dark matter question becomes: what is λ?
+//
+//   (ii)  Multiplicative composition → F ≡ 1 (Branch A forced).
+//         Dark matter fails at lensing.
+//
+//   (iii) No composition law → F is genuinely free.
+//         Empirical metrology determines F.
+//
+// WHAT THIS FILE DOES NOT DO:
+//
+//   It does not determine WHICH composition law (if any) the
+//   POT scale-selection mechanism satisfies. That requires
+//   examining the metric-coherence structure from Paper 3.
+//
+//   But it shows that the question is sharp: does scale
+//   selection compound additively, multiplicatively, or
+//   neither in x = Br/A?
+//
+// IF ADDITIVE:
+//
+//   The gravity program reduces to measuring ONE NUMBER λ.
+//   The metric representative is g_B = e^{2λBr/A} g_N.
+//   The lensing prediction is:
+//
+//     area distance ratio = e^{λBr/A}
+//
+//   with the SAME B already determined by rotation curves.
+//   This is falsifiable with a single well-measured system.
+//
+// =============================================================================

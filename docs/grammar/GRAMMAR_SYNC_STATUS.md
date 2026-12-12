@@ -1,9 +1,48 @@
 # Grammar Synchronization Status
 
-**Date:** February 13, 2026  
-**Status:** 🆕 v0.99 Released (Kinded Type Parameters - Documentation)
+**Date:** May 28, 2026  
+**Status:** 🆕 v1.00 Released (Full Convergence Audit)
 
-## Current Version: v0.99
+## Current Version: v1.00
+
+### What's New in v1.00
+
+**Full convergence audit against `kleis_parser.rs` (8295 lines).**
+This is the first version verified line-by-line against the actual parser implementation.
+
+Added:
+- Type ascription (`expr : Type`)
+- Tuple expressions `(a, b)` → `Pair(a, b)`
+- Product types (`A × B`)
+- Forall types (`∀(n : ℕ). Vector(n)`)
+- Dimension expressions in type arguments
+- Custom operators (30 Unicode symbols)
+- Named arguments `f(x = 1, y = 2)`
+- List patterns `[x, y, z]`
+- Set literals `{a, b, c}`
+- `->` as implication in expressions
+- `^T` / `^†` as postfix transpose/dagger
+- Generic annotations `@name(...)`
+- Kind annotations on type parameters
+- `verify` statements in implements
+- `where` clauses in implements
+- Chained quantifier groups `∀(x:ℝ)(y:ℤ).`
+- Symbolic let (no value) in example blocks
+- Optional `|` separator in match cases
+
+Removed (were documented but NOT in parser):
+- `match ... with` syntax (parser uses `{}`)
+- `when` guards (parser uses `if`)
+- `\\` lambda (parser uses `lambda`)
+- `@` as-pattern (parser uses `as`)
+- `supportsBlock`, `notationDecl`
+- placeholder `□`
+- field access `.` and indexing `[]`
+- `implies`, `iff` keywords
+- `≈` operator
+- prime `'` in identifiers
+
+## Previous Version: v0.99
 
 ### What's New in v0.99
 
@@ -100,17 +139,15 @@ example "complex arithmetic" {
 
 | File | Version | Last Updated | Status |
 |------|---------|--------------|--------|
-| `kleis_grammar_v099.md` | v0.99 | Feb 13, 2026 | ✅ Documented |
-| `kleis_grammar_v098.ebnf` | v0.98 | Jan 9, 2026 | ✅ Current (EBNF) |
-| `kleis_grammar_v098.md` | v0.98 | Jan 9, 2026 | ✅ Previous |
-| `kleis_grammar_v097.ebnf` | v0.97 | Jan 9, 2026 | ✅ Previous |
-| `kleis_grammar_v097.md` | v0.97 | Jan 9, 2026 | ✅ Previous |
-| `kleis_grammar_v096.ebnf` | v0.96 | Jan 1, 2026 | ✅ Previous |
-| `kleis_grammar_v096.md` | v0.96 | Jan 1, 2026 | ✅ Previous |
-| `kleis_grammar_v095.ebnf` | v0.95 | Dec 29, 2025 | ✅ Legacy |
-| `archive/kleis_grammar_v08.ebnf` | v0.8 | Dec 18, 2025 | ✅ Legacy |
-| `vscode-kleis/syntaxes/kleis.tmLanguage.json` | v0.98 | Jan 9, 2026 | ✅ Synced |
-| `docs/grammar/kleis.tmLanguage.json` | v0.98 | Jan 9, 2026 | ✅ Synced |
+| `kleis_grammar_v100.ebnf` | v1.00 | May 28, 2026 | ✅ Current (EBNF) |
+| `docs/manual/src/appendix/grammar.md` | v1.00 | May 28, 2026 | ✅ Current (annotated) |
+| `vscode-kleis/syntaxes/kleis.tmLanguage.json` | v1.00 | May 28, 2026 | ✅ Synced |
+| `kleis_grammar_v099.md` | v0.99 | Feb 13, 2026 | Previous |
+| `kleis_grammar_v098.ebnf` | v0.98 | Jan 9, 2026 | Previous |
+| `kleis_grammar_v098.md` | v0.98 | Jan 9, 2026 | Previous |
+| `kleis_grammar_v097.ebnf` | v0.97 | Jan 9, 2026 | Legacy |
+| `kleis_grammar_v096.ebnf` | v0.96 | Jan 1, 2026 | Legacy |
+| `kleis_grammar_v095.ebnf` | v0.95 | Dec 29, 2025 | Legacy |
 
 ---
 
@@ -348,22 +385,19 @@ implements Ring(ℤ) {
 
 ## Maintenance
 
-**Going forward:**
-- ✅ Update EBNF first (it's the reference)
-- ✅ Sync G4 immediately (don't wait 2 days!)
-- ✅ Update this status file
-- ✅ Test both grammars with same input
+**Going forward (v1.00+):**
+- ✅ `docs/grammar/kleis_grammar_v100.ebnf` is the formal EBNF reference
+- ✅ `docs/manual/src/appendix/grammar.md` is the annotated reference with examples
+- ✅ `vscode-kleis/syntaxes/kleis.tmLanguage.json` is the TextMate grammar for syntax highlighting
+- ✅ After parser changes, update all three files
 
 **Checklist for grammar changes:**
-1. [ ] Update `kleis_grammar_vXX.ebnf` (create new version)
-2. [ ] Update `Kleis_vXX.g4` with same changes (create new version)
-3. [ ] Create `kleis_grammar_vXX.md` documentation
-4. [ ] Update version/date in all files
-5. [ ] Sync to `vscode-kleis/docs/grammar/`
-6. [ ] Update this GRAMMAR_SYNC_STATUS.md
-7. [ ] Test with parser implementation
-8. [ ] Run quality gates (fmt, clippy, test)
-9. [ ] Commit all files together
+1. [ ] Update `docs/grammar/kleis_grammar_v100.ebnf`
+2. [ ] Update `docs/manual/src/appendix/grammar.md`
+3. [ ] Update `vscode-kleis/syntaxes/kleis.tmLanguage.json` (if new tokens/operators)
+4. [ ] Update this GRAMMAR_SYNC_STATUS.md
+5. [ ] Run quality gates (fmt, clippy, test, pre-push)
+6. [ ] Commit all files together
 
 ---
 
@@ -442,5 +476,5 @@ implements Ring(ℤ) {
 
 ---
 
-**Status:** ✅ v0.98 - All grammars synchronized (Jan 9, 2026)
+**Status:** ✅ v1.00 - All grammars synchronized (May 28, 2026)
 

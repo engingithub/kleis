@@ -1,5 +1,8 @@
 # Kleis Type System - Design Specification
 
+> **Working-tree status — 2026-12-11:** The design remains the intended architecture. Current bit-vector inference is partial and does not yet reject every concrete width mismatch.
+> See [current implementation and validation status](../development/CURRENT_STATUS.md).
+
 ## Status
 **Draft** - Foundation for evaluation and polymorphic dispatch
 

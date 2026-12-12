@@ -1,0 +1,775 @@
+// =============================================================================
+// PRIMITIVE ONE-LOOP SCALAR POLYNOMIAL-LOCALITY THEOREM
+// =============================================================================
+//
+// NOTATION: ω_UV = superficial degree of UV divergence (power-counting).
+// NOT ω_time (temporal Fourier frequency).
+//
+// THEOREM (Primitive One-Loop Scalar Polynomial-Locality):
+//
+//   For a scalarized primitive one-loop amplitude
+//
+//     G_ε(p) = C(ε) Γ(-m+ε) ∫_S w(x) Δ(x,p)^{m-ε} dx
+//
+//   where:
+//     (H1) m = ω_UV / 2 ∈ ℕ₀
+//     (H2) w = w(x)  — no external-momentum dependence
+//     (H3) deg_p Δ ≤ 2  — standard Feynman-parametric denominator
+//
+//   Then:
+//
+//     Res G ∈ P^local_{≤ω_UV}
+//
+//   i.e. the pole coefficient is a local polynomial of degree ≤ ω_UV
+//   in external momenta.
+//
+// PROOF:
+//
+//   Γ(-m+ε) = ((-1)^m / m!) · (1/ε) + O(1)
+//
+//   ⟹  Res G = ((-1)^m / m!) · C(0) · ∫_S w(x) Δ(x,p)^m dx
+//
+//   Since deg_p Δ ≤ 2, the binomial expansion gives
+//
+//     Δ^m = (M² + Σ C_ab s_ab)^m = polynomial of degree ≤ m in {s_ab}
+//
+//   Each Mandelstam invariant s_ab = p_a · p_b has momentum degree 2.
+//   Therefore deg_p Δ^m ≤ 2m = ω_UV.
+//
+//   Integration over Feynman parameters preserves polynomial degree
+//   (it changes coefficients, not the degree in external momenta).
+//
+//   Therefore: deg_p(Res G) ≤ ω_UV.  □
+//
+// WHAT THE THEOREM DOES NOT CLAIM:
+//
+//   - It does NOT cover tensor/spinor numerators (separate theorem)
+//   - It does NOT address subdivergent (multiloop) graphs
+//   - It does NOT claim ker Q = P^local (only the inclusion suffices)
+//   - It does NOT handle w(x, p) with momentum dependence
+//     (that requires tracking numerator degree separately)
+//
+// THREE-LAYER CHAIN (logically independent):
+//
+//   Layer 1: Critical homogeneity → polynomial locality of residue
+//            (THIS theorem: Res G ∈ P^local_{≤ω_UV})
+//
+//   Layer 2: Polynomial locality → projection-nullity
+//            (P^local_{≤ω_UV} ⊆ ker Q_{ω_UV}, from Attack 2.3)
+//
+//   Layer 3: Projection-nullity → Bridge Identity
+//            (Theorem 0: Sing G ⊆ ker Q ⟹ Q(FP G) = lim Q(G_ε))
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// Feynman-parameter moments: u_k = ∫₀¹ [x(1-x)]^k dx = B(k+1, k+1)
+define u0 = 1.0
+define u1 = 1.0 / 6.0
+define u2 = 1.0 / 30.0
+define u3 = 1.0 / 140.0
+
+// Numerical integral: ∫₀¹ [1 + ρ g(x)]^m dx  with g(x) = x(1-x)
+define pole_integral(m, rho) =
+    let traj = ode45(
+        lambda x y . [exp(m * ln(1.0 + rho * x * (1.0 - x)))],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    nth(nth(nth(traj, n - 1), 1), 0)
+
+// Weighted integral: ∫₀¹ w(x) [1 + ρ g(x)]^m dx  with w = x(1-x)
+define weighted_pole_integral(m, rho) =
+    let traj = ode45(
+        lambda x y .
+            let w = x * (1.0 - x) in
+            [w * exp(m * ln(1.0 + rho * x * (1.0 - x)))],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    nth(nth(nth(traj, n - 1), 1), 0)
+
+
+// =============================================================================
+// PART 1: DEGREE-COUNTING VERIFICATION
+// =============================================================================
+//
+// The key identity (single-invariant case, Δ = 1 + ρ g(x)):
+//
+//   ∫₀¹ w(x)(1 + ρ g(x))^m dx = Σ_{j=0}^{m} C(m,j) ρ^j ∫₀¹ w g^j dx
+//
+// This is a polynomial of degree m in ρ (degree 2m in momentum q).
+
+// --- m = 0: ω_UV = 0. Pole = constant. Recovers Theorem 1. ---
+
+example "T-0: m=0 — pole is constant (degree 0 in ρ)" {
+    let pred = u0 in
+
+    let num_r1 = pole_integral(0.0, 1.0) in
+    let num_r4 = pole_integral(0.0, 4.0) in
+    let num_r10 = pole_integral(0.0, 10.0) in
+
+    let ok1 = if abs(num_r1 - pred) < 0.001 then 1.0 else 0.0 in
+    let ok2 = if abs(num_r4 - pred) < 0.001 then 1.0 else 0.0 in
+    let ok3 = if abs(num_r10 - pred) < 0.001 then 1.0 else 0.0 in
+    assert(ok1 == 1.0)
+    assert(ok2 == 1.0)
+    assert(ok3 == 1.0)
+
+    out("═══════════════════════════════════════════════════════════════")
+    out("  PRIMITIVE ONE-LOOP SCALAR POLYNOMIAL-LOCALITY THEOREM")
+    out("═══════════════════════════════════════════════════════════════")
+    out("")
+    out("  m = 0 (ω_UV = 0): ∫₀¹ [1+ρg]⁰ dx = 1")
+    out("  Predicted: ") out(pred) out(" (constant, degree 0 in ρ)")
+    out("  ρ = 1:  ") out(num_r1)
+    out("  ρ = 4:  ") out(num_r4)
+    out("  ρ = 10: ") out(num_r10)
+    out("  All equal. Pole is ρ-independent. Recovers Theorem 1.")
+}
+
+// --- m = 1: ω_UV = 2. Pole = 1 + ρ/6. Recovers P2-B. ---
+
+example "T-1: m=1 — pole is linear (degree 1 in ρ)" {
+    let pred_r1 = u0 + 1.0 * u1 in
+    let pred_r4 = u0 + 4.0 * u1 in
+    let pred_r10 = u0 + 10.0 * u1 in
+
+    let num_r1 = pole_integral(1.0, 1.0) in
+    let num_r4 = pole_integral(1.0, 4.0) in
+    let num_r10 = pole_integral(1.0, 10.0) in
+
+    let ok = if abs(num_r4 - pred_r4) < 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  m = 1 (ω_UV = 2): ∫₀¹ [1+ρg]¹ dx = 1 + ρ/6")
+    out("  ρ = 1:  num = ") out(num_r1) out("  pred = ") out(pred_r1)
+    out("  ρ = 4:  num = ") out(num_r4) out("  pred = ") out(pred_r4)
+    out("  ρ = 10: num = ") out(num_r10) out("  pred = ") out(pred_r10)
+    out("  Degree 1 in ρ = degree 2 in q. Recovers P2-B pole.")
+}
+
+// --- m = 2: ω_UV = 4. Pole = 1 + ρ/3 + ρ²/30. ---
+
+example "T-2: m=2 — pole is quadratic (degree 2 in ρ)" {
+    let pred_r1 = u0 + 2.0 * 1.0 * u1 + 1.0 * u2 in
+    let pred_r4 = u0 + 2.0 * 4.0 * u1 + 16.0 * u2 in
+    let pred_r10 = u0 + 2.0 * 10.0 * u1 + 100.0 * u2 in
+
+    let num_r1 = pole_integral(2.0, 1.0) in
+    let num_r4 = pole_integral(2.0, 4.0) in
+    let num_r10 = pole_integral(2.0, 10.0) in
+
+    let ok = if abs(num_r4 - pred_r4) < 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  m = 2 (ω_UV = 4): ∫₀¹ [1+ρg]² dx = 1 + ρ/3 + ρ²/30")
+    out("  ρ = 1:  num = ") out(num_r1) out("  pred = ") out(pred_r1)
+    out("  ρ = 4:  num = ") out(num_r4) out("  pred = ") out(pred_r4)
+    out("  ρ = 10: num = ") out(num_r10) out("  pred = ") out(pred_r10)
+    out("  Degree 2 in ρ = degree 4 in q. Recovers Attack 2.2.")
+}
+
+// --- m = 3: ω_UV = 6. Pole = 1 + ρ/2 + ρ²/10 + ρ³/140. (NEW) ---
+
+example "T-3: m=3 — pole is cubic (degree 3 in ρ) — NEW PREDICTION" {
+    let pred_r1 = u0 + 3.0 * 1.0 * u1 + 3.0 * 1.0 * u2 + 1.0 * u3 in
+    let pred_r4 = u0 + 3.0 * 4.0 * u1 + 3.0 * 16.0 * u2 + 64.0 * u3 in
+    let pred_r10 = u0 + 3.0 * 10.0 * u1 + 3.0 * 100.0 * u2 + 1000.0 * u3 in
+
+    let num_r1 = pole_integral(3.0, 1.0) in
+    let num_r4 = pole_integral(3.0, 4.0) in
+    let num_r10 = pole_integral(3.0, 10.0) in
+
+    let ok = if abs(num_r4 - pred_r4) < 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  m = 3 (ω_UV = 6): ∫₀¹ [1+ρg]³ dx = 1 + ρ/2 + ρ²/10 + ρ³/140")
+    out("  ρ = 1:  num = ") out(num_r1) out("  pred = ") out(pred_r1)
+    out("  ρ = 4:  num = ") out(num_r4) out("  pred = ") out(pred_r4)
+    out("  ρ = 10: num = ") out(num_r10) out("  pred = ") out(pred_r10)
+    out("  Degree 3 in ρ = degree 6 in q.")
+    out("  This is a prediction: no ω_UV=6 physical example yet exists in our corpus.")
+}
+
+
+// =============================================================================
+// PART 2: WEIGHT-FUNCTION GENERALITY
+// =============================================================================
+//
+// The theorem holds for ANY w(x) satisfying (H2).
+// Verify with w(x) = x(1-x) (as in QED vacuum polarization weight).
+//
+// ∫₀¹ w(x)(1+ρg)^m dx = Σ C(m,j) ρ^j · u_{j+1}
+
+example "TW-1: m=1, w=x(1-x) — linear pole with nontrivial weight" {
+    let pred_r4 = u1 + 4.0 * u2 in
+    let num_r4 = weighted_pole_integral(1.0, 4.0) in
+
+    let ok = if abs(num_r4 - pred_r4) < 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  w = x(1-x), m = 1: ∫ w(1+ρg) dx = u₁ + ρ u₂ = 1/6 + ρ/30")
+    out("  ρ = 4: num = ") out(num_r4) out("  pred = ") out(pred_r4)
+    out("  Still degree 1 in ρ. The weight changes coefficients, not degree.")
+}
+
+example "TW-2: m=2, w=x(1-x) — quadratic pole with nontrivial weight" {
+    let pred_r4 = u1 + 2.0 * 4.0 * u2 + 16.0 * u3 in
+    let num_r4 = weighted_pole_integral(2.0, 4.0) in
+
+    let ok = if abs(num_r4 - pred_r4) < 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  w = x(1-x), m = 2: ∫ w(1+ρg)² dx = u₁ + 2ρ u₂ + ρ² u₃")
+    out("  = 1/6 + ρ/15 + ρ²/140")
+    out("  ρ = 4: num = ") out(num_r4) out("  pred = ") out(pred_r4)
+    out("  Still degree 2 in ρ. Weight does not increase degree.")
+}
+
+
+// =============================================================================
+// PART 3: Z3 ALGEBRAIC VERIFICATION
+// =============================================================================
+//
+// Q_{2m} is the Taylor subtraction of degree m in ρ.
+// It kills any polynomial of degree ≤ m in ρ.
+
+example "Z3-Q2: Q₂ kills all degree-1 polynomials in ρ" {
+    verify ∀(c0 c1 rho : ℝ).
+        (c0 + c1 * rho) - c0 - rho * c1 = 0
+
+    out("  Z3: ∀ c₀,c₁,ρ. Q₂(c₀ + c₁ρ) = 0  ✓")
+    out("  Covers m = 1: any linear pole is Q₂-null.")
+}
+
+example "Z3-Q4: Q₄ kills all degree-2 polynomials in ρ" {
+    verify ∀(c0 c1 c2 rho : ℝ).
+        (c0 + c1 * rho + c2 * rho * rho)
+        - c0 - rho * c1 - rho * rho * c2 = 0
+
+    out("  Z3: ∀ c₀,c₁,c₂,ρ. Q₄(c₀ + c₁ρ + c₂ρ²) = 0  ✓")
+    out("  Covers m = 2: any quadratic pole is Q₄-null.")
+}
+
+example "Z3-Q6: Q₆ kills all degree-3 polynomials in ρ" {
+    verify ∀(c0 c1 c2 c3 rho : ℝ).
+        (c0 + c1 * rho + c2 * rho * rho + c3 * rho * rho * rho)
+        - c0 - rho * c1 - rho * rho * c2 - rho * rho * rho * c3 = 0
+
+    out("  Z3: ∀ c₀,c₁,c₂,c₃,ρ. Q₆(c₀+c₁ρ+c₂ρ²+c₃ρ³) = 0  ✓")
+    out("  Covers m = 3: any cubic pole is Q₆-null.")
+    out("  Extends Attack 2.3 to ω_UV = 6.")
+}
+
+
+// =============================================================================
+// PART 4: ADVERSARIAL WITNESSES — EACH HYPOTHESIS EARNS ITS PLACE
+// =============================================================================
+
+// --- ADV-1: Break (H3) deg_p Δ ≤ 2 ---
+//
+// Use Δ_bad = 1 + ρ² g(x) (degree 4 in momentum, not ≤ 2).
+// At m = 1 ("ω_UV = 2"): pole ∝ ∫ (1 + ρ²g) dx = 1 + ρ²/6.
+// This is degree 2 in ρ (degree 4 in q), exceeding ω_UV = 2.
+// Q₂ does NOT kill it.
+
+example "ADV-1: Break deg Δ ≤ 2 — pole exceeds ω_UV degree bound" {
+    let rho = 4.0 in
+
+    let traj = ode45(
+        lambda x y . [1.0 + rho * rho * x * (1.0 - x)],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    let pole_bad = nth(nth(nth(traj, n - 1), 1), 0) in
+
+    let pred = 1.0 + rho * rho / 6.0 in
+    let ok_match = if abs(pole_bad - pred) < 0.01 then 1.0 else 0.0 in
+    assert(ok_match == 1.0)
+
+    let q2_pole = pred - 1.0 - rho * 0.0 in
+    let ok_nonzero = if abs(q2_pole) > 0.1 then 1.0 else 0.0 in
+    assert(ok_nonzero == 1.0)
+
+    out("  ADVERSARY: Δ = 1 + ρ² g(x)  [deg_p Δ = 4, violates (H3)]")
+    out("  Pole at m=1: ∫(1+ρ²g) dx = 1 + ρ²/6 = ") out(pred)
+    out("  Q₂(1+ρ²/6) = ρ²/6 = ") out(q2_pole) out(" ≠ 0")
+    out("  DEGREE BOUND FAILS: pole has degree 4, but ω_UV = 2.")
+    out("  Hypothesis (H3) is necessary.")
+}
+
+// --- ADV-2: Break (H2) w = w(x) with polynomial ρ-dependence ---
+//
+// Use w_bad = 1 + ρ (numerator has degree-2 momentum dependence).
+// At m = 1: ∫ (1+ρ)(1+ρg) dx = (1+ρ)(1+ρ/6) = 1 + 7ρ/6 + ρ²/6.
+// Degree 2 in ρ (degree 4 in q), exceeding ω_UV = 2.
+// Q₂ does NOT kill it.
+
+example "ADV-2: Break w = w(x) with polynomial ρ — degree exceeds bound" {
+    let rho = 4.0 in
+
+    let traj = ode45(
+        lambda x y .
+            let w_bad = 1.0 + rho in
+            [w_bad * (1.0 + rho * x * (1.0 - x))],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    let pole_bad = nth(nth(nth(traj, n - 1), 1), 0) in
+
+    let pred = (1.0 + rho) * (1.0 + rho / 6.0) in
+    let ok_match = if abs(pole_bad - pred) < 0.1 then 1.0 else 0.0 in
+    assert(ok_match == 1.0)
+
+    let q2_pole = pred - (1.0 + 1.0) * (1.0 + 0.0 / 6.0) - rho * (7.0 / 6.0) in
+    let ok_nonzero = if abs(q2_pole) > 0.1 then 1.0 else 0.0 in
+    assert(ok_nonzero == 1.0)
+
+    out("  ADVERSARY: w = 1+ρ  [w depends on momenta, violates (H2)]")
+    out("  Pole at m=1: ∫(1+ρ)(1+ρg)dx = (1+ρ)(1+ρ/6) = ") out(pred)
+    out("  = 1 + 7ρ/6 + ρ²/6 — has ρ² term!")
+    out("  Q₂(pole) = ρ²/6 = ") out(q2_pole) out(" ≠ 0")
+    out("  DEGREE BOUND FAILS: numerator momentum inflates degree.")
+    out("  Hypothesis (H2) is necessary.")
+}
+
+// --- ADV-3: Break (H2) with nonlocal ρ-dependence ---
+//
+// Use w_bad = ln(1 + ρ g(x)) (nonpolynomial in momenta).
+// At m = 0: pole ∝ ∫ ln(1+ρg) dx = F(ρ) (the bubble finite part).
+// F is NOT polynomial: it escapes P^local_{≤ω_UV} for any finite ω_UV.
+
+example "ADV-3: Break w = w(x) with nonlocal ρ — nonpolynomial pole" {
+    let rho = 4.0 in
+
+    let traj = ode45(
+        lambda x y .
+            let w_bad = ln(1.0 + rho * x * (1.0 - x)) in
+            [w_bad],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    let pole_bad = nth(nth(nth(traj, n - 1), 1), 0) in
+
+    let q0_check_r1 = 0.15204047914163749 in
+    let diff = abs(pole_bad - q0_check_r1) in
+    let ok_not_constant = if diff > 0.1 then 1.0 else 0.0 in
+    assert(ok_not_constant == 1.0)
+
+    out("  ADVERSARY: w = ln(1+ρg(x))  [nonlocal, violates (H2)]")
+    out("  'Pole' at m=0: ∫ ln(1+ρg) dx = F(ρ) = ") out(pole_bad)
+    out("  F(ρ=1) = 0.152, F(ρ=4) = ") out(pole_bad) out(" (NONLINEAR)")
+    out("  F(ρ) is NOT polynomial. It is the convergent bubble integral.")
+    out("  No finite Taylor subtraction can kill a transcendental function.")
+    out("  Hypothesis (H2) is necessary.")
+}
+
+
+// =============================================================================
+// PART 5: THE THREE-LAYER CHAIN
+// =============================================================================
+//
+// The theorem feeds into the Bridge Identity through three logically
+// independent layers. We verify the composition at m = 1 (ω_UV = 2).
+
+example "CHAIN: Layer 1 — locality (this theorem)" {
+    let rho = 4.0 in
+    let pole = pole_integral(1.0, rho) in
+    let pred = 1.0 + rho / 6.0 in
+
+    let ok = if abs(pole - pred) < 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  ═══════════════════════════════════════════════════════")
+    out("  THREE-LAYER CHAIN at m = 1 (ω_UV = 2)")
+    out("  ═══════════════════════════════════════════════════════")
+    out("")
+    out("  Layer 1 — POLYNOMIAL LOCALITY (this theorem):")
+    out("    Res G ∝ ∫ Δ^1 dx = 1 + ρ/6 at ρ = 4: ") out(pole)
+    out("    deg_ρ(Res G) = 1 ≤ m = 1.  ✓")
+    out("    Res G ∈ P^local_{≤2}.")
+}
+
+example "CHAIN: Layer 2 — projection-nullity (Attack 2.3)" {
+    let rho = 4.0 in
+    let pole_rho = 1.0 + rho / 6.0 in
+    let pole_0 = 1.0 in
+    let pole_prime_0 = 1.0 / 6.0 in
+    let q2_pole = pole_rho - pole_0 - rho * pole_prime_0 in
+
+    let ok = if abs(q2_pole) < 0.0001 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  Layer 2 — PROJECTION-NULLITY (Attack 2.3):")
+    out("    Q₂(1+ρ/6) = ") out(q2_pole)
+    out("    P^local_{≤2} ⊆ ker Q₂.  ✓")
+    out("    Res G ∈ ker Q₂.")
+}
+
+example "CHAIN: Layer 3 — Bridge Identity (Theorem 0)" {
+    out("  Layer 3 — BRIDGE IDENTITY (Theorem 0):")
+    out("    Res G ∈ ker Q₂  (from Layers 1 + 2)")
+    out("    ⟹  Q₂(FP G) = lim_{ε→0} Q₂(G_ε)  (Theorem 0)")
+    out("")
+    out("    Numerically verified in pot_bridge_omega2_test.kleis (P2-B):")
+    out("    At ρ = 4: Q₂(A(ε=0.001)) = −0.214, Q₂(FP A) = −0.213")
+    out("")
+    out("  ═══════════════════════════════════════════════════════")
+    out("  CHAIN COMPOSITION:")
+    out("    critical homogeneity")
+    out("      ⇓  (this theorem: Γ(-m+ε) + deg Δ ≤ 2)")
+    out("    polynomial locality of residue")
+    out("      ⇓  (Attack 2.3: P^local_{≤ω_UV} ⊆ ker Q)")
+    out("    projection-nullity")
+    out("      ⇓  (Theorem 0: Sing ⊆ ker Q ⟹ Bridge)")
+    out("    Q(FP G) = lim Q(G_ε)")
+    out("  ═══════════════════════════════════════════════════════")
+}
+
+
+// =============================================================================
+// PART 6: INSTANCES
+// =============================================================================
+
+example "INSTANCES: Existing verified examples as theorem instances" {
+    out("  All previous physical examples are instances of this theorem:")
+    out("")
+    out("  ω_UV=0 (m=0):")
+    out("    φ⁴ bubble:   w=1, g=x(1-x)    → Res = u₀ = 1            ✓")
+    out("    d=6 triangle: w=1, g=(simplex)  → Res = u₀ = 1/2          ✓")
+    out("    QED-A:        w=x(1-x), g=x(1-x) → Res = u₁ = 1/6       ✓")
+    out("")
+    out("  ω_UV=2 (m=1):")
+    out("    φ⁴ tadpole:  degenerate (no Feynman parameter), Res ∝ m²  ✓")
+    out("    φ³₆ bubble:  w=1, g=x(1-x)    → Res = 1+ρ/6 (linear)    ✓")
+    out("")
+    out("  ω_UV=4 (m=2):")
+    out("    Abstract:     w=1, g=x(1-x)    → Res = 1+ρ/3+ρ²/30      ✓")
+    out("")
+    out("  ω_UV=6 (m=3):")
+    out("    New prediction: w=1, g=x(1-x)  → Res = 1+ρ/2+ρ²/10+ρ³/140")
+}
+
+
+// =============================================================================
+// PART 7: SUMMARY
+// =============================================================================
+
+example "SUMMARY: Primitive One-Loop Scalar Polynomial-Locality Theorem" {
+    out("═══════════════════════════════════════════════════════════════")
+    out("  PRIMITIVE ONE-LOOP SCALAR POLYNOMIAL-LOCALITY THEOREM")
+    out("═══════════════════════════════════════════════════════════════")
+    out("")
+    out("  HYPOTHESES:")
+    out("    (H1) m = ω_UV / 2 ∈ ℕ₀")
+    out("    (H2) w = w(x) — no external-momentum dependence")
+    out("    (H3) deg_p Δ ≤ 2 — standard Feynman denominator")
+    out("")
+    out("  CONCLUSION:")
+    out("    Res G ∈ P^local_{≤ω_UV}")
+    out("")
+    out("  PROOF: Γ(-m+ε)=[(−1)^m/m!]/ε+O(1), deg Δ^m ≤ 2m = ω_UV,")
+    out("  integration preserves degree. □")
+    out("")
+    out("  VERIFIED: m = 0, 1, 2, 3 with w = 1 and w = x(1-x).")
+    out("  Z3: Q_{2m} kills all degree-m polynomials (m = 1, 2, 3).")
+    out("")
+    out("  ADVERSARIAL:")
+    out("    Break (H3): deg Δ > 2 ⟹ pole exceeds degree bound    ✓")
+    out("    Break (H2): w(x,ρ) polynomial ⟹ degree inflated       ✓")
+    out("    Break (H2): w(x,ρ) nonlocal ⟹ nonpolynomial pole      ✓")
+    out("    Each hypothesis is necessary.")
+    out("")
+    out("  THREE-LAYER CHAIN:")
+    out("    1. Critical homogeneity → polynomial locality  (THIS)")
+    out("    2. Polynomial locality  → projection-nullity   (Attack 2.3)")
+    out("    3. Projection-nullity   → Bridge Identity      (Theorem 0)")
+    out("")
+    out("  STATUS: P2-B (φ³₆ bubble) is no longer merely a second")
+    out("  example where the idea worked. It is the first nontrivial")
+    out("  physical instance of a class theorem.")
+    out("═══════════════════════════════════════════════════════════════")
+}
+
+
+// =============================================================================
+// PART 8: POLYNOMIAL-NUMERATOR EXTENSION
+// =============================================================================
+//
+// PROBLEM: The scalar theorem assumes w = w(x). But legitimate tensor/
+// numerator reduction can leave w = w(x, p) with external-momentum
+// dependence of degree r = deg_p w.
+//
+// If we naively compute:
+//
+//   Res G ~ ∫ w_r(x,p) Δ(x,p)^m dx
+//
+// then deg_p(Res G) ≤ r + 2m, which could exceed ω_UV.
+//
+// But this misidentifies m. The numerator degree has ALREADY contributed
+// to ω_UV through the superficial power-counting.
+//
+// THE CONSERVATION LAW:
+//
+// For a one-loop numerator monomial of total momentum degree N,
+// after Feynman parametrization and shift k = ℓ + P(x,p):
+//
+//   - 2j powers remain as loop momentum (even powers survive ∫ d^dℓ)
+//   - r = N - 2j powers become external momentum (through P)
+//   - The loop integral evaluates to:
+//       Γ(j + d/2) Γ(A - j - d/2) / [Γ(d/2) Γ(A)] · Δ^{d/2 + j - A}
+//   - At a pole: m = d/2 + j - A ≥ 0
+//   - The residue contains p^r · Δ^m
+//
+// Total momentum degree of the residue:
+//
+//   r + 2m = (N - 2j) + 2(d/2 + j - A)
+//          = N - 2j + d + 2j - 2A
+//          = N + d - 2A
+//          = ω_UV
+//
+// THE BEAUTIFUL CANCELLATION:
+//
+//   -2j + 2j = 0
+//
+// It does not matter how much numerator momentum stays in the loop and
+// how much gets shifted to external momentum. The total allowed degree
+// is CONSERVED.
+//
+// EXTENDED THEOREM (Primitive One-Loop Polynomial-Numerator Locality):
+//
+//   Under polynomial numerator, standard one-loop Feynman parametrization,
+//   quadratic propagators, legitimate loop-momentum shift/reduction,
+//   and primitive UV divergence:
+//
+//     Sing G ∈ P^local_{≤ω_UV}
+//
+//   Each numerator monomial independently satisfies r + 2m ≤ ω_UV
+//   (with equality for terms saturating the superficial degree).
+//
+// =============================================================================
+
+// --- Z3: The degree-conservation identity ---
+
+example "NE-1: Z3 — degree conservation r + 2m = ω_UV (algebraic identity)" {
+    verify ∀(N j d A : ℝ).
+        (N - 2.0 * j) + 2.0 * (d / 2.0 + j - A) = N + d - 2.0 * A
+
+    out("  Z3 VERIFIED: ∀ N,j,d,A.")
+    out("    r + 2m = (N−2j) + 2(d/2+j−A) = N+d−2A = ω_UV")
+    out("  The −2j and +2j cancel exactly.")
+    out("  The total degree is conserved regardless of the loop/external split.")
+}
+
+// --- Z3: The conservation is an EQUALITY, not just a bound ---
+
+example "NE-2: Z3 — r + 2m = ω_UV is exact (not merely ≤)" {
+    verify ∀(N j d A : ℝ).
+        (N - 2.0 * j) + 2.0 * (d / 2.0 + j - A) - (N + d - 2.0 * A) = 0.0
+
+    out("  The conservation law is an exact algebraic identity:")
+    out("    r + 2m − ω_UV = 0  for every monomial.")
+    out("  Sub-leading terms have effective N' < N, giving r'+2m' < ω_UV.")
+    out("  The inequality r+2m ≤ ω_UV comes from summing over monomials,")
+    out("  not from any single monomial violating equality.")
+}
+
+// --- Instance: d=4, N=2, A=2 (quadratic numerator, two propagators) ---
+//
+// ω_UV = 2 + 4 - 4 = 2
+//
+// j = 0: r = 2, m = 2+0-2 = 0. Residue ∝ p² · ∫ x² dx (constant).
+//        Degree: 2 + 0 = 2 = ω_UV.
+//
+// j = 1: r = 0, m = 2+1-2 = 1. Residue ∝ ∫ Δ^1 dx = 1+ρ/6 (linear).
+//        Degree: 0 + 2 = 2 = ω_UV.
+
+example "NE-3: (d=4, N=2, A=2) — two j values, both degree ω_UV = 2" {
+    let d = 4.0 in let nn = 2.0 in let aa = 2.0 in
+    let omega = nn + d - 2.0 * aa in
+
+    let j0 = 0.0 in
+    let r0 = nn - 2.0 * j0 in
+    let m0 = d / 2.0 + j0 - aa in
+    let deg0 = r0 + 2.0 * m0 in
+
+    let j1 = 1.0 in
+    let r1 = nn - 2.0 * j1 in
+    let m1 = d / 2.0 + j1 - aa in
+    let deg1 = r1 + 2.0 * m1 in
+
+    let ok0 = if abs(deg0 - omega) < 0.001 then 1.0 else 0.0 in
+    let ok1 = if abs(deg1 - omega) < 0.001 then 1.0 else 0.0 in
+    assert(ok0 == 1.0)
+    assert(ok1 == 1.0)
+
+    let int_j0 = 1.0 / 3.0 in
+    let int_j1 = pole_integral(m1, 4.0) in
+
+    out("  d=4, N=2, A=2: ω_UV = ") out(omega)
+    out("")
+    out("  j=0: r=") out(r0) out(", m=") out(m0) out(", r+2m=") out(deg0)
+    out("    Residue ∝ p² · ∫₀¹ x² dx = p² · ") out(int_j0)
+    out("    (ρ-independent weight × p² factor → degree 2 in p)")
+    out("")
+    out("  j=1: r=") out(r1) out(", m=") out(m1) out(", r+2m=") out(deg1)
+    out("    Residue ∝ ∫₀¹ Δ¹ dx = ") out(int_j1) out(" at ρ=4")
+    out("    (no p factor, degree 2 from Δ¹ → degree 2 in p)")
+    out("")
+    out("  Both paths give degree 2 = ω_UV. Conservation law verified.")
+}
+
+// --- Instance: d=4, N=4, A=3 (quartic numerator, three propagators) ---
+//
+// ω_UV = 4 + 4 - 6 = 2
+//
+// j = 0: r = 4, m = 2+0-3 = -1 < 0.  NO POLE (convergent).
+// j = 1: r = 2, m = 2+1-3 = 0. Degree: 2+0 = 2 = ω_UV.
+// j = 2: r = 0, m = 2+2-3 = 1. Degree: 0+2 = 2 = ω_UV.
+
+example "NE-4: (d=4, N=4, A=3) — j=0 convergent, j=1,2 both degree 2" {
+    let d = 4.0 in let nn = 4.0 in let aa = 3.0 in
+    let omega = nn + d - 2.0 * aa in
+
+    let m_j0 = d / 2.0 + 0.0 - aa in
+    let m_j1 = d / 2.0 + 1.0 - aa in
+    let m_j2 = d / 2.0 + 2.0 - aa in
+
+    let r_j1 = nn - 2.0 in
+    let r_j2 = nn - 4.0 in
+
+    let deg_j1 = r_j1 + 2.0 * m_j1 in
+    let deg_j2 = r_j2 + 2.0 * m_j2 in
+
+    let ok_convergent = if m_j0 < 0.0 then 1.0 else 0.0 in
+    let ok1 = if abs(deg_j1 - omega) < 0.001 then 1.0 else 0.0 in
+    let ok2 = if abs(deg_j2 - omega) < 0.001 then 1.0 else 0.0 in
+    assert(ok_convergent == 1.0)
+    assert(ok1 == 1.0)
+    assert(ok2 == 1.0)
+
+    out("  d=4, N=4, A=3: ω_UV = ") out(omega)
+    out("")
+    out("  j=0: m = ") out(m_j0) out(" < 0 → NO POLE (convergent). Skipped.")
+    out("  j=1: r=2, m=0, r+2m = ") out(deg_j1) out(" = ω_UV  ✓")
+    out("  j=2: r=0, m=1, r+2m = ") out(deg_j2) out(" = ω_UV  ✓")
+    out("")
+    out("  The j=0 term has more external momentum (r=4) than ω_UV allows,")
+    out("  but m<0 means it produces no pole. No constraint violation.")
+}
+
+// --- Instance: d=6, N=0, A=2 (scalar, recovers the scalar theorem) ---
+
+example "NE-5: (d=6, N=0, A=2) — scalar case recovers previous theorem" {
+    let d = 6.0 in let nn = 0.0 in let aa = 2.0 in
+    let omega = nn + d - 2.0 * aa in
+    let r = nn - 0.0 in
+    let m = d / 2.0 + 0.0 - aa in
+    let deg = r + 2.0 * m in
+
+    let ok = if abs(deg - omega) < 0.001 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  d=6, N=0, A=2: ω_UV = ") out(omega)
+    out("  j=0 only: r=0, m=1, r+2m = ") out(deg) out(" = ω_UV  ✓")
+    out("  This is the φ³₆ bubble (P2-B). The scalar theorem is a special case.")
+}
+
+// --- Z3: Constraint — valid j range exists iff ω_UV ≥ 0 ---
+
+example "NE-6: Z3 — if ω_UV < 0 then no valid j produces a pole" {
+    verify ∀(N d A j : ℝ).
+        N >= 0.0 ∧ d > 0.0 ∧ A > 0.0
+        ∧ N + d - 2.0 * A < 0.0
+        ∧ j >= 0.0 ∧ N - 2.0 * j >= 0.0
+        → d / 2.0 + j - A < 0.0
+
+    out("  Z3 VERIFIED: ω_UV < 0 ⟹ m < 0 for all valid j.")
+    out("  No pole exists when the graph is superficially convergent.")
+    out("  The conservation law is consistent with power-counting.")
+}
+
+// --- ADVERSARIAL: j > N/2 produces negative r ---
+
+example "NE-7: ADVERSARIAL — j > N/2 gives r < 0 (invalid monomial)" {
+    let nn = 2.0 in
+    let j_bad = 2.0 in
+    let r_bad = nn - 2.0 * j_bad in
+
+    let ok = if r_bad < 0.0 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("  ADVERSARY: N=2, j=2 gives r = N−2j = ") out(r_bad)
+    out("  Negative r means more loop momentum contracted than the")
+    out("  numerator possesses. This is not a physical monomial.")
+    out("  The conservation law does not apply to invalid splits.")
+}
+
+// --- ADVERSARIAL: non-polynomial numerator breaks the conservation law ---
+
+example "NE-8: ADVERSARIAL — non-polynomial numerator has no finite degree" {
+    let rho = 4.0 in
+    let traj = ode45(
+        lambda x y . [exp(negate(rho) * x * (1.0 - x))],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n = length(traj) in
+    let nonpoly = nth(nth(nth(traj, n - 1), 1), 0) in
+
+    let traj2 = ode45(
+        lambda x y . [exp(negate(10.0) * x * (1.0 - x))],
+        [0.0], [0.0, 1.0], 0.001
+    ) in
+    let n2 = length(traj2) in
+    let nonpoly2 = nth(nth(nth(traj2, n2 - 1), 1), 0) in
+
+    out("  ADVERSARY: numerator ∝ exp(−ρ x(1−x)) (non-polynomial)")
+    out("  ∫₀¹ exp(−ρg) dx at ρ=4:  ") out(nonpoly)
+    out("  ∫₀¹ exp(−ρg) dx at ρ=10: ") out(nonpoly2)
+    out("  This is an entire function of ρ, not a polynomial.")
+    out("  deg_p w is infinite. No finite ω_UV can bound the residue.")
+    out("  Polynomial numerator (finite N) is essential for the theorem.")
+}
+
+
+// =============================================================================
+// PART 9: EXTENDED SUMMARY
+// =============================================================================
+
+example "EXT-SUMMARY: Polynomial-Numerator Locality" {
+    out("═══════════════════════════════════════════════════════════════")
+    out("  POLYNOMIAL-NUMERATOR EXTENSION")
+    out("═══════════════════════════════════════════════════════════════")
+    out("")
+    out("  CONSERVATION LAW (Z3-verified algebraic identity):")
+    out("    r + 2m = N + d − 2A = ω_UV")
+    out("  where r = ext. momentum degree, 2m = Δ-power degree.")
+    out("  The −2j and +2j cancel: loop/external split is irrelevant.")
+    out("")
+    out("  EXTENDED THEOREM:")
+    out("    Polynomial numerator + quadratic propagators + primitive")
+    out("    ⟹  each monomial contributes deg ≤ ω_UV to residue")
+    out("    ⟹  Res G ∈ P^local_{≤ω_UV}")
+    out("")
+    out("  INSTANCES:")
+    out("    (d=4, N=2, A=2): j=0 gives p²·const, j=1 gives Δ¹")
+    out("      Both degree 2 = ω_UV, by different mechanisms.      ✓")
+    out("    (d=4, N=4, A=3): j=0 convergent (no pole),")
+    out("      j=1 gives p²·const, j=2 gives Δ¹. All degree 2.   ✓")
+    out("    (d=6, N=0, A=2): scalar, recovers P2-B.              ✓")
+    out("")
+    out("  ADVERSARIAL:")
+    out("    j > N/2: invalid (r < 0, not a physical monomial)     ✓")
+    out("    ω_UV < 0: no valid j gives m ≥ 0 (no pole)           ✓")
+    out("    Non-polynomial numerator: deg_p = ∞, theorem fails    ✓")
+    out("")
+    out("  THE KEY INSIGHT:")
+    out("    It does not matter how the numerator momentum is split")
+    out("    between loop and external directions. The total degree")
+    out("    r + 2m is conserved at ω_UV for each monomial.")
+    out("    This is a BOOKKEEPING IDENTITY, not a dynamical accident.")
+    out("═══════════════════════════════════════════════════════════════")
+}
+

@@ -1,5 +1,8 @@
 # Next Session Tasks
 
+> **Working-tree status — 2026-12-11:** This file is a historical task log. Start with `docs/NEXT_SESSION.md` for research context and the linked status snapshot for current software work; old completion labels and test counts are not fresh validation.
+> See [current implementation and validation status](docs/development/CURRENT_STATUS.md).
+
 ## Evaluator Hygiene Plan (Branch: evaluator-hygiene) ✅ DONE
 
 Goal: address capture-avoidance, span preservation, and lazy conditionals with full test coverage.

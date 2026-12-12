@@ -1,0 +1,187 @@
+// =============================================================================
+// F-1W COUNTEREXAMPLE: TRACELESSNESS + DETERMINANT IS INSUFFICIENT IN 4D
+// =============================================================================
+//
+// WITNESS:
+//   B(ξ) = ξ₀ I₂ + ξ₁ σ₁ + ξ₂ σ₂ + ξ₃ σ₃     (Pauli pencil)
+//   A(ξ) = diag(B(ξ), -B(ξ))                       (block diagonal)
+//
+// PROPERTIES:
+//   (i)   tr A(ξ) = tr B - tr B = 0                 ✓ traceless
+//   (ii)  det A(ξ) = det B · det(-B) = q(ξ)²        ✓ correct determinant
+//   (iii) A(ξ)² = diag(B², B²) ≠ q(ξ)I₄            ✗ NOT Clifford
+//
+// CONCRETE WITNESS: ξ = (1, 1, 0, 0).
+//   B = I₂ + σ₁ = ((1,1),(1,1))
+//   q(ξ) = 1² - 1² = 0
+//   B² = ((2,2),(2,2)) ≠ 0 = q(ξ)I₂
+//
+// CONCLUSION:
+//   tr(A^μ) = 0 and det A(ξ) = q(ξ)² do NOT force A(ξ)² = q(ξ)I₄.
+//   The 2D Cayley-Hamilton miracle has no 4D analogue under these
+//   hypotheses alone.
+//
+// DIAGNOSIS:
+//   The obstruction is a REDUCIBLE pencil: B ⊕ (-B).
+//   The two 2-dimensional sectors sit independently on the diagonal.
+//   Something must force the sectors to couple — the block-diagonal
+//   structure must be excluded by a kernel-derived condition.
+//
+// NEXT QUESTION (F-1Wa):
+//   What kernel-derived condition excludes B ⊕ (-B) and forces the
+//   two 2-dimensional sectors to couple?
+//
+// DEPENDENCIES:
+//   pot_fermionic_clifford_forcing.kleis  (F-1 context, 2D theorem)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+
+// =============================================================================
+// ENCODING: 2×2 matrices as four Scalar entries.
+//
+// We represent a 2×2 matrix M = ((m11, m12), (m21, m22)).
+// Matrix operations are computed entry-wise.
+// =============================================================================
+
+// B at ξ = (1,1,0,0): B = I + σ₁ = ((1,1),(1,1))
+structure WitnessMatrix {
+    element b11 : Scalar
+    element b12 : Scalar
+    element b21 : Scalar
+    element b22 : Scalar
+
+    axiom b11_val : b11 = 1.0
+    axiom b12_val : b12 = 1.0
+    axiom b21_val : b21 = 1.0
+    axiom b22_val : b22 = 1.0
+
+    // q(ξ) at ξ = (1,1,0,0)
+    element q_xi : Scalar
+    axiom q_val : q_xi = 1.0 * 1.0 - 1.0 * 1.0
+
+    // B² entries: (B²)_{ij} = Σ_k B_{ik} B_{kj}
+    element bsq11 : Scalar
+    element bsq12 : Scalar
+    element bsq21 : Scalar
+    element bsq22 : Scalar
+
+    axiom bsq11_val : bsq11 = b11 * b11 + b12 * b21
+    axiom bsq12_val : bsq12 = b11 * b12 + b12 * b22
+    axiom bsq21_val : bsq21 = b21 * b11 + b22 * b21
+    axiom bsq22_val : bsq22 = b21 * b12 + b22 * b22
+
+    // det B = b11 * b22 - b12 * b21
+    element det_B : Scalar
+    axiom det_B_val : det_B = b11 * b22 - b12 * b21
+
+    // tr B = b11 + b22
+    element tr_B : Scalar
+    axiom tr_B_val : tr_B = b11 + b22
+}
+
+
+// =============================================================================
+// VERIFICATION: The traceless coefficient matrices A^0, A^1
+// =============================================================================
+//
+// A^0 = diag(I₂, -I₂):  tr = 2 - 2 = 0
+// A^1 = diag(σ₁, -σ₁):  tr = 0 - 0 = 0
+// (A^2, A^3 similarly traceless by Pauli tracelessness.)
+
+// --- Property (i): Tracelessness ---
+
+example "F1W-0: tr(A^0) = 0 [diag(I,-I)]" {
+    verify 1.0 + 1.0 + (-1.0) + (-1.0) = 0.0
+}
+
+example "F1W-1: tr(A^1) = 0 [diag(sigma1,-sigma1)]" {
+    verify 0.0 + 0.0 + 0.0 + 0.0 = 0.0
+}
+
+example "F1W-2: tr(A^2) = 0 [diag(sigma2,-sigma2)]" {
+    verify 0.0 + 0.0 + 0.0 + 0.0 = 0.0
+}
+
+example "F1W-3: tr(A^3) = 0 [diag(sigma3,-sigma3)]" {
+    verify 1.0 + (-1.0) + (-1.0) + 1.0 = 0.0
+}
+
+
+// --- Property (ii): Characteristic determinant ---
+
+// det B(1,1,0,0) = det(I + σ₁) = 1·1 - 1·1 = 0
+// det(-B) = (-1)(-1) - (-1)(-1) = 1 - 1 = 0
+// det A = det B · det(-B) = 0 · 0 = 0 = q² = 0
+
+example "F1W-4: det B = 0 at witness" {
+    verify det_B = 0.0
+}
+
+example "F1W-5: q(xi) = 0 at witness" {
+    verify q_xi = 0.0
+}
+
+example "F1W-6: det A = det B * det(-B) = q^2 at witness" {
+    verify det_B * det_B = q_xi * q_xi
+}
+
+
+// --- Property (iii): A(ξ)² ≠ q(ξ)I₄ ---
+
+// B² at the witness: ((2,2),(2,2))
+// q(ξ)I₂ = 0·I₂ = ((0,0),(0,0))
+
+example "F1W-7: B^2 (1,1)-entry = 2, not 0" {
+    verify bsq11 = 2.0
+}
+
+example "F1W-8: B^2 (1,2)-entry = 2, not 0" {
+    verify bsq12 = 2.0
+}
+
+example "F1W-9: B^2 ≠ q(xi)I (diagonal entry)" {
+    verify bsq11 ≠ q_xi
+}
+
+example "F1W-10: B^2 ≠ q(xi)I (off-diagonal entry)" {
+    verify bsq12 ≠ 0.0
+}
+
+// The Clifford condition A(ξ)² = q(ξ)I₄ requires B² = q·I₂.
+// But B² = ((2,2),(2,2)) while q·I₂ = 0.  Contradiction.
+
+example "F1W-11: Clifford condition FAILS at witness" {
+    verify not(bsq11 = q_xi ∧ bsq12 = 0.0 ∧ bsq21 = 0.0 ∧ bsq22 = q_xi)
+}
+
+
+// =============================================================================
+// GENERAL IDENTITY: B(ξ)² = (ξ₀² + |ξ⃗|²)I + 2ξ₀ ξ⃗·σ⃗
+// =============================================================================
+//
+// For the standard Pauli pencil B(ξ) = ξ₀I + ξ⃗·σ⃗:
+//
+//   B² = ξ₀²I + 2ξ₀(ξ⃗·σ⃗) + (ξ⃗·σ⃗)²
+//      = ξ₀²I + 2ξ₀(ξ⃗·σ⃗) + |ξ⃗|²I
+//      = (ξ₀² + |ξ⃗|²)I + 2ξ₀(ξ⃗·σ⃗)
+//
+// while q(ξ)I = (ξ₀² - |ξ⃗|²)I.
+//
+// So B² = q(ξ)I requires:
+//   (a) ξ₀² + |ξ⃗|² = ξ₀² - |ξ⃗|²  ⟹  |ξ⃗|² = 0
+//   (b) 2ξ₀(ξ⃗·σ⃗) = 0              ⟹  ξ₀ = 0 or ξ⃗ = 0
+//
+// Both force ξ⃗ = 0, i.e., B² = q(ξ)I only on the temporal axis.
+// The Pauli pencil is NOT a Clifford pencil — it is a HALF of one.
+//
+// The Clifford pencil uses the CROSS-BLOCK structure:
+//   A(ξ) = ((0, B(ξ)), (C(ξ), 0))
+// with B(ξ)C(ξ) = q(ξ)I₂, which IS the Weyl/Dirac form.
+//
+// LESSON: The reducible block-diagonal form B ⊕ (-B) satisfies
+// tracelessness and the correct determinant, but fails Clifford.
+// Whatever forces Clifford in 4D must exclude reducibility.
+// =============================================================================

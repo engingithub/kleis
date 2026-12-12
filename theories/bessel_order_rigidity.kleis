@@ -1,0 +1,222 @@
+// =============================================================================
+// Bessel-Order Rigidity: Attempted Proof and Post-Mortem
+// =============================================================================
+//
+// CONTEXT: The revised renormalization paper (v2) claimed that for Ward-reduced
+// QED vacuum polarization, δ = μ - ν = 0 is "uniquely forced" (Bessel-order
+// rigidity). This file records the attempted Z3 formalization and the reasons
+// it was retracted.
+//
+// DATE: 2026-09-09
+//
+// STATUS: RETRACTED. The δ=0 claim is circular — see post-mortem below.
+//
+// =============================================================================
+//
+// POST-MORTEM: WHY δ=0 IS NOT A THEOREM
+//
+// The δ=0 "rigidity" result decomposes into three standard results:
+//
+// 1. WARD IDENTITY [STD/QFT, every textbook since Schwinger 1949]:
+//    Π_{μν}(q) = P_{μν}(q) · Π(q²)
+//    All interaction dependence sits in a single scalar form factor.
+//
+// 2. SPECTRAL THEOREM [STD/MATH, von Neumann 1930s, Reed & Simon Vol I]:
+//    If K = H_ν^{-1} ∘ M_{Π(k²)} ∘ H_ν, then K = Π(B_ν),
+//    a function of the self-adjoint operator B_ν.
+//    Functions of a self-adjoint operator commute with it:
+//      [K, B_ν] = 0.
+//    This is the spectral theorem. It is not a discovery.
+//
+// 3. ITCM CLASSIFICATION [Sitnik et al.]:
+//    The ITCM framework classifies transmutations into:
+//      Equal-order:   K = H_ν^{-1} M_w H_ν  (commutes with B_ν)
+//      Unequal-order: T = H_μ^{-1} M_w H_ν  (intertwines B_ν and B_μ)
+//    Both classes exist. Both are mathematically valid.
+//
+// THE CIRCULARITY:
+//
+//   Step 1: Ward identity gives Π(q²)
+//   Step 2: We CHOOSE to write K = H_ν^{-1} M_{Π} H_ν  ← δ=0 assumed here
+//   Step 3: Spectral theorem gives [K, B_ν] = 0
+//   Step 4: We declare "δ=0 is uniquely forced"
+//
+//   But step 2 already assumes δ=0. The Fourier transform restricted to
+//   radial functions in d dimensions IS H_{d/2-1}, so using the same H_ν
+//   on both sides is a representation choice, not a derived constraint.
+//
+//   The ITCM allows writing the SAME operator as H_μ^{-1} M_{w'} H_ν
+//   for any μ, with a suitably modified weight w'. The equal-order form
+//   is the simplest representation, not the only one.
+//
+// WHAT IS ACTUALLY TRUE:
+//
+//   - δ=0 is the NATURAL BASELINE for the Ward-reduced sector
+//   - The Ward identity + spacetime dimension determine ν = d/2 - 1
+//   - Interaction enters through the spectral multiplier M_{Π(k²)},
+//     not through a Bessel-order shift
+//   - Unequal-order structure (δ≠0) is NOT excluded — it requires
+//     additional physical input beyond the Ward identity
+//     (e.g., gluon self-interaction for Yang–Mills)
+//
+// CONSEQUENCE: The revised renormalization paper (v2) was retracted.
+//   The original paper's treatment of δ as a free parameter distinguishing
+//   QED (δ≈0) from Yang–Mills (δ>0) is the correct framing.
+//   "Rigidity" was wrong — it's a classification, not a uniqueness theorem.
+//
+// THE QED6.3b/c EXAMPLES IN riesz_factorization.kleis:
+//   These verify trivial logical consequences of hand-supplied premises:
+//   - 6.3b-1: A=B ∧ B=C → A=C (transitivity, not the spectral theorem)
+//   - 6.3b-2: trivially notes nontrivial multiplier still commutes
+//   - 6.3b-3: K B_ν = B_ν K ∧ B_μ ≠ B_ν → K B_ν ≠ B_μ K (tautological)
+//   - 6.3c:   A=B ∧ A=C → B=C (transitivity again)
+//   None verify any mathematical content beyond elementary logic.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// ATTEMPT 1: Parameterized structure (axioms as local premises)
+//
+// This was the first approach. Axioms in a parameterized structure
+// (Pattern 3: never auto-loads), with theorems using local premises.
+// The user correctly identified this as "assumptions, not proofs."
+// =============================================================================
+
+operation h_nu : Scalar -> Scalar
+operation h_nu_inv : Scalar -> Scalar
+operation m_pi : Scalar -> Scalar
+operation m_lambda : Scalar -> Scalar
+operation b_nu : Scalar -> Scalar
+operation k_red : Scalar -> Scalar
+
+structure BesselRigidityAxioms(Dummy : Scalar) {
+    // IMPORTED [STD/QFT]: Ward identity reduces tensor to scalar
+    axiom ward_identity : ∀(q : Scalar, mu : Scalar).
+        pi_tensor(q, mu) = p_tensor(q, mu) * pi_ward(q)
+
+    // IMPORTED [STD/MATH]: Hankel transform invertibility
+    axiom h_inv_left : ∀(x : Scalar). h_nu_inv(h_nu(x)) = x
+    axiom h_inv_right : ∀(x : Scalar). h_nu(h_nu_inv(x)) = x
+
+    // IMPORTED [STD/MATH]: Hankel diagonalizes Bessel operator
+    axiom hankel_diag : ∀(y : Scalar). h_nu(b_nu(h_nu_inv(y))) = m_lambda(y)
+
+    // DERIVED [from Ward + Hankel]: reduced kernel is spectral multiplier
+    // NOTE: THIS IS WHERE δ=0 IS ASSUMED, not derived
+    axiom k_red_def : ∀(x : Scalar). k_red(x) = h_nu_inv(m_pi(h_nu(x)))
+
+    // IMPORTED [STD/MATH]: multiplication operators commute
+    axiom mult_commute : ∀(x : Scalar). m_pi(m_lambda(x)) = m_lambda(m_pi(x))
+
+    // Nondegeneracy
+    axiom m_pi_nontrivial : ∃(y : Scalar). m_pi(y) ≠ y
+}
+
+// Ward identity operations (used in parameterized structure above)
+operation pi_ward : Scalar -> Scalar
+operation pi_tensor : Scalar -> Scalar -> Scalar
+operation p_tensor : Scalar -> Scalar -> Scalar
+
+// =============================================================================
+// Lemma 1: Hankel conjugation form (VERIFIED with local premises)
+//
+// b_nu(h_nu_inv(y)) = h_nu_inv(m_lambda(y))
+//
+// Chain: hankel_diag gives h_nu(b_nu(h_nu_inv(y))) = m_lambda(y)
+//        apply h_nu_inv: h_nu_inv(h_nu(b_nu(h_nu_inv(y)))) = h_nu_inv(m_lambda(y))
+//        by inv_left: b_nu(h_nu_inv(y)) = h_nu_inv(m_lambda(y))
+//
+// STATUS: ✅ VERIFIED (with local premises — i.e., assumptions)
+// =============================================================================
+
+example "Lemma 1: Hankel conjugation form" {
+    assert(∀(y : Scalar).
+        h_nu(b_nu(h_nu_inv(y))) = m_lambda(y)
+        ∧ h_nu_inv(h_nu(b_nu(h_nu_inv(y)))) = b_nu(h_nu_inv(y))
+        → b_nu(h_nu_inv(y)) = h_nu_inv(m_lambda(y)))
+}
+
+// =============================================================================
+// Lemma 2: Forward Hankel application (VERIFIED with local premises)
+//
+// h_nu(b_nu(x)) = m_lambda(h_nu(x))
+//
+// Chain: hankel_diag with y = h_nu(x), then inv_left
+//
+// STATUS: ✅ VERIFIED (with local premises)
+// =============================================================================
+
+example "Lemma 2: forward Hankel application" {
+    assert(∀(x : Scalar).
+        h_nu(b_nu(h_nu_inv(h_nu(x)))) = m_lambda(h_nu(x))
+        ∧ h_nu_inv(h_nu(x)) = x
+        → h_nu(b_nu(x)) = m_lambda(h_nu(x)))
+}
+
+// =============================================================================
+// Commutation theorem: [K_red, B_nu] = 0 (VERIFIED with local premises)
+//
+// k_red(b_nu(x)) = b_nu(k_red(x))
+//
+// STATUS: ✅ VERIFIED (with local premises — i.e., the conclusion follows
+//          from the ASSUMED chain, not from axioms alone)
+// =============================================================================
+
+example "Commutation: [K_red, B_nu] = 0" {
+    assert(∀(x : Scalar).
+        k_red(b_nu(x)) = h_nu_inv(m_pi(h_nu(b_nu(x))))
+        ∧ h_nu(b_nu(x)) = m_lambda(h_nu(x))
+        ∧ m_pi(m_lambda(h_nu(x))) = m_lambda(m_pi(h_nu(x)))
+        ∧ b_nu(h_nu_inv(m_pi(h_nu(x)))) = h_nu_inv(m_lambda(m_pi(h_nu(x))))
+        ∧ b_nu(k_red(x)) = b_nu(h_nu_inv(m_pi(h_nu(x))))
+        → k_red(b_nu(x)) = b_nu(k_red(x)))
+}
+
+// =============================================================================
+// ATTEMPT 2: Non-parameterized structure (axioms auto-load, no premises)
+//
+// This was the correct approach to formal proof: axioms load into Z3,
+// assert the conclusion directly, let Z3 derive it.
+//
+// RESULT: Z3 timed out. The E-matching cascade from the invertibility
+// and diagonalization axioms was too expensive for Z3 to close the
+// 7-step algebraic chain automatically.
+//
+// This does NOT mean the theorem is wrong — it means Z3 cannot derive
+// it from these axioms within resource limits. But as noted in the
+// post-mortem, the theorem is the spectral theorem, which doesn't
+// need Z3 verification.
+// =============================================================================
+
+// The structure that was submitted (auto-loads all axioms):
+//
+// structure HankelBesselAxioms {
+//     axiom inv_left : ∀(x : Scalar). h_inv(h(x)) = x
+//     axiom inv_right : ∀(x : Scalar). h(h_inv(x)) = x
+//     axiom diag : ∀(y : Scalar). h(b_nu(h_inv(y))) = m_lam(y)
+//     axiom k_def : ∀(x : Scalar). k_red(x) = h_inv(m_pi(h(x)))
+//     axiom comm : ∀(x : Scalar). m_pi(m_lam(x)) = m_lam(m_pi(x))
+// }
+//
+// The assertion that timed out:
+//   ∀(x : Scalar). k_red(b_nu(x)) = b_nu(k_red(x))
+//
+// Z3 generated a 9.8 GB z3.log before the MCP crashed.
+// The invertibility axioms (inv_left, inv_right) caused E-matching
+// blowup: every h(h_inv(...)) or h_inv(h(...)) term generated new
+// matching targets for both axioms, cascading exponentially.
+
+// =============================================================================
+// FINAL ASSESSMENT
+//
+// The entire exercise was misguided. The δ=0 claim is:
+//   1. The spectral theorem (textbook, 1930s)
+//   2. Applied to a classification choice (equal-order ITCM class)
+//   3. Not a rigidity theorem — unequal-order is not excluded
+//
+// The original renormalization paper correctly treats δ as a free
+// parameter. The revision that claimed δ=0 rigidity was wrong.
+// The revision has been retracted from papers.html.
+// =============================================================================

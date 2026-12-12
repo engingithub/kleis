@@ -1,0 +1,171 @@
+// ============================================================================
+// Tic-Tac-Toe: Formal Verification
+// ============================================================================
+//
+// These examples prove the three emergent discoveries by asking Z3 to
+// verify specific propositions about the game rules. Each verification
+// is self-contained and isolated to minimize quantifier depth.
+//
+// Strategy: ply-sliced lemmas rather than full game tree search.
+//
+// ============================================================================
+
+import "tictactoe_skolem.kleis"
+
+// ============================================================================
+// Verification 1: Center Gravity is Emergent
+// ============================================================================
+
+example "center_gravity_max" {
+    assert(density(4) = 4)
+}
+
+example "corner_density_3" {
+    assert(density(0) = 3)
+    assert(density(2) = 3)
+    assert(density(6) = 3)
+    assert(density(8) = 3)
+}
+
+example "edge_density_2" {
+    assert(density(1) = 2)
+    assert(density(3) = 2)
+    assert(density(5) = 2)
+    assert(density(7) = 2)
+}
+
+example "center_dominates_all" {
+    assert(density(4) > density(0))
+    assert(density(4) > density(1))
+    assert(density(4) > density(2))
+    assert(density(4) > density(3))
+    assert(density(4) > density(5))
+    assert(density(4) > density(6))
+    assert(density(4) > density(7))
+    assert(density(4) > density(8))
+}
+
+// ============================================================================
+// Verification 2: Win Mask Structural Correctness
+// ============================================================================
+
+example "win_mask_row0_covers_012" {
+    assert(bit(win_mask(0), 0) = 1)
+    assert(bit(win_mask(0), 1) = 1)
+    assert(bit(win_mask(0), 2) = 1)
+    assert(bit(win_mask(0), 3) = 0)
+}
+
+example "win_mask_diagonal_covers_048" {
+    assert(bit(win_mask(6), 0) = 1)
+    assert(bit(win_mask(6), 4) = 1)
+    assert(bit(win_mask(6), 8) = 1)
+    assert(bit(win_mask(6), 1) = 0)
+}
+
+example "win_mask_antidiag_covers_246" {
+    assert(bit(win_mask(7), 2) = 1)
+    assert(bit(win_mask(7), 4) = 1)
+    assert(bit(win_mask(7), 6) = 1)
+    assert(bit(win_mask(7), 0) = 0)
+}
+
+// ============================================================================
+// Verification 3: Center in Maximum Winning Lines
+// ============================================================================
+
+example "center_in_row1" {
+    assert(bit(win_mask(1), 4) = 1)
+}
+
+example "center_in_col1" {
+    assert(bit(win_mask(4), 4) = 1)
+}
+
+example "center_in_main_diag" {
+    assert(bit(win_mask(6), 4) = 1)
+}
+
+example "center_in_anti_diag" {
+    assert(bit(win_mask(7), 4) = 1)
+}
+
+// ============================================================================
+// Verification 4: Fork Position — X has dual-threat
+// ============================================================================
+// X occupies cells 0, 3, 4 (board_x = 25)
+// O occupies cells 1, 2 (board_o = 6)
+// X threatens mask 6 (diagonal 0,4,8) and mask 3 (column 0,3,6)
+
+structure ForkPosition {
+    operation fork_pos : Position
+    axiom fork_bx : board_x(fork_pos) = 25
+    axiom fork_bo : board_o(fork_pos) = 6
+    axiom fork_turn : to_move(fork_pos) = 2
+}
+
+example "fork_x_has_cell_0" {
+    assert(bit(board_x(fork_pos), 0) = 1)
+}
+
+example "fork_x_has_cell_3" {
+    assert(bit(board_x(fork_pos), 3) = 1)
+}
+
+example "fork_x_has_cell_4" {
+    assert(bit(board_x(fork_pos), 4) = 1)
+}
+
+example "fork_no_overlap" {
+    assert(bit_and(25, 6) = 0)
+}
+
+// ============================================================================
+// Verification 5: Popcount Correctness
+// ============================================================================
+
+example "popcount_zero" {
+    assert(popcount(0) = 0)
+}
+
+example "popcount_single_bit" {
+    assert(popcount(1) = 1)
+    assert(popcount(16) = 1)
+    assert(popcount(256) = 1)
+}
+
+example "popcount_two_bits" {
+    assert(popcount(3) = 2)
+    assert(popcount(5) = 2)
+}
+
+example "popcount_full_board" {
+    assert(popcount(511) = 9)
+}
+
+// ============================================================================
+// Verification 6: bit_and Correctness
+// ============================================================================
+
+example "bit_and_self" {
+    assert(bit_and(7, 7) = 7)
+    assert(bit_and(25, 25) = 25)
+}
+
+example "bit_and_disjoint" {
+    assert(bit_and(7, 56) = 0)
+    assert(bit_and(25, 6) = 0)
+}
+
+example "bit_and_partial_overlap" {
+    assert(bit_and(7, 73) = 1)
+    assert(bit_and(25, 273) = 17)
+}
+
+// ============================================================================
+// Verification 7: Skolem First Move
+// ============================================================================
+
+example "skolem_picks_center" {
+    assert(optimal_first_move = 4)
+}

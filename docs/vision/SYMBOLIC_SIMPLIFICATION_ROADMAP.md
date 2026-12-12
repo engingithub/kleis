@@ -1,9 +1,12 @@
 # Symbolic Simplification Roadmap
 
+> **Working-tree status — 2026-12-11:** The original proposal below is historical. Default-enabled `egg-simplify` and two theory MCP tools now exist; broader user-defined strategies remain design ideas.
+> See [current implementation and validation status](../development/CURRENT_STATUS.md).
+
 **Date:** December 9, 2025  
 **Phase:** 5+ (Post Self-Hosting)  
 **Priority:** Low (long-term vision, not immediate roadmap)  
-**Status:** Future enhancement - community-driven if user demand emerges  
+**Status:** Core engine implemented; remaining strategy/type-safety work is partial
 **Audience:** Future Kleis users extending to new domains
 
 ---
@@ -12,11 +15,11 @@
 
 Kleis should simplify symbolic expressions using algebraic laws while preserving type information.
 
-**Goal:** Transform `1 * a → a` and `a / a → 1` while maintaining type safety.
+**Goal:** Transform `1 * a → a` and, when `a ≠ 0`, `a / a → 1` while maintaining type safety.
 
 ---
 
-## Current State (Phase 3)
+## Original baseline (Phase 3, December 2025)
 
 **Kleis preserves structure:**
 ```kleis

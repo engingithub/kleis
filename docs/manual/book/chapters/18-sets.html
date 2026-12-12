@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -223,13 +223,14 @@ singleton(5)
 </code></pre>
 <h2 id="basic-operations"><a class="header" href="#basic-operations">Basic Operations</a></h2>
 <h3 id="set-membership"><a class="header" href="#set-membership">Set Membership</a></h3>
-<pre><code class="language-kleis">// Check if element x is in set S
-in_set(x, S)  // Returns Bool
+<pre><code class="language-kleis">// Check if element x is in set S (two equivalent forms)
+in_set(x, S)  // Function call form
+x ∈ S         // Infix Unicode form (same semantics)
 
 // Example: Define a membership property
 structure ClosedUnderAddition {
     axiom closed: ∀(S : Set(ℤ), x y : ℤ). 
-        in_set(x, S) ∧ in_set(y, S) → in_set(x + y, S)
+        x ∈ S ∧ y ∈ S → (x + y) ∈ S
 }
 </code></pre>
 <h3 id="set-construction"><a class="header" href="#set-construction">Set Construction</a></h3>
@@ -245,9 +246,14 @@ difference(A, B)  // Difference: A \ B
 complement(A)     // Complement: ᶜA
 </code></pre>
 <h3 id="set-relations"><a class="header" href="#set-relations">Set Relations</a></h3>
-<pre><code class="language-kleis">subset(A, B)         // Subset: A ⊆ B
+<pre><code class="language-kleis">subset(A, B)         // Subset: A ⊆ B (function form)
+A ⊆ B                // Subset: infix Unicode form
 proper_subset(A, B)  // Proper subset: A ⊂ B (A ⊆ B and A ≠ B)
+A ⊂ B                // Proper subset: infix Unicode form
 </code></pre>
+<blockquote>
+<p><strong>Note:</strong> <code>subset</code> is natively translated to Z3’s set theory. <code>proper_subset</code> relies on axioms from <code>stdlib/sets.kleis</code> (defined as <code>subset(A, B) ∧ A ≠ B</code>) since Z3 has no built-in proper subset operation.</p>
+</blockquote>
 <h2 id="verification-example-1"><a class="header" href="#verification-example-1">Verification Example</a></h2>
 <p>Here’s a complete example proving De Morgan’s laws:</p>
 <pre><code class="language-kleis">import "stdlib/sets.kleis"
@@ -335,16 +341,30 @@ structure MeasureSpace(X) {
 </tbody>
 </table>
 </div>
-<h2 id="unicode-operators-future"><a class="header" href="#unicode-operators-future">Unicode Operators (Future)</a></h2>
-<p>Currently, you must use function-style syntax. Future versions will support:</p>
+<h2 id="unicode-operators"><a class="header" href="#unicode-operators">Unicode Operators</a></h2>
+<p>Set relation operators work as both infix Unicode and function calls:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Unicode</th><th>Function Style</th></tr>
+<tr><th>Unicode</th><th>Function Style</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>x ∈ S</code></td><td><code>in_set(x, S)</code></td></tr>
-<tr><td><code>A ⊆ B</code></td><td><code>subset(A, B)</code></td></tr>
+<tr><td><code>x ∈ S</code></td><td><code>in_set(x, S)</code></td><td>Membership</td></tr>
+<tr><td><code>x ∉ S</code></td><td><code>not_in_set(x, S)</code></td><td>Non-membership</td></tr>
+<tr><td><code>A ⊆ B</code></td><td><code>subset(A, B)</code></td><td>Subset</td></tr>
+<tr><td><code>A ⊂ B</code></td><td><code>proper_subset(A, B)</code></td><td>Proper subset</td></tr>
+<tr><td><code>A ⊇ B</code></td><td><code>superset(A, B)</code></td><td>Superset</td></tr>
+<tr><td><code>A ⊃ B</code></td><td><code>proper_superset(A, B)</code></td><td>Proper superset</td></tr>
+</tbody>
+</table>
+</div>
+<p>Set <em>operation</em> operators still use function-call syntax:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Mathematical</th><th>Kleis</th></tr>
+</thead>
+<tbody>
 <tr><td><code>A ∪ B</code></td><td><code>union(A, B)</code></td></tr>
 <tr><td><code>A ∩ B</code></td><td><code>intersect(A, B)</code></td></tr>
 <tr><td><code>A \ B</code></td><td><code>difference(A, B)</code></td></tr>

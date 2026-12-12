@@ -1,0 +1,858 @@
+// =============================================================================
+// Adjacent Causal Riesz Sectors and Galactic Gravity
+// in Projected Ontology Theory
+// =============================================================================
+//
+// All formal results verified by Z3 via Kleis.  215 verified propositions
+// across 25 theory files.  Complete source: https://kleis.io
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "stdlib/templates/arxiv_paper.kleis"
+
+// =============================================================================
+// Paper Metadata
+// =============================================================================
+
+define paper_title = "Adjacent Causal Riesz Sectors and Galactic Gravity in Projected Ontology Theory"
+
+define paper_authors = [
+    Author("Engin Atik", "1")
+]
+
+define paper_affiliations = [
+    Affiliation(1, "Kleis Research", "https://kleis.io")
+]
+
+define paper_abstract = "General relativity provides an exceptionally successful geometric representation of gravitation. Unlike Maxwell theory, however, its causal kernel structure --- the gravitational propagator and its spectral decomposition --- is not manifest in the fundamental nonlinear field equations. In a previous paper, the gravitational kernel $K(r) = -A\/r + B ln r$ was proposed within Projected Ontology Theory (POT) on the basis of a slow-decay coherence axiom, and flat rotation curves and the baryonic Tully-Fisher relation were derived as Z3-verified theorems. The present paper provides the rigorous structural derivation: the Newtonian and galactic-scale sectors are adjacent members of the Lorentzian Riesz family,
+$
+G_(\"POT\")^R = C_1 A thin R_2^+ + C_2 B thin R_3^+.
+$
+The Newtonian $1\/r$ potential and the galactic $ln r$ potential are the static shadows of $R_2^+$ and $R_3^+$, just as Maxwell's $1\/r$ Coulomb potential is the static shadow of $R_2^+$ alone. Admissible gravitational projection kernels are required to reproduce the observed Lorentzian causal type through their projective characteristic structure; no Lorentzian geometry is assumed beyond the observational constraint on the kernel. The $R_3^+$ sector is microlocally subordinate to $R_2^+$: it modifies the kernel's amplitude and dynamical content without altering the characteristic variety $\\{s = 0\\}$ shared by both sectors. The conformal reconstruction $Pi_(\"conf\")$, which determines $[g]$ from this characteristic variety, is therefore insensitive to $B$: $[g]_(\"POT\") = [g]_N$ while $K_(\"POT\") eq.not K_N$. This is a non-injectivity of the reconstruction map itself, established at the kernel level without reference to any pre-existing curved geometry. As a consistency check, once the conformal class has been reconstructed, both sectors admit curved-space Riesz representations with disjoint Riesz orders (even vs.\\ odd), confirming compatibility with the output geometry. The paper's central question --- *what information is retained, and what is lost, when gravitational kernel dynamics are represented geometrically?* --- thus receives a precise answer: the conformal projection retains the causal characteristic structure shared by $R_2^+$ and $R_3^+$ while losing the subordinate coefficient that distinguishes their dynamical contribution. Observational consequences probe different parts of this kernel-to-geometry map: rotation curves see the kernel directly, null trajectories probe conformal geometry, lensing amplitudes probe the metric representative, and cosmology asks whether the separation persists globally. All formal results (215 propositions) are verified by automated Z3 proof in the Kleis language."
+
+define paper_keywords = "Riesz distributions, Green functions, gravitational kernels, galactic rotation curves, conformal geometry, microlocal analysis, causal propagation, Projected Ontology Theory"
+
+// =============================================================================
+// Section 1: Introduction
+// =============================================================================
+
+define sec_intro = ArxivSection("Introduction",
+"In Maxwell's electrodynamics the causal kernel structure is visible on the surface of the theory. In Lorenz gauge,
+$
+square.stroked A^mu = mu_0 J^mu, quad A^mu(x) = mu_0 integral G_(\"ret\")(x, x') thin J^mu(x') thin d^4 x'.
+$
+The chain from differential operator to propagator to static potential is immediate:
+$
+square.stroked quad arrow.l.r.long quad 1 / k^2 quad arrow.l.r.long quad G_(\"ret\") quad arrow.l.r.long quad 1 / r.
+$
+General relativity obscures this chain. Its fundamental presentation,
+$
+G_(mu nu)[g] = 8 pi G thin T_(mu nu),
+$
+is nonlinear, gauge-redundant, and background-independent: the gravitational field determines the geometry on which the differential operator lives. There is no single, globally obvious object analogous to Maxwell's $1\/k^2$ propagator. Linearization around a background recovers a Green-function structure ($E h_(mu nu) = T_(mu nu)$, $h_(mu nu) = G_E ast T_(mu nu)$), and the Newtonian static limit gives the familiar sector $Delta Phi = 4 pi G rho arrow.l.r.long 1\/r$. But the full kernel content is not manifest in the nonlinear field equations.
+
+This paper does not propose that general relativity is incorrect. It proposes that general relativity chose *geometry* as the fundamental representation of gravity, and asks: what does the *kernel* representation reveal that geometry obscures?
+
+Projected Ontology Theory (POT) provides a concrete setting for this question. In an earlier paper (Atik, 2026d --- hereafter Paper 0), the gravitational kernel
+$
+K(r) = -A / r + B ln(r \/ r_0)
+$
+was proposed on the basis of a slow-decay coherence axiom: admissible kernels have coherence functions $h(G, r)$ decaying no faster than $1\/r$, and the boundary-saturating case $h prop 1\/r$ yields a logarithmic potential. Paper 0 showed that from this kernel, flat rotation curves ($v_c^2 = A\/r + B = \"const\"$ for $r gt.double R_c$), the inner-outer transition, and the baryonic Tully-Fisher relation ($M_b prop v^4$) all follow as Z3-verified theorems. The foundational trilogy --- Paper I (emergent conformal geometry), Paper II (conformal reconstruction), and Paper III (projective metric reconstruction) --- then established the general framework: POT projection kernels determine a Lorentzian conformal class $[g]$ and, under coherence conditions, a projective metric reconstruction.
+
+The present paper revisits the gravitational kernel of Paper 0 and provides its rigorous structural derivation. What looked phenomenologically like the addition of a somewhat peculiar logarithmic term to the Newtonian $1\/r$ becomes, in the kernel representation, a structural statement:
+$
+G_(\"POT\")^R = C_1 A thin R_2^+ + C_2 B thin R_3^+
+$
+--- two adjacent causal Riesz sectors. The comparison with Maxwell is then quite precise:
+$
+\"Maxwell:\" quad R_2^+ quad (\"Coulomb\" thin 1\/r), \
+\"POT gravity:\" quad R_2^+ quad (\"Newton\" thin 1\/r) + R_3^+ quad (\"galactic\" thin ln r).
+$
+
+The paper's central claim is narrow and therefore strong:
+
+#quote(block: true)[The $1\/r$ and $ln r$ static sectors of the POT gravitational kernel are shadows of adjacent causal Riesz orders $R_2^+$ and $R_3^+$.]
+
+Everything else follows outward from that identification in five stages:
+
+#enum(
+  [*Static identification* (Sections 2--3): the observed static kernel $K(r) = -A\/r + B ln r$ and its Fourier symbol $hat(K)(k) = C_1 A \/ k^2 + C_2 B \/ k^3$. This requires only spatial metricity.],
+  [*Causal completion* (Sections 4--5): the static kernel does not uniquely determine its dynamical extension. A retarded Lorentzian completion is constructed whose zero-frequency restriction reproduces $hat(K)_(\"stat\")$ and whose causal structure agrees with observation. The result is the Riesz identification $G_(\"POT\")^R = C_1 A thin R_2^+ + C_2 B thin R_3^+$.],
+  [*Conformal non-injectivity* (Section 6): the $R_3^+$ sector is microlocally subordinate to $R_2^+$ --- it does not alter the characteristic variety of the kernel --- and therefore the conformal reconstruction $Pi_(\"conf\")$ is insensitive to $B$: $[g]_(\"POT\") = [g]_N$ while $K_(\"POT\") eq.not K_N$. This is established at the kernel level, without reference to any pre-existing curved geometry.],
+  [*Curved-space consistency* (Section 8): once the conformal class has been reconstructed, the kernel admits a curved-space Riesz representation compatible with the output geometry, with disjoint even/odd Riesz-order towers.],
+  [*Phenomenological questions* (Section 9): observational arenas probe different stages of the map from kernel to geometry.]
+)
+
+A reader can disagree with POT's ontology and still engage with the mathematical result. The observational consequences probe different parts of the map from kernel to geometry:
+
+#enum(
+  [*Rotation curves* see the kernel directly through massive-particle dynamics.],
+  [*Null trajectories* probe the conformal geometry, which is insensitive to $B$.],
+  [*Lensing amplitudes and time delays* probe the metric representative $(K, [g]) arrow.r g$, which remains an open problem.],
+  [*Cosmology* asks whether the kernel-to-geometry separation persists on dynamical backgrounds.]
+)
+
+All formal results are proved by automated theorem verification (Z3) inside the Kleis language, with 215 verified propositions across 25 theory files. The complete source is available at #link(\"https://kleis.io\")[kleis.io].")
+
+
+// =============================================================================
+// Section 2: The Static Kernel
+// =============================================================================
+
+define sec_static_kernel = ArxivSection("The Static Kernel and Its Asymptotics",
+"The POT gravitational kernel in the static spherically symmetric setting is
+$
+K(r) = -A / r + B ln(r \/ r_0)
+$
+where $A tilde.op G M$ is the Newtonian gravitational parameter, $B tilde.op v_c^2$ controls the flat-rotation amplitude, and $r_0$ is a reference scale that does not enter the acceleration.
+
+The radial acceleration and circular velocity follow immediately:
+$
+a(r) = -(d K) / (d r) = -A / r^2 - B / r, quad v_c^2(r) = r |a(r)| = A / r + B.
+$
+
+The kernel defines a single dimensionless variable, the ratio of the two terms:
+$
+r_c = A / B,
+$
+the crossover radius where the Newtonian and logarithmic contributions are equal. The following properties are verified by Z3 (theory file: `pot_gravity_radial_kernel.kleis`):
+
+#enum(
+  [At the crossover radius, $v_c^2(r_c) = 2 B$ (GRK-1).],
+  [For $r < r_c$, the Newtonian term dominates: $A\/r > B$ (GRK-2).],
+  [For $r > r_c$, the rotation curve is effectively flat: $B > A\/r$ (GRK-3).],
+  [The circular velocity is positive for all $r > 0$: $v_c^2(r) > 0$ (GRK-4).],
+  [The acceleration decomposes additively: $a_(\"POT\") = a_N + a_(\"log\")$ (GRK-6).]
+)
+
+The transition from Keplerian to flat rotation is continuous and monotonic, determined entirely by $r_c$. There is no tunable transition function; the shape is fixed by the kernel structure.")
+
+
+// =============================================================================
+// Section 3: Fourier Analysis
+// =============================================================================
+
+define sec_fourier = ArxivSection("Fourier Analysis and Operator Symbol",
+"The Fourier transform of the static kernel gives the symbol
+$
+hat(K)(k) = (C_1 A) / k^2 + (C_2 B) / k^3
+$
+and the inverse propagator (the operator whose Green function is $K$):
+$
+p_(\"stat\")(k) = k^3 / (C_1 A k + C_2 B).
+$
+
+With the Fourier convention $hat(f)(bold(k)) = integral_(bb(R)^3) e^(-i bold(k) dot bold(x)) f(bold(x)) thin d^3 bold(x)$, the standard three-dimensional radial Riesz-transform identities give $cal(F)[1\/(4 pi r)] = 1\/k^2$ and $cal(F)[-ln(r\/r_0)\/(2 pi^2)] = 1\/k^3$ in the distributional/finite-part sense, with the arbitrary logarithmic scale $r_0$ contributing only a term supported at $k = 0$ (Gel'fand and Shilov 1964, §II.3). The radial representation $K(r)$ and its Fourier transform are formulated in the observed static spatial geometry; they are used to infer the compatible causal kernel structure and are not claimed to be geometry-free objects.
+
+The monomial decomposition $hat(K) = C_1 A \/ k^2 + C_2 B \/ k^3$ (GRK-F-5) exposes the central structural fact: $1\/k^2$ is the Fourier symbol of the Newtonian potential $1\/(4 pi r)$, and $1\/k^3$ is the symbol of the logarithmic potential $-ln r \/ (2 pi^2)$. These are the Fourier representations of the static Riesz kernels.
+
+The UV principal symbol is $p_(\"stat\")(k) approx k^2 \/ (C_1 A)$ as $k arrow infinity$ (GRK-F-2), matching a Laplacian. The $R_3^+$ contribution is infrared-enhanced relative to $R_2^+$ and subleading in the ultraviolet: it contributes a lower-order correction $q_(\"stat\") = -C_2 B k \/ (C_1 A)^2 < 0$ (GRK-F-4) that modifies the long-range behavior. The causal and characteristic consequences of this spectral structure are established rigorously in Sections 4--5 through the spectral decomposition and Riesz identification, rather than inferred heuristically from the static symbol.
+
+(Theory file: `pot_gravity_fourier_symbol.kleis`, 11 verified results.)")
+
+
+// =============================================================================
+// Section 4: Causal Spectral Lift
+// =============================================================================
+
+define sec_causal_lift = ArxivSection("Causal Completion",
+"The static kernel $hat(K)_(\"stat\")(k) = C_1 A \/ k^2 + C_2 B \/ k^3$ does not uniquely determine its dynamical extension: distinct time-dependent kernels may share the same zero-frequency restriction. We therefore treat the Lorentzian construction below as a causal completion of the identified static kernel, constrained by retarded support and the observed Lorentzian causal type.
+
+The causal completion must satisfy $\"supp\" thin G_(\"POT\")^R subset.eq J^+(0)$. We construct it using the spectral integral identity
+$
+1 / k^3 = 4 / pi integral_0^infinity (d m) / (k^2 + m^2)^2,
+$
+which decomposes the $1\/k^3$ symbol into a superposition of massive terms $(k^2 + m^2)^(-1)$, each of which has a known retarded Lorentzian extension: the retarded Klein--Gordon propagator $G_m^R$.
+
+The resulting causal kernel is
+$
+G_(\"POT\")^R = C_1 A thin G_0^R + (4 C_2 B) / pi integral_0^infinity d m thin (G_m^R ast G_m^R)
+$
+where $G_0^R$ is the massless retarded propagator and $G_m^R ast G_m^R$ denotes the convolution (composition) of two massive retarded propagators. Each constituent is individually retarded; therefore their convolution and continuous superposition are also retarded (CSL-3, CSL-4).
+
+The static restriction of $G_(\"POT\")^R$ recovers exactly the Fourier symbol $hat(K)_(\"stat\") = C_1 A \/ k^2 + C_2 B \/ k^3$ (CSL-2). A purely spatial lift (replacing $k^2$ by $|bold(k)|^2$ in the denominators) would violate the Paley--Wiener theorem for retarded distributions, because the resulting object would have no holomorphic extension to the upper half-plane in $omega$ (CSL-5). The spectral decomposition avoids this obstruction by working entirely within the class of retarded propagators.
+
+(Theory file: `pot_gravity_causal_spectral_lift.kleis`, 11 verified results.)")
+
+
+// =============================================================================
+// Section 5: The Lorentzian Riesz Identification
+// =============================================================================
+
+define sec_riesz = ArxivSection("The Lorentzian Riesz Identification",
+"The central result of this paper is the identification of the POT gravitational kernel with adjacent Lorentzian Riesz distributions.
+
+The Lorentzian Riesz distributions $R_alpha^+$ form a holomorphic family of retarded distributions on $n$-dimensional Minkowski spacetime, characterized by:
+#enum(
+  [$\"supp\" thin R_alpha^+ subset.eq J^+(0)$ (causal support).],
+  [$square.stroked thin R_(alpha + 2)^+ = R_alpha^+$ (recursion).],
+  [$R_0^+ = delta$ (normalization).],
+  [$R_2^+ = G_0^R$ (the massless retarded propagator).]
+)
+These properties are standard results from the theory of normally hyperbolic operators on Lorentzian manifolds (Bär, Ginoux, Pfäffle 2007).
+
+The spectral integral identity from the preceding section provides the bridge. Evaluating the spectral decomposition in Fourier space:
+$
+4 / pi integral_0^infinity (d m) / (s_R + m^2)^2 = s_R^(-3\/2)
+$
+where $s_R = -omega^2 + |bold(k)|^2 + i epsilon \"sgn\"(omega)$ is the retarded quadratic form (LR-1). The identity, initially valid for $s > 0$, extends analytically to $s in CC without (-infinity, 0]$; taking the appropriate boundary value on the cut according to the retarded $i epsilon \"sgn\"(omega)$ prescription fixes the branch of $s^(-3\/2)$. The right-hand side is the Fourier symbol of $R_3^+$, the Riesz distribution of order 3.
+
+The spectral integral converges in $cal(S)'(RR^4)$ (tempered distributions): the integrand decays as $m^(-4)$ in the ultraviolet, ensuring absolute convergence of the $m$-integral against any Schwartz test function. The retarded $i epsilon$ prescription provides uniform distributional control, and retarded support survives the limit because $\"supp\" thin G_m^R subset.eq J^+(0)$ for each $m$ and $J^+(0)$ is closed.
+
+Therefore the full POT kernel is
+$
+G_(\"POT\")^R = C_1 A thin R_2^+ + C_2 B thin R_3^+
+$
+with normalizations $C_1 = -4 pi$ and $C_2 = -2 pi^2$ (LR-2, RN-1).
+
+The static shadows of the two Riesz sectors are:
+$
+R_2^+ |_(omega = 0) prop 1 / r quad \"(Newtonian potential)\", quad R_3^+ |_(omega = 0) prop -ln r quad \"(logarithmic potential)\"
+$
+(LR-4). The two terms of the original phenomenological kernel are the $omega = 0$ restrictions of consecutive members of a single causal distributional family.
+
+This is the paper's central insight: the Newtonian $1\/r$ and galactic $ln r$ potentials are not independent components. They are static shadows of adjacent Riesz orders in one Lorentzian family, unified by the recursion $square.stroked R_3^+ = R_1^+$ and the shared causal support $J^+(0)$.
+
+(Theory files: `pot_gravity_lorentzian_riesz.kleis` (11 results), `pot_gravity_riesz_normalization.kleis` (5 results).)")
+
+
+// =============================================================================
+// Section 8: Consistency with Curved-Space Representation
+// =============================================================================
+
+define sec_curvature = ArxivSection("Consistency with Curved-Space Representation",
+"The preceding sections established the kernel identification and conformal non-injectivity for kernels constrained to reproduce the observed Lorentzian causal structure. Once the conformal class $[g]$ has been reconstructed, a natural consistency question arises: is the POT kernel compatible with the output geometry? This section shows that the answer is yes --- the kernel admits a curved-space Riesz representation with the expected Riesz-order decomposition --- confirming that the derivation and its output are mutually consistent.")
+
+define subsec_curved = ArxivSubsection("Curved Riesz Representation",
+"Once the conformal class $[g]$ has been reconstructed from the kernel, the curved Lorentzian Riesz distributions $R_(alpha, g)^+(x, y)$ are available for all $alpha in CC$ on the resulting spacetime $(M, g)$ (BGP, §1.2). They are constructed from the squared geodesic distance $Gamma(x, y)$ and satisfy the recursion $square.stroked_y R_(alpha+2)^+ = R_alpha^+$ (BGP, Proposition 1.2.4) for all $alpha$, with step exactly 2. The POT kernel admits the curved-space representation
+$
+G_(\"POT\", g)^R = C_1 A thin R_(2,g)^+ + C_2 B thin R_(3,g)^+.
+$
+
+The sector distinction established at the kernel level in Section 6 is confirmed in the curved-space representation: $R_(2,g)^+$ has Riesz order 2 (even) and $R_(3,g)^+$ has Riesz order 3 (odd). If the dynamics involve a second-order normally hyperbolic operator, the Hadamard parametrix dresses each sector with corrections at step-2 intervals:
+#figure(
+  table(columns: 3, stroke: 0.5pt, inset: 6pt,
+    table.header([*Sector*], [*Seed order*], [*Hadamard tower*]),
+    [$C_1 A thin R_(2,g)^+$], [$alpha_0 = 2$], [$2, 4, 6, 8, dots$ (even)],
+    [$C_2 B thin R_(3,g)^+$], [$alpha_0 = 3$], [$3, 5, 7, 9, dots$ (odd)],
+  ),
+  caption: [Hadamard tower decomposition by Riesz sector. Even and odd towers are disjoint.],
+  kind: table,
+)
+The towers are disjoint ($2 + 2 j_1 eq.not 3 + 2 j_2$ for all non-negative integers $j_1, j_2$; CR-4), confirming that the output geometry is compatible with the kernel's sector structure.
+
+This is a *consistency theorem*, not a step in the derivation. The conformal non-injectivity (Section 6) was established at the kernel level, within the observational Lorentzian matching condition, before any curved geometry was introduced. The present section confirms that the reconstructed geometry does not contradict the kernel structure --- as it must, if the reconstruction is self-consistent.
+
+(Theory file: `pot_gravity_curved_riesz.kleis`, 10 verified results.)")
+
+define subsec_global = ArxivSubsection("Global Consistency",
+"The curved Riesz distributions are defined locally in geodesically convex neighborhoods. Globally, the retarded Green operator differs from the local parametrix by a smooth kernel $S in C^infinity(M times M)$ with $\"WF\"(S) = emptyset$ (BGP, §§2.4, 3.3; GRZ-1, GRZ-2). The smooth remainder cannot modify the singular Riesz content: the sector decomposition of the global kernel is identical to the local one (GRZ-3). The consistency between the kernel's sector structure and the reconstructed geometry therefore holds globally, not only in geodesically convex neighborhoods.
+
+(Theory file: `pot_gravity_global_riesz.kleis`, 9 verified results.)")
+
+
+// =============================================================================
+// Section 6: Conformal Non-Injectivity
+// =============================================================================
+
+define sec_conformal = ArxivSection("Conformal Non-Injectivity",
+"The POT reconstruction (Papers I--II) determines a Lorentzian conformal class $[g]$ from the projection kernel $K$. The conformal class is determined by the projective characteristic cone --- the locus of directions along which the principal symbol of the inverse propagator vanishes. This is a map $Pi_(\"conf\"): K arrow.r.long [g]$ from kernels to conformal classes.
+
+The central result of this section is that $Pi_(\"conf\")$ is non-injective: different kernels $K_(A,B)$ and $K_(A,0)$ produce the same conformal class. The $R_3^+$ coefficient $B$ is kernel data that the conformal reconstruction does not retain. This is established entirely at the kernel level, using only the observational requirement that the kernel reproduce Lorentzian causal structure, without reference to any pre-existing curved geometry.")
+
+define subsec_wavefront = ArxivSubsection("Admissibility, Sub-Principal Status, and Conformal Non-Injectivity",
+"The Riesz distributions $R_2^+$ and $R_3^+$ are defined using a quadratic form $s = -omega^2 + |bold(k)|^2$ of signature $(1, 3)$ and a time orientation. This Lorentzian causal structure is not an ontological axiom about the underlying domain; it is an observational admissibility condition on the projection kernel. Admissible gravitational kernels must reproduce the causal structure we observe. Minkowski space is used here as the simplest representation in which this constraint can be realized explicitly; it is not identified with the underlying ontological domain. The curved-space construction of Section 8 is downstream and serves only as a consistency representation after conformal reconstruction. Within this constraint, specific conformal geometry or metric structure need not be assumed.
+
+Both sectors have Fourier symbols that are powers of the retarded quadratic form $s_R = s + i epsilon \"sgn\"(omega)$:
+$
+tilde(R)_2^+ prop s_R^(-1), quad tilde(R)_3^+ prop s_R^(-3\/2).
+$
+They share the same characteristic variety $\\{s = 0\\}$ but differ in the order of the singularity there. In microlocal terms, $R_3^+$ is *subordinate* to $R_2^+$: it shares the same wavefront directions but its addition cannot alter the projective characteristic cone.
+
+=== Admissibility of the gravitational kernel
+
+The conformal reconstruction theorem (Paper II, Section 3) determines a Lorentzian conformal class $[g]_K$ from a distribution $K in cal(D)'(M times M)$ on a smooth manifold $M$ with $dim M > 2$, provided $K$ satisfies three conditions:
+
+- *C1 (Algebraic saturation)*: the projective singular directions $D_(K,x)$ extracted from $\"WF\"'(K)$ at each fiber determine a unique nondegenerate quadric ($dim I_2(D_(K,x)) = 1$).
+- *C2 (Witt index one)*: the nonzero generator $q_x$ of $I_2(D_(K,x))$ has Witt index one.
+- *C3 (Smooth variation)*: $x arrow.r.bar [q_x]$ is a smooth section of the projective quadric bundle.
+
+#strong[Conformal Reconstruction Theorem] (Atik, Paper II). _Let $K in cal(D)'(M times M)$, $dim M > 2$, satisfy C1--C3 above. Then the projective singular-direction field $x arrow.r.bar D_(K,x)$ determines a unique smooth Lorentzian conformal class $[g]_K$ on $M$._
+
+#strong[Proposition (Admissibility of the POT gravitational kernel).] _Let $K_(A,B) = C_1 A thin R_2^+ + C_2 B thin R_3^+$ with $A eq.not 0$. Then $K_(A,B)$ satisfies C1, C2, and C3. Hence $Pi_(\"conf\")(K_(A,B))$ is defined._
+
+_Proof._ *C1:* $R_2^+ = G_0^R$ is a distinguished parametrix of the wave operator $square.stroked$ with principal symbol $s = -omega^2 + |bold(k)|^2$. By the Duistermaat--Hörmander distinguished-parametrix theorem (1972, Theorem 6.5.3), the projective singular directions of $R_2^+$ fill the full projective characteristic variety $Z_P(s)$ --- the Lorentzian null quadric in $P(T^*_x M) tilde.equiv bb(R) P^3$. By the proportionality lemma (Paper II, Section 4), $dim I_2(Z_P(s)) = 1$ with nondegenerate generator. The Fourier symbols $s_R^(-1)$ (for $R_2^+$) and $s_R^(-3\/2)$ (for $R_3^+$) are linearly independent as conormal distributions along $\\{s = 0\\}$: their singularity types are not proportional. Consequently no linear combination $C_1 A thin s_R^(-1) + C_2 B thin s_R^(-3\/2)$ with $A eq.not 0$ can have a wavefront direction absent from WF$(R_2^+)$; the $R_2^+$ singularity persists in every null direction. (More precisely, cancellation in WF$(u + v) subset.eq$ WF$(u) union$ WF$(v)$ requires proportional singularity types with opposite sign; here the types $s_R^(-1)$ and $s_R^(-3\/2)$ are not proportional.) The projective singular directions of $K_(A,B)$ therefore remain the full null quadric. Therefore C1 holds. *C2:* the quadratic form $s = -omega^2 + |bold(k)|^2$ has signature $(1, 3)$, hence Witt index one. This follows from the observational Lorentzian matching condition: admissible kernels must reproduce the observed causal type. *C3:* On Minkowski space, $q_x = eta_(mu nu)$ is constant, so $x arrow.r.bar [q_x]$ is trivially smooth. $square$
+
+=== Non-injectivity
+
+#strong[Corollary (Conformal non-injectivity).] _Since $D_(K_(A,B), x) = D_(K_(A,0), x)$ for every $x$ (both fill the same null quadric),_
+$
+Pi_(\"conf\")(K_(A,B)) = Pi_(\"conf\")(K_(A,0)) = [eta].
+$
+_Thus $B$ is dynamically present in the full kernel but invisible to conformal reconstruction._
+
+The non-injectivity is established at the kernel level, without reference to any pre-existing curved geometry. It follows from three facts: $R_2^+$ already fills the null quadric (D-H), $R_3^+$ is microlocally subordinate and its addition cannot remove any wavefront direction of $R_2^+$ (their singularity types are not proportional), and the reconstruction map extracts $[g]$ from the projective quadric alone.
+
+=== Secondary confirmation via deformation invariance
+
+An independent route to the same conclusion uses the IR-deformation invariance theorem (Paper II, Package D). The logarithmic sector $R_3^+$ is microlocally subordinate to the Newtonian sector $R_2^+$: its projective wavefront set is contained in the Newtonian characteristic cone ($\"PWF\"'(R_3^+) subset.eq P Sigma_(R_2^+)$; GRK-WF-1, derived from the SO$(n)$ invariance of radially symmetric distributions). Causal direction retention ($P Sigma_(R_2^+) subset.eq P Sigma_(K_(A,B))$) is verified by the Riesz identification itself: $R_3^+$ is an explicit retarded Lorentzian distribution with the same characteristic locus $\\{s = 0\\}$ as $R_2^+$, so no causal directions are lost. (This discharges the Lorentzian lift hypothesis that was conditional in the bridge theory file `pot_gravity_ird_bridge.kleis`; the present paper's Riesz identification provides the missing step.) Together, the two hypotheses of IRD-1 yield $[g]_(K_(A,B)) = [g]_(K_(A,0))$.
+
+The physical content: $K_(\"POT\") eq.not K_N$ --- rotation dynamics sees $B$ through the acceleration $a(r) = -A\/r^2 - B\/r$ --- while $[g]_(\"POT\") = [g]_N$. The kernel contains dynamical information that the conformal reconstruction does not retain.
+
+(Theory files: `pot_gravity_ird_bridge.kleis` (7 results), `pot_causal_reconstruction.kleis` (25 results).)")
+
+define subsec_cartan = ArxivSubsection("Cartan Geometry and the Non-Injectivity Theorem",
+"The Admissibility Proposition and its Corollary establish that $Pi_(\"conf\")(K_(A,B)) = Pi_(\"conf\")(K_(A,0)) = [eta]$. A Lorentzian conformal class $[g]$ in dimension $n > 2$ determines a unique normal Cartan geometry $cal(C)([g])$ modeled on the conformal group $\"SO\"(2, n) \/ P$, where $P$ is the appropriate parabolic subgroup (Čap and Slovák, 2009). Paper II established this construction for POT projection kernels; Paper III used the Cartan geometry as the starting point for metric reconstruction.
+
+Since $[g]_(\"POT\") = [g]_N$, the Cartan geometries are isomorphic:
+$
+cal(C)_(\"POT\") tilde.equiv cal(C)_N
+$
+(GC-2, GC-3). The same Weyl tensor, the same conformal geodesics, the same null-path structure.
+
+But the dynamical content differs: $a_(\"POT\") eq.not a_N$ (GC-4). The Cartan isomorphism does not imply equality of accelerations because the acceleration depends on the full kernel, not merely on its conformal class.
+
+The complete dependency chain is:
+
+#enum(
+  [*Riesz identification* (Section 5): $K_(A,B) = C_1 A thin R_2^+ + C_2 B thin R_3^+$.],
+  [*Admissibility* (this section): $R_2^+$ fills the null quadric (D-H); $R_3^+$ is subordinate and cannot remove any of its wavefront directions; C1--C3 are satisfied.],
+  [*Non-injectivity*: $D_(K_(A,B),x) = D_(K_(A,0),x)$ for all $x$, so $Pi_(\"conf\")(K_(A,B)) = Pi_(\"conf\")(K_(A,0))$.],
+  [*Cartan consequence*: $cal(C)_(\"POT\") tilde.equiv cal(C)_N$ while $a_(\"POT\") eq.not a_N$.]
+)
+
+#quote(block: true)[*Non-Injectivity Theorem.* The map $(A, B) arrow.r.long [g]$ from kernel parameters to conformal geometry is non-injective: $(A, B_1)$ and $(A, B_2)$ produce the same conformal class for all admissible $B_1, B_2$. The conformal projection is insensitive to $B$.]
+
+Conformal geometry (and therefore the Cartan geometry built on it) does not retain the dynamical information responsible for flat rotation curves. The $R_3^+$ sector is dynamically observable but conformally invisible.
+
+(Theory file: `pot_gravity_cartan_separation.kleis`, 9 verified results.)")
+
+
+// =============================================================================
+// Section 7: Causal Support Analysis
+// =============================================================================
+
+define sec_causal = ArxivSection("Causal Support and Dispersion",
+"The $R_3^+$ sector must not violate causality or introduce superluminal propagation. We verify this through two independent analyses.
+
+First, the causal support structure. Each constituent in the spectral decomposition --- the massless retarded propagator $G_0^R$ and the massive retarded propagators $G_m^R$ --- has support in the closed forward light cone $J^+(0)$. The convolution $G_m^R ast G_m^R$ preserves this causal support (the sum of two forward-causal support sets is again forward-causal). The continuous superposition over $m$ preserves retarded support provided the integral converges in a distributional sense, which the $1\/(k^2 + m^2)^2$ falloff guarantees.
+
+Second, the dispersion analysis. The principal symbol of the inverse propagator is $p(omega, bold(k)) = -omega^2 + |bold(k)|^2$, identical to the massless wave operator. The $R_3^+$ sector contributes only lower-order corrections, which modify the amplitude and tail of propagation but not the characteristic speeds. The group velocity $partial omega \/ partial k_i$ computed from $p = 0$ remains $|bold(v)_g| = c$ at leading order.
+
+In the terminology of hyperbolic PDE theory, the $R_3^+$ deformation is a microlocal subordination: it satisfies the Duistermaat-Hörmander condition for wavefront set subordination, meaning that the deformed propagator has a wavefront set contained in (not larger than) that of the undeformed propagator. No new propagation directions are introduced.
+
+(Theory files: `pot_gravity_causal_support.kleis` (14 results), `pot_gravity_ird_bridge.kleis` (7 results).)")
+
+
+// =============================================================================
+// Section 9: Observational Implications
+// =============================================================================
+
+define sec_implications = ArxivSection("Observational Implications",
+"Different observational arenas probe different parts of the map from kernel dynamics to geometric observables, and this map provides a natural classification of what the theory currently predicts.
+
+*Level 1 --- Kernel-direct.* Observables that depend on the full gravitational kernel $(C_1 A R_2^+ + C_2 B R_3^+)$ and are accessible without reconstructing the metric. Rotation curves are the primary example: massive particles respond to the kernel acceleration $a(r) = -A\/r^2 - B\/r$ regardless of the conformal factor. Solar-System orbital dynamics and gravitational-wave propagation speeds also belong here.
+
+*Level 2 --- Metric-representative.* Observables that depend on the conformal scale $Omega$ relating the kernel geometry to the physical metric: $g = Omega^2 tilde(g)$. Since the conformal projection is insensitive to $B$, the conformal class alone cannot determine lensing amplitudes, Shapiro delays, or area distances. These require solving the still-open map $(K, [g]) arrow.r g$.
+
+*Level 3 --- Cosmological extension.* Observables that require extending the static, spherically symmetric kernel to dynamical and/or homogeneous-isotropic backgrounds. Structure formation, CMB lensing, and the persistence of the $R_3^+$ sector on FLRW spacetime all belong here.
+
+This classification prevents overclaiming while showing that the kernel→geometry separation has consequences across an enormous range of gravitational physics.")
+
+define subsec_rotation = ArxivSubsection("Galaxy Rotation and Mass Scaling (Level 1)",
+"The most immediate consequence is the complete rotation-curve phenomenology. From the kernel $K(r) = -A\/r + B ln r$, the circular velocity is $v_c^2(r) = A\/r + B$. This is not merely the statement that rotation curves are asymptotically flat; the kernel fixes the full transition shape.
+
+The crossover radius $r_c = A\/B$ sets the scale at which the Newtonian $1\/r^2$ acceleration and the $R_3^+$-sector $1\/r$ acceleration are equal. For $r lt.double r_c$, the dynamics are Keplerian; for $r gt.double r_c$, the circular velocity approaches $sqrt(B)$. At $r = r_c$ exactly, $v_c^2 = 2 B$ (GRK-1). There is no free transition function or shape parameter beyond $A$ and $B$.
+
+For a point source, the predictions are parametric: given $A$ (or equivalently $G M$) and $B$, the rotation curve is completely determined. The observationally interesting question is the dependence on extended baryonic mass distributions --- disk galaxies versus spheroids, high-surface-brightness versus low-surface-brightness galaxies, dwarf galaxies with slowly rising rotation curves, and whether $B$ correlates with baryonic mass in a manner that reproduces scaling relations analogous to the baryonic Tully-Fisher relation $M_(\"bar\") prop v_c^4$. These questions are Level 1: they require only the kernel and baryonic mass models, not the metric representative.
+
+The $R_3^+$ sector is generic: it appears for every kernel family with $B > 0$. No per-galaxy dark-matter halo profile, concentration parameter, or core-cusp choice enters the theory. The _functional form_ $v_c^2(r) = A\/r + B$ is universal, controlled by one ratio $r_c$. However, the _parameter values_ $A$ and $B$ for a given galaxy depend on the source law $B = B[rho, dots]$, which is not derived in this paper. Universal form and universal parameter scaling are distinct claims; the former is established, the latter requires the source law.
+
+*Extended sources.* The point-source result $v_c^2 = A\/r + B$ is clean but insufficient for observational comparison. For a baryonic density $rho(bold(x))$, the potential is
+$
+Phi(bold(x)) = integral d^3 bold(x') thin rho(bold(x')) [-A_0 / (|bold(x) - bold(x')|) + B_0 ln (|bold(x) - bold(x')| / r_0)]
+$
+and the critical question is the *source law for $B$*: does each mass element contribute a logarithmic coefficient proportional to its mass? Is $B$ a property of the kernel family rather than of the individual source? Without a source law, the theory has a universal radial form but not yet a galaxy-population prediction. This is the single most important phenomenological calculation remaining at Level 1.
+
+*Tully-Fisher and the scaling of $B$.* Paper 0 derived $M_b = a v^4$ under the assumption $R_c = a v^2$. Since the asymptotic velocity satisfies $v_infinity^2 = B$, this implies $v_infinity^4 = B^2$ and therefore $B^2 prop M_b$, i.e., $B prop sqrt(M_b)$. This is not an independent prediction: it is the content of the Tully-Fisher scaling axiom (A14 in Paper 0). Whether this scaling follows from the source law of the kernel or must be imposed as an additional assumption is an open question.
+
+*Escape energy.* The logarithmic potential $Phi(r) tilde B ln r$ has no finite escape energy in the isolated-source, asymptotically infinite idealization. This need not signal a breakdown of the logarithmic sector: it may instead indicate that an asymptotically isolated gravitational state is not physically meaningful. Because gravity is unshielded, the large-distance completion is necessarily a many-body and ultimately cosmological question. The logarithmic sector prevents the usual isolated-source $r arrow infinity$ construction from being innocuous. Its cosmological completion therefore requires a global dynamical treatment. The static projection kernel alone does not determine whether the resulting universe expands indefinitely, recollapses, virializes, or exhibits some other large-scale behavior --- that requires specifying the matter coupling, dissipation, and cosmological dynamics (Sections 9.6 and 9.8).")
+
+define subsec_lensing = ArxivSubsection("Lensing Versus Dynamics (Level 2)",
+"Gravitational lensing is the most important discriminator between POT and dark-matter models, and it is the point at which the conformal non-injectivity becomes observationally decisive.
+
+The equality $[g]_(\"POT\") = [g]_N$ implies equality of the *unparameterized null-geodesic structure*: light rays follow the same spatial paths in the conformal geometry regardless of $B$. However, full optical observables --- deflection angles as measured by an observer at finite distance, convergence, shear, magnification, Einstein radii, Shapiro time delays --- are not all conformal invariants. They depend on area distances, luminosity distances, and source/observer normalization, all of which require the metric representative $g = Omega^2 tilde(g)$, not merely the conformal class.
+
+This distinction is precisely what identifies the observational boundary:
+
+#figure(
+  table(columns: 2, stroke: 0.5pt, inset: 6pt,
+    table.header([*Conformal (insensitive to $B$)*], [*Metric-dependent (may see $B$)*]),
+    [Unparameterized null paths], [Deflection angles (observer-normalized)],
+    [Causal structure], [Convergence, shear, magnification],
+    [Conformal geodesics], [Area\/luminosity distances],
+    [], [Shapiro time delays],
+  ),
+  caption: [Observational boundary: conformal invariants versus metric-dependent quantities.],
+  kind: table,
+)
+
+If $Omega$ depends on $B$ (i.e., if the $R_3^+$ sector participates in scale selection), then the metric-dependent observables will correlate with dynamical mass. If $Omega$ is independent of $B$, then a systematic discrepancy between dynamical and lensing mass follows: $M_(\"dyn\")(r) eq.not M_(\"lens\")(r)$.
+
+This is directly testable. Combined rotation-curve and weak-lensing measurements for the same galaxies can determine whether the mass inferred from dynamics ($v_c^2$, which sees $B$) agrees with the mass inferred from lensing. The resolution requires solving the metric-representative problem (Section 10).")
+
+define subsec_solar = ArxivSubsection("Solar-System and Compact-System Limits (Level 1+2)",
+"At small radii $r lt.double r_c$, the logarithmic acceleration $B\/r$ is negligible compared to the Newtonian $A\/r^2$:
+$
+(B \/ r) / (A \/ r^2) = (B r) / A = r / r_c.
+$
+
+For $r_c$ at galactic scales ($r_c tilde.op \"kpc\"$), the ratio $r\/r_c$ is of order $10^(-14)$ for Solar-System distances and $10^(-9)$ for binary-pulsar systems. This suppression is encouraging but must be made quantitative.
+
+The Level 1 predictions (accelerations, orbital dynamics) can be bounded directly: perihelion precession of Mercury acquires an additional contribution $prop r\/r_c$, and planetary orbital constraints place upper bounds on $B\/A$. Wide binary star systems, with separations approaching $tilde.op 1 \"pc\"$, provide the closest approach to galactic scales and may offer the tightest constraints. Application of existing wide-binary constraints (e.g.\\ Banik, Pittordis \\& Sutherland 2024, using Gaia DR3) requires the presently unknown source scaling of $B$; MOND bounds therefore cannot be transferred directly to POT.
+
+Level 2 predictions include Shapiro time delay and Cassini-type experiments, which probe the metric directly and therefore depend on the conformal factor $Omega$. If $Omega approx 1$ at Solar-System scales (as expected from $r\/r_c lt.double 1$), these constraints are automatically satisfied. The quantitative bound requires knowing how fast $Omega arrow.r 1$ as $r arrow.r 0$.")
+
+define subsec_clusters = ArxivSubsection("Clusters and Merging Systems (Level 2)",
+"Galaxy clusters provide a sharper test than individual galaxy rotation curves, because they probe the same physics in a regime where multiple observational handles are available simultaneously: X-ray gas temperatures, galaxy velocity dispersions, weak-lensing mass reconstructions, and hydrostatic mass estimates.
+
+If the $R_3^+$ sector behaves observationally like additional matter --- i.e., if it contributes equally to both dynamical and lensing mass --- then POT reproduces the dark-matter phenomenology in clusters. If instead $M_(\"dyn\") eq.not M_(\"lens\")$, as the conformal non-injectivity suggests, then merging-cluster systems (where the baryonic and dark-matter components separate spatially) become critical tests: the lensing peak should track the baryonic matter, not a dark-matter component.
+
+This arena is entirely Level 2: quantitative predictions require the metric representative.")
+
+define subsec_gw = ArxivSubsection("Gravitational Waves (Level 1 + Level 3)",
+"Gravitational-wave phenomenology provides the sharpest test of the kernel-first construction, because gravitational waves interrogate the time-dependent causal structure of the projection kernel itself --- not merely the static shadow or the reconstructed conformal geometry.
+
+A preliminary observation: gravitational radiation is a prediction of the causal completion (Section 4), not of the static kernel $-A\/r + B ln r$ by itself. The static potential alone does not predict gravitational waves; propagation structure enters through the independently constrained retarded Lorentzian extension $G_(\"POT\")^R = C_1 A thin R_2^+ + C_2 B thin R_3^+$. POT gravity is therefore not a modified Newtonian potential theory: the full causal kernel has spacetime propagation structure.
+
+*Wavefront speed.* The microlocal subordination of $R_3^+$ (Section 6) implies that the characteristic variety $\\{s = 0\\}$ is unchanged. Since POT reconstructs the observable conformal geometry from this characteristic variety, and conformal rescaling preserves null cones, gravitational disturbances associated with *both* Riesz sectors propagate on the reconstructed null cone:
+$
+k^mu k_mu = 0.
+$
+No second gravitational-wave speed is introduced by the logarithmic sector. This is a nontrivial prediction: the sector responsible for flat rotation curves does not create a separate propagation cone. It is consistent with the multimessenger constraint from GW170817/GRB 170817A (Abbott et al.\\ 2017) that gravitational waves propagate at $c$ to parts in $10^(15)$.
+
+*Same characteristic cone $eq.not$ same wave equation.* The shared characteristic cone determines wavefront propagation but does not by itself determine polarizations, dispersion, amplitude transport, radiated power, or the generation mechanism. Just as $R_2^+ eq.not R_3^+$ despite sharing the characteristic variety, the full gravitational response may differ from GR even though the wavefront speed is the same.
+
+For a time-dependent source $T$, the POT gravitational response is schematically
+$
+h(x) = C_1 A (R_2^+ ast T)(x) + C_2 B (R_3^+ ast T)(x).
+$
+The first term contains the familiar massless retarded propagation. The second term, $R_3^+ ast T$, shares the characteristic front but may produce a different interior-of-the-cone response: a modified tail, amplitude correction, or long-distance evolution. If so, the POT waveform would take the form
+$
+h = h_(\"GR-like\") + h_(\"POT-tail\")
+$
+not necessarily as an additional polarization but as an additional propagation response within the same null cone.
+
+This yields a clean three-way observational separation:
+#figure(
+  table(columns: 2, stroke: 0.5pt, inset: 6pt,
+    table.header([*Probe*], [*What it interrogates*]),
+    [Rotation curves], [Static kernel $-A\/r + B ln r$],
+    [Lensing], [Reconstructed conformal\/metric geometry],
+    [Gravitational waves], [Full causal kernel $C_1 A R_2^+ + C_2 B R_3^+$],
+  ),
+  caption: [Three-way observational separation by gravitational probe.],
+  kind: table,
+)
+
+The question *is $B$ visible to wave propagation despite being invisible to the characteristic cone?* is the sharpest formulation of the gravitational-wave test. Computing $R_3^+ ast T$ for compact time-dependent sources is Level 1 (it requires only the kernel and source model), making it more tractable than the cosmological extension and potentially cleaner than the metric-representative problem.
+
+The current epistemic status:
+
+#figure(
+  table(columns: 2, stroke: 0.5pt, inset: 6pt,
+    table.header([*Claim*], [*Status*]),
+    [Causal propagation structure], [Kernel-level consequence],
+    [Wavefront speed $= c$], [Kernel-level consequence (shared characteristic cone)],
+    [Same null cone as GR], [Kernel-level consequence (microlocal subordination)],
+    [Physical GW production], [Conditional on source coupling $h = G_(\"POT\")^R ast T$],
+    [Identical waveform to GR], [Not established],
+    [$R_3^+$ tail\/amplitude correction], [Needs derivation ($R_3^+ ast T$)],
+  ),
+  caption: [Epistemic status of gravitational-wave predictions.],
+  kind: table,
+)")
+
+define subsec_cosmology = ArxivSubsection("Cosmology and Structure Formation (Level 3)",
+"The derivation of the $R_2^+ + R_3^+$ kernel in this paper is a static, spherically symmetric construction. Extending it to cosmology requires answering several distinct questions that should not be conflated.
+
+The first question is whether the $R_3^+$ sector survives in a homogeneous, isotropic setting at all. The logarithmic radial potential was derived from a static Green function; its cosmological counterpart on FLRW spacetime may take a different form or may vanish.
+
+If the $R_3^+$ sector persists on FLRW backgrounds, the key cosmological signature is a possible split between geometric and dynamical observables. Standard general relativity ties the expansion history $H(z)$, lensing potentials, and matter-growth potential together through the Einstein equations. If the POT kernel adds dynamical information invisible to the conformal geometry, then growth-of-structure measurements --- $D(z)$, peculiar velocities, weak cosmic shear, CMB lensing --- could disagree systematically with purely geometric distance measurements. This is precisely the kind of deviation that cosmological modified-gravity tests parameterize phenomenologically as ``gravitational slip,'' except that POT would give it a structural origin: the $R_3^+$ sector is dynamically active but conformally invisible. Existing cosmological analyses already constrain phenomenological departures of this type; once a cosmological POT kernel and metric representative are derived, these data will provide an immediate observational test. No direct translation of those bounds into POT parameters is presently available.
+
+Structure formation presents the most challenging test: any alternative to dark matter must eventually explain the observed cosmic web, and the $1\/r$ acceleration at large distances, while helpful for rotation curves, may not enhance gravitational collapse enough to replace cold dark matter in forming galaxies and large-scale structure at the observed cosmic times. This question is firmly Level 3.")
+
+define subsec_strong = ArxivSubsection("Strong Gravity and Black Holes (Level 2+3)",
+"Near compact objects, the $R_3^+$ sector is expected to be a weak infrared correction. At the Schwarzschild radius $r_S = 2 G M \/ c^2$, the ratio $r_S \/ r_c$ is of order $10^(-20)$ for stellar-mass objects and $10^(-14)$ for supermassive black holes, indicating extreme suppression.
+
+The conformal structure of the Schwarzschild and Kerr solutions should be unchanged by the $R_3^+$ deformation, since conformal geometry is insensitive to $B$. Whether the photon sphere, shadow, and null geodesic structure are modified depends on the metric representative (Level 2). Whether the near-horizon region acquires corrections depends on the fully nonlinear, dynamical theory (Level 3).")
+
+define subsec_manybody = ArxivSubsection("Many-Body Superposition (Level 1+3)",
+"For the kernel
+$
+K(bold(x), bold(x')) = -A_0 / (|bold(x) - bold(x')|) + B_0 ln |bold(x) - bold(x')|,
+$
+if the kernel is linear at this level, then the total potential for a mass distribution is
+$
+Phi(bold(x)) = integral K(bold(x), bold(x')) thin rho(bold(x')) thin d^3 bold(x').
+$
+
+This immediately requires nailing down the meaning, dimensions, and source dependence of $A_0$ and $B_0$. Is $B_0$ a universal constant of the kernel (like $G$ in Newton's theory), or does it depend on total baryonic mass, environment, or kernel family?
+
+For $N$ point sources, the total logarithmic potential $sum_i B_i ln |bold(x) - bold(x)_i|$ grows without bound as additional sources are added, unless there is a cancellation or saturation mechanism. The Newtonian $1\/r$ potential does not have this issue because it falls off at large distances. The logarithmic divergence at infinity means that many-body superposition is qualitatively different for the $R_3^+$ sector than for $R_2^+$.
+
+This directly affects galaxies in groups and clusters, satellite velocity dispersions, tidal streams, Local Group timing arguments, and halo truncation. It may also provide a sharp constraint: if the theory cannot regulate the logarithmic growth in many-body environments, then environmental embedding or cosmological boundary conditions are required, not optional.")
+
+define subsec_equivalence = ArxivSubsection("Equivalence Principle (Level 1)",
+"The $R_3^+$ sector modifies massive-particle dynamics while leaving the conformal null-geodesic structure unchanged. All massive test particles must couple identically to the full kernel $C_1 A R_2^+ + C_2 B R_3^+$ if the equivalence principle is to be preserved. Any composition-dependent coupling would produce violations of the weak equivalence principle, constrained to parts in $10^(13)$ by lunar laser ranging and torsion-balance experiments. This is a foundational consistency requirement, not a prediction.")
+
+
+// =============================================================================
+// Section 10: Limits of Metric-Scale Reconstruction
+// =============================================================================
+
+define sec_limits = ArxivSection("Limits of Metric-Scale Reconstruction",
+"The Weyl weight mismatch between $R_2^+$ (weight 2) and $R_3^+$ (weight 3) establishes that the full kernel is not conformally invariant; the $R_3^+$ sector breaks the residual constant Weyl symmetry. This motivates investigating whether the Weyl-weight mismatch itself uniquely selects a metric representative through a natural Paneitz/GJMS variational functional.
+
+We investigated this in detail (Appendix C). The result is negative: after correct infinite-domain treatment, three finite renormalization schemes remain self-consistent, corresponding to subtraction orders $n in {2, 3, 4}$ with asymptotic falloffs $b = 4\/(n - 1) in {4, 2, 4\/3}$. All three preserve the leading Newtonian sector ($b > 1$), but finiteness plus Newton preservation do not select a unique branch. The freedom corresponds to finite counterterms in the renormalized functional.
+
+Consequently, no unique metric representative or quantitative lensing prediction is claimed in this paper. The conformal non-injectivity theorem stands: the conformal projection is insensitive to $B$. Whether the metric representative reintroduces $B$ into geometric observables, and by which mechanism, remains an open problem.")
+
+
+// =============================================================================
+// Section 11: Relation to Prior Work
+// =============================================================================
+
+define sec_prior = ArxivSection("Relation to Prior Work",
+"*Paper 0 (flat rotation curves).* The gravitational kernel $K(r) = -A\/r + B ln r$ was first proposed in Paper 0 (Atik, 2026d), which derived flat rotation curves, the inner-outer transition, and the baryonic Tully-Fisher relation ($M_b = a v^4$) as Z3-verified theorems from a slow-decay coherence axiom. Paper 0 identified the logarithmic potential as the boundary-saturating case of the coherence condition $h(G, r) dot r gt.eq \"const\"$. The present paper provides the structural origin of that kernel: the $1\/r$ and $ln r$ terms are the static shadows of adjacent Lorentzian Riesz distributions $R_2^+$ and $R_3^+$, unified in a single causal family. The phenomenological coherence axiom is thereby replaced by the distributional structure of retarded Green functions.
+
+*The POT trilogy.* The foundational trilogy --- Paper I (emergent conformal geometry), Paper II (conformal reconstruction), and Paper III (projective metric reconstruction) --- established the framework in which the present paper operates. Paper I showed that projection kernels determine a conformal structure; Paper II formalized the reconstruction; Paper III showed that coherent kernel families can determine a metric representative. The present paper applies this framework to the gravitational kernel specifically.
+
+*Conformal gravity.* The conformal gravity approach of Mannheim and collaborators derives a linear potential in addition to $1\/r$ from a fourth-order conformal Weyl action ($C_(mu nu rho sigma) C^(mu nu rho sigma)$). The POT kernel superficially resembles this, but the theoretical origin and the relationship to geometry are fundamentally different. In conformal gravity, the additional potential participates in conformal geometry directly; in POT, the conformal projection is insensitive to $B$. This distinction has immediate observational consequences: conformal gravity predicts that lensing sees the additional potential, while POT's conformal non-injectivity leaves this question open until the metric representative is determined.
+
+*GR linearization.* The linearized Einstein equations in harmonic gauge, $E h_(mu nu) = T_(mu nu)$, do expose a Green-function structure, and the Newtonian limit recovers $Delta^(-1) prop 1\/r$, which is $R_2^+|_(omega=0)$. The present work is not in tension with this: the $R_2^+$ sector *is* the GR linearized propagator. The claim is that the full POT kernel contains an additional sector --- $R_3^+$, the adjacent Riesz order --- whose static shadow is the logarithmic potential, and that this sector is invisible to the conformal/Cartan geometric representation. GR is an extraordinarily successful geometric theory; the kernel representation reveals additional structure that geometry does not make manifest.")
+
+
+// =============================================================================
+// Section 12: Prediction Without Ontological Reconstruction
+// =============================================================================
+
+define sec_philosophy = ArxivSection("Prediction Without Ontological Reconstruction",
+"The results of this paper illustrate a consequence of Projected Ontology Theory that extends beyond gravitational physics. The standard explanatory hierarchy in fundamental physics runs
+$
+cal(H)_(\"ont\") arrow.long.r \"dynamical laws\" arrow.long.r cal(O)_(\"obs\")
+$
+where $cal(H)_(\"ont\")$ is the ontological space and $cal(O)_(\"obs\")$ is the observable universe. If the ontology is unspecified, one expects the theory to be correspondingly powerless. POT suggests something different:
+$
+cal(H)_(\"ont\") attach(arrow.long.r, t: K) cal(O)_(\"obs\")
+$
+where $cal(H)_(\"ont\")$ need not be completely characterized for the projection kernel $K$ to have strong mathematical constraints.
+
+This is remarkable because the projection can carry less information than the source space while nevertheless possessing more structure than an arbitrary map. We do not know every element of the ontological space. We may not know its complete dynamics or the appropriate coordinates to describe it. Yet if sufficiently strong properties of the projection are known --- causality, admissibility, composition, Riesz order, characteristic structure, topology --- then observable consequences follow.
+
+POT treats geometry in much the same epistemic manner that continuum physics treats constitutive structure: it is identified indirectly from observable response. In continuum physics, one observes macroscopic quantities and infers a constitutive relation --- an elasticity tensor, a dielectric response, a viscosity law --- without deriving it from a complete microscopic ontology. POT faces an analogous inverse problem: the projection has already occurred before observation. Observable data are used to identify an admissible representative $hat(K)$ of the projection kernel, much as an estimator reconstructs an inaccessible transfer structure from measured outputs. The difference is that the inferred projection kernel determines not only dynamical response but, through its invariant singular structure, a conformal geometry. The reconstruction is lossy: constitutively distinct kernels may determine the same conformal geometry.
+
+The gravity results of this paper make this concrete. The observable static kernel led to the identification
+$
+-A\/r + B ln r quad arrow.l.r.long quad C_1 A thin R_2^+ + C_2 B thin R_3^+,
+$
+and the invariant singular structure of the estimated kernel independently reconstructs a conformal class:
+$
+hat(K) arrow.r [g]_(hat(K)).
+$
+Observable geometry is thereby a compressed representation of projection-kernel information.
+
+A clarification is essential. The Riesz distributions are not defined without *any* structure. They require a quadratic form of signature $(1, 3)$ and a time orientation --- the Lorentzian causal type. But this Lorentzian structure is not an ontological axiom about the underlying domain. It is an observational admissibility condition: admissible gravitational projection kernels must reproduce the causal structure we observe. The underlying ontological domain need not possess Lorentzian signature, light cones, or even a differentiable spacetime manifold. Moreover, the static representation $K(r) = -A\/r + B ln r$ and its Fourier analysis are formulated in the observed spatial geometry --- $r$, $k$, and the radial Fourier transform are observable-space quantities, not coordinates on the ontology. What the construction requires is that the *kernel* --- the interface between ontology and observation --- be constrained by the observed causal type and represented in the observed geometry. Within this constraint, the *information content* of $B$ is genuinely kernel-level: it is data that exists prior to conformal reconstruction and is not recoverable from the reconstructed conformal class. The Lorentzian matching condition constrains the kernel; the subordinate amplitude $B$ and its dynamical consequences are derived within that constraint.
+
+Only limited observable geometric information --- the static radial kernel $K(r)$ and the Lorentzian causal type --- is used to identify the projection kernel. The resulting kernel nevertheless contains sufficient invariant structure to reconstruct the observable conformal geometry, while retaining dynamical information that the conformal reconstruction discards. Thus the use of observable metric relations in identifying the kernel does not make the reconstruction tautological: consistency requires the reconstructed conformal class to agree with the observational geometry from which the kernel representation was inferred. The concrete mathematical demonstration is:
+$
+K_(A,B) eq.not K_(A,0), quad \"but\" quad Pi_(\"conf\")(K_(A,B)) = Pi_(\"conf\")(K_(A,0)).
+$
+Distinct dynamical kernels reconstruct the same conformal geometry. Observable geometry is an insufficient statistic for the kernel.
+
+This suggests a different conception of scientific completeness. A conventional reductionist theory regards completeness as knowledge of the underlying constituents and their laws. POT suggests another possibility: *predictive completeness need not require ontological completeness.* Perhaps the observable universe depends only on a comparatively small set of invariants of the projection. Determining those invariants can be sufficient for physics even when the domain being projected remains inaccessible.
+
+The $B$-insensitivity result provides an explicit example. The full kernel contains the pair $(A, B)$, while the conformal projection returns $[g(A)]$: different kernel data can map to the same conformal geometry. Each arrow in the chain
+$
+cal(H)_(\"ont\") arrow.r K arrow.r [g] arrow.r \"particular observations\"
+$
+discards information. Asking ``what is reality really made of?'' may be mathematically underdetermined by observation --- not merely because our instruments are inadequate, but because projection itself is non-injective.
+
+Yet that does not imply that anything goes. One could easily turn an unknowable ontology into metaphysical license: since we cannot observe it, invent whatever one likes. POT goes in exactly the opposite direction. The inaccessible domain may be underdetermined, while its allowed projections are highly constrained:
+$
+\"ontological underdetermination\" eq.not \"predictive underdetermination.\"
+$
+
+The kernel is the interface between ontology and observation. If the interface is sufficiently constrained, one can do physics at the interface without possessing a complete theory of what lies behind it. That may ultimately be the more consequential idea than the logarithmic gravitational term itself.")
+
+
+// =============================================================================
+// Section 13: Conclusion
+// =============================================================================
+
+define sec_conclusion = ArxivSection("Conclusion",
+"Maxwell's electrodynamics makes its kernel structure manifest: $square.stroked arrow.l.r 1\/k^2 arrow.l.r G_(\"ret\") arrow.l.r 1\/r$. General relativity, by choosing geometry as its fundamental representation, obscures the analogous chain for gravity. This paper has shown that POT's kernel-first representation reveals a concrete structural fact: the Newtonian and galactic gravitational sectors are adjacent members of the Lorentzian Riesz family,
+$
+G_(\"POT\")^R = C_1 A thin R_2^+ + C_2 B thin R_3^+,
+$
+with $R_2^+|_(omega=0) prop 1\/r$ and $R_3^+|_(omega=0) prop ln r$. Maxwell uses $R_2^+$ alone; POT gravity adds its nearest neighbor.
+
+The derivation requires that the gravitational projection kernel reproduce the observed Lorentzian causal type --- an observational admissibility condition, not an ontological axiom about the underlying domain. Within this constraint, the paper establishes three results:
+
+#enum(
+  [*Kernel identification.* The static kernel $K(r) = -A\/r + B ln r$ lifts to a retarded causal kernel whose two sectors are adjacent Riesz distributions $R_2^+$ and $R_3^+$. The $R_3^+$ sector is microlocally subordinate to $R_2^+$: it modifies the kernel's dynamical content without altering the characteristic variety $\\{s = 0\\}$.],
+  [*Conformal non-injectivity.* The reconstruction map $Pi_(\"conf\")$ extracts $[g]$ from the characteristic variety. Since $R_3^+$ does not alter this variety, $Pi_(\"conf\")(K_(A,B)) = Pi_(\"conf\")(K_(A,0))$: the conformal class and Cartan geometry are unchanged, while the kernel acceleration is not. This is established at the kernel level, without reference to any pre-existing curved geometry.],
+  [*Curved-space consistency.* Once the conformal class has been reconstructed, the kernel admits a curved-space Riesz representation with disjoint even/odd Riesz-order towers, confirming compatibility between the derivation and its geometric output.]
+)
+
+The dependency graph is: kernel identification $arrow.r$ conformal non-injectivity $arrow.r$ curved-space consistency. The first two steps proceed within the observational Lorentzian matching condition. The third is a representation theorem about the reconstructed geometry, not a step in the derivation. The conformal non-injectivity does not depend on, and cannot be challenged by, any question about curved-space operators or Hadamard expansions.
+
+The construction therefore has the character of a consistency loop rather than a geometry-free derivation:
+$
+d_(\"obs\") arrow.r K_(\"inferred\") arrow.r [g]_(\"reconstructed\").
+$
+Observable metric relations are used to identify the kernel representation --- $r$, $k$, and the radial Fourier analysis are observable-space quantities. But the reconstructed conformal class must return the observed conformal geometry; the non-injectivity in $B$ shows simultaneously that this reconstruction is lossy. The paper operates principally on the second arrow: it empirically constrains the kernel using observations and studies what the reconstruction map retains and loses. It does not claim to derive the kernel from a completely specified ontology.
+
+The outstanding open problem is the metric representative: the map $(K, [g]) arrow.r g$ that determines the conformal scale. The Paneitz variational construction investigated here produces three self-consistent renormalization branches ($n in {2, 3, 4}$) rather than a unique solution; the scheme freedom is genuine and requires an additional principle from the ontology to resolve. This does not affect the kernel result: all three branches preserve $b > 1$, leaving the established Newtonian sector untouched.
+
+The most consequential unresolved question is whether the dynamics--lensing separation predicted by the conformal non-injectivity survives in the metric representative. The $R_3^+$ sector contributes a $1\/r$ acceleration while leaving the conformal null-geodesic structure unchanged. If this separation persists, POT predicts $M_(\"dyn\")(r) eq.not M_(\"lens\")(r)$ --- a distinctive, falsifiable deviation from both GR and dark-matter models. If it does not, the metric representative must reintroduce $B$ into the geometry through a mechanism not yet identified. Either outcome would be informative.
+
+Paper 0 proposed the kernel $K = -A\/r + B ln r$ from a coherence axiom and proved its dynamical consequences. The present paper has shown that the two terms are not phenomenological additions but static shadows of adjacent causal Riesz distributions --- and that the subordinate sector $B$ is kernel data not retained by the conformal reconstruction. The projection kernel is not proposed as a constitutive law within a given spacetime geometry; rather, it is an identified response structure from which geometric and dynamical information are separately extracted. The conformal geometry is one invariant of that structure, not its complete representation. GR makes geometry dynamical; POT makes geometry reconstructible.")
+
+
+// =============================================================================
+// Appendices
+// =============================================================================
+
+define sec_appendix_a = ArxivSection("Appendix A: Lorentzian Lift Obligations",
+"The Lorentzian extension of the static kernel must satisfy six obligations, verified in `pot_gravity_lorentzian_lift.kleis` (12 results):
+
+#enum(
+  [*Static recovery.* The $omega = 0$ restriction of $G_(\"POT\")^R$ must reproduce $hat(K)_(\"stat\") = C_1 A \/ k^2 + C_2 B \/ k^3$.],
+  [*Retarded support.* $\"supp\" thin G_(\"POT\")^R subset.eq J^+(0)$.],
+  [*Distributional existence.* $G_(\"POT\")^R$ must be a well-defined tempered distribution.],
+  [*UV regularity.* The UV behavior must match the massless case (principal symbol $-omega^2 + |bold(k)|^2$).],
+  [*Subluminal dispersion.* No group velocity exceeds $c$.],
+  [*Smooth parameter dependence.* $G_(\"POT\")^R$ depends smoothly on $A$ and $B$.]
+)
+
+All six are verified by the spectral decomposition construction. Obligation 5 (subluminal dispersion) is verified numerically and analytically through the wavefront set analysis.")
+
+define sec_appendix_b = ArxivSection("Appendix B: Causal Support Detail",
+"The causal support analysis (`pot_gravity_causal_support.kleis`, 14 results) proceeds in three steps.
+
+First, *microlocal support*: the wavefront set of $G_(\"POT\")^R$ is contained in the conormal bundle of the light cone, $\"WF\"(G_(\"POT\")^R) subset.eq N^* (\"LC\")^+$, where the superscript $+$ restricts to future-directed covectors. This follows from the principal symbol analysis and is standard for retarded Green functions of normally hyperbolic operators.
+
+Second, *strict causal support*: $\"supp\" thin G_(\"POT\")^R subset.eq J^+(0)$, the closed causal future of the source point. For the $R_2^+$ sector this is immediate ($R_2^+ = G_0^R$). For the $R_3^+$ sector, the spectral decomposition expresses it as a superposition of retarded propagators, each with support in $J^+(0)$.
+
+Third, *subluminal dispersion*: the phase velocity $omega\/|bold(k)|$ satisfies $omega\/|bold(k)| lt.eq 1$ for all modes. The lower-order correction from the $R_3^+$ sector modifies the dispersion relation at $O(1\/|bold(k)|)$ but cannot exceed the light-cone bound set by the principal symbol.")
+
+define sec_appendix_c = ArxivSection("Appendix C: Renormalization Degree Analysis",
+"The full analysis of subtraction-order selection (`pot_gravity_renormalization_degree.kleis`) is summarized here.
+
+The Taylor remainder of the field-point factor is $delta_p^((n))(phi) = e^(-p phi) - sum_(k=0)^(n) (-p phi)^k \/ k!$, with $delta_p^((n))(phi) = O(phi^(n+1))$. The functional variation $delta Gamma \/ delta phi$ introduces the derivative $d \/ (d phi) delta_p^((n)) = -p thin delta_p^((n-1))$, which loses one subtraction order. Source convergence requires the source moment $M_2(p) = integral_0^infinity y^2 delta_p^((n))(phi(y)) thin d y$ to be finite, which is satisfied for $phi(x) tilde x^(-b)$ provided $3 - b(n+1) < -1$, i.e., $b > 4\/(n+1)$. The stationarity equation additionally requires the moment at order $n-1$ to converge: $b > 4\/n$.
+
+Self-consistency at leading order demands $n b = b + 4$ (power matching) and $n q + 1 = q$ (logarithm matching), giving
+$
+b = 4 / (n - 1), quad q = -1 / (n - 1).
+$
+
+Newton preservation ($b > 1$, so that $F = 1 + O(r^(-b))$ does not modify the leading $1\/r$ sector) restricts $n < 5$, hence $n in {2, 3, 4}$.
+
+All three branches close numerically: the effective exponent $alpha_(\"eff\")$ converges to the predicted value $n b$ and the asymptotic coefficient $Q(x)$ converges to the predicted $Q_infinity$, confirming that the scheme freedom is genuine and not a convergence artifact.")
+
+
+// =============================================================================
+// Appendix D: Riesz Normalization
+// =============================================================================
+
+define sec_appendix_d_norm = ArxivSection("Appendix D: Static Shadow of $R_3^+$ --- Normalization Derivation",
+"The sign and coefficient of the static shadow $R_3^+|_(omega = 0)$ are load-bearing for the physical kernel. We derive them here from the standard Riesz normalization convention used throughout.
+
+=== The Lorentzian Riesz distribution
+
+On $n$-dimensional Minkowski spacetime, the retarded Riesz distribution of order $alpha$ is (Bär, Ginoux, Pfäffle 2007, §1.2):
+$
+R_alpha^+(x) = cases(
+  C(alpha, n) thin Gamma(x)^((alpha - n) \/ 2) & \"if\" x in J^+(0),
+  0 & \"otherwise,\"
+)
+$
+where $Gamma(x) = -x_0^2 + x_1^2 + dots + x_(n-1)^2$ is the Lorentzian squared distance (signature $(-,+,dots,+)$) and the normalization constant is
+$
+C(alpha, n) = (2^(1 - alpha) thin pi^((2 - n) \/ 2)) / (Gamma(alpha \/ 2) thin Gamma((alpha - n + 2) \/ 2)).
+$
+
+=== Fourier symbol
+
+In $n = 4$ dimensions, the Fourier symbol of $R_alpha^+$ with retarded $i epsilon$ prescription is
+$
+tilde(R)_alpha^+(k) = s_R^(-alpha \/ 2) = (-omega^2 + |bold(k)|^2 + i epsilon \"sgn\"(omega))^(-alpha \/ 2),
+$
+up to normalization factors that depend on the convention for Fourier transforms.
+
+For $alpha = 2$: $tilde(R)_2^+ prop s_R^(-1)$.
+
+For $alpha = 3$: $tilde(R)_3^+ prop s_R^(-3\/2)$.
+
+=== Static restriction ($omega = 0$)
+
+Setting $omega = 0$ in the retarded symbol:
+$
+tilde(R)_alpha^+|_(omega = 0) = |bold(k)|^(-alpha).
+$
+
+For $alpha = 2$: $|bold(k)|^(-2)$ is the Fourier symbol of $1\/(4 pi r)$ in $bb(R)^3$ (the Newtonian potential). Therefore $R_2^+|_(omega = 0) = 1\/(4 pi r)$.
+
+For $alpha = 3$: $|bold(k)|^(-3)$ is the Fourier symbol of $-ln r \/ (2 pi^2)$ in $bb(R)^3$. To verify: the 3D radial Laplacian gives $Delta(ln r) = 1\/r^2$ (since $d^2(ln r)\/d r^2 + (2\/r) thin d(ln r)\/d r = -1\/r^2 + 2\/r^2$). The radial Fourier transform $cal(F)[1\/r^2] = (4 pi\/k) integral_0^infinity sin(k r)\/r thin d r = (4 pi\/k)(pi\/2) = 2 pi^2 \/ k$ follows from the Dirichlet integral. Taking Fourier transforms of $Delta(ln r) = 1\/r^2$ gives $-|bold(k)|^2 cal(F)[ln r] = 2 pi^2 |bold(k)|^(-1)$, hence $cal(F)[ln r] = -2 pi^2 |bold(k)|^(-3)$ in the distributional/finite-part sense (Gel'fand and Shilov 1964, §II.3). The inverse is
+$
+cal(F)^(-1)[|bold(k)|^(-3)](r) = -1 / (2 pi^2) ln r + \"const.\"
+$
+where the constant corresponds to the $bold(k) = 0$ contact term. Therefore:
+$
+R_3^+|_(omega = 0) = -1 / (2 pi^2) ln r.
+$
+
+=== Normalization constants $C_1$ and $C_2$
+
+The POT kernel requires
+$
+K(r) = -A / r + B ln r = C_1 A thin R_2^+|_(omega=0) + C_2 B thin R_3^+|_(omega=0).
+$
+
+Substituting:
+$
+-A / r = C_1 A thin 1 / (4 pi r) quad arrow.r.double quad C_1 = -4 pi.
+$
+$
+B ln r = C_2 B thin (-1 / (2 pi^2) ln r) quad arrow.r.double quad C_2 = -2 pi^2.
+$
+
+Both normalizations are negative, reflecting the convention that $R_alpha^+|_(omega=0)$ gives the _positive_ potential while the gravitational kernel $K(r)$ contains the physical sign (attractive Newtonian potential $-A\/r$, positive logarithmic contribution $+B ln r$).
+
+=== Sign verification
+
+The sign of the galactic term is determined by $C_2 B thin R_3^+|_(omega=0) = (-2 pi^2) dot B dot (-1\/(2 pi^2)) ln r = +B ln r$, which is positive for $B > 0$. The acceleration $a_(\"log\") = -d(B ln r)\/d r = -B\/r < 0$ is attractive, pointing inward. This is the correct physical sign for the flat-rotation-curve sector.")
+
+
+// =============================================================================
+// Theorem index
+// =============================================================================
+
+define sec_appendix_e = ArxivSection("Appendix E: Verified Result Summary",
+"All formal claims in this paper are backed by automated Z3 verification inside the Kleis language. The complete theory file repository is available at #link(\"https://kleis.io\")[kleis.io].
+
+#figure(
+  table(columns: 3, stroke: 0.5pt, inset: 6pt,
+    table.header([*Theory file*], [*Results*], [*Primary content*]),
+    [pot_gravity_radial_kernel], [13], [Static kernel, crossover, decomposition],
+    [pot_gravity_fourier_symbol], [11], [Fourier symbol, UV/IR behavior],
+    [pot_gravity_lorentzian_lift], [12], [Six Lorentzian lift obligations],
+    [pot_gravity_causal_spectral_lift], [11], [Spectral decomposition, retarded support],
+    [pot_gravity_lorentzian_riesz], [11], [Riesz identification, static shadows],
+    [pot_gravity_riesz_normalization], [5], [Normalization constants $C_1, C_2$],
+    [pot_gravity_causal_support], [14], [Microlocal and strict causal support],
+    [pot_gravity_ird_bridge], [7], [Wavefront set, conformal invariance],
+    [pot_gravity_curved_riesz], [10], [Even/odd Riesz tower separation],
+    [pot_gravity_global_riesz], [9], [Global persistence, smooth remainders],
+    [pot_gravity_cartan_separation], [9], [Cartan non-injectivity],
+    [pot_gravity_r3_local_weyl], [12], [Weyl weight mismatch],
+    [pot_gravity_riesz_local_weyl_variation], [13], [Weyl variation structure],
+    [pot_gravity_metric_representative], [8], [Graham-Zworski equation],
+    [pot_gravity_lensing_test], [9], [Lensing observables],
+    [pot_gravity_scale_selection], [10], [Scale-selection framework],
+    [pot_gravity_r3_weyl_hessian], [9], [Conformal Hessian analysis],
+    [pot_gravity_scale_coherence], [10], [Scale coherence conditions],
+    [pot_gravity_metric_coherence_bridge], [8], [Metric coherence bridge],
+    [pot_gravity_renormalization_degree], [2], [Subtraction-order analysis],
+    [pot_gravity_renormalized_kernel_numerics], [7], [KCA-1, KCA-2 numerics],
+    [pot_gravity_kernel_renormalization], [5], [Renormalization strategy],
+    [pot_gravity_paneitz_natural_bcs], [2], [Natural boundary conditions],
+    [pot_gravity_effective_functional], [4], [Effective functional],
+    [pot_gravity_functional_variation], [4], [Functional variation],
+    [], [*215*], [*Total verified results*],
+  ),
+  caption: [Z3-verified theory files and result counts.],
+  kind: table,
+)
+")
+
+
+// =============================================================================
+// Acknowledgments and References
+// =============================================================================
+
+define ack = ArxivAcknowledgments("The formal verification and numerical computation infrastructure was built using Kleis (https://kleis.io) with Z3 as the backend SMT solver.")
+
+define ref_paper0 = ArxivReference("atik2026frc", "Atik, E. (2026). Flat Galactic Rotation Curves as a Theorem of Projected Ontology: Machine-Verified Derivations Without Dark Matter. Preprint, Kleis Research. https://kleis.io/docs/papers/pot_flat_rotation_curves.pdf")
+define ref_paper1 = ArxivReference("atik2026a", "Atik, E. (2026). Emergent Conformal Geometry from Projection Kernels. Kleis Research. https://www.researchgate.net/publication/412069516")
+define ref_paper2 = ArxivReference("atik2026b", "Atik, E. (2026). Conformal Reconstruction from Projection Kernels. Kleis Research. https://www.researchgate.net/publication/412069519")
+define ref_paper3 = ArxivReference("atik2026c", "Atik, E. (2026). Projective Metric Reconstruction from Coherent Kernel Families. Kleis Research. https://www.researchgate.net/publication/412070015")
+define ref_bgp = ArxivReference("bgp2007", "Bär, C., Ginoux, N., & Pfäffle, F. (2007). Wave Equations on Lorentzian Manifolds and Quantization. ESI Lectures in Mathematics and Physics, EMS. DOI: 10.4171/037. (§1.2: Riesz distributions; Prop. 1.2.4: Riesz recursion; §2.4: local parametrix with smooth remainder; Thm. 3.3.1: global fundamental solutions.)")
+define ref_gz = ArxivReference("gz2003", "Graham, C. R., & Zworski, M. (2003). Scattering matrix in conformal geometry. Inventiones Mathematicae, 152, 89-118.")
+define ref_branson = ArxivReference("branson1995", "Branson, T. P. (1995). Differential operators canonically associated to a conformal structure. Annali della Scuola Normale Superiore di Pisa, 22(4), 611-670.")
+define ref_paneitz = ArxivReference("paneitz2008", "Paneitz, S. M. (2008). A quartic conformally covariant differential operator for arbitrary pseudo-Riemannian manifolds (the original 1983 manuscript). SIGMA, 4, 036. DOI: 10.3842/SIGMA.2008.036.")
+define ref_rubin = ArxivReference("rubin1980", "Rubin, V. C., Ford, W. K., & Thonnard, N. (1980). Rotational properties of 21 SC galaxies. ApJ, 238, 471-487.")
+define ref_mannheim = ArxivReference("mannheim2012", "Mannheim, P. D., & O'Brien, J. G. (2012). Fitting galactic rotation curves with conformal gravity and a global quadratic potential. Physical Review D, 85(12), 124020.")
+define ref_hormander = ArxivReference("hormander1983", "Hörmander, L. (1983). The Analysis of Linear Partial Differential Operators I: Distribution Theory and Fourier Analysis. Springer.")
+define ref_hormander4 = ArxivReference("hormander1985iv", "Hörmander, L. (1985). The Analysis of Linear Partial Differential Operators IV: Fourier Integral Operators. Springer. (Chapter XXVI: propagation of singularities and distinguished parametrices.)")
+define ref_dh = ArxivReference("dh1972", "Duistermaat, J. J., & Hörmander, L. (1972). Fourier integral operators. II. Acta Mathematica, 128, 183--269. DOI: 10.1007/BF02392165. (Theorem 6.5.3: distinguished parametrices and their wavefront sets for real-principal-type operators.)")
+define ref_cap = ArxivReference("cap2009", "Čap, A., & Slovák, J. (2009). Parabolic Geometries I: Background and General Theory. Mathematical Surveys and Monographs, AMS.")
+define ref_moura = ArxivReference("moura2008", "de Moura, L., & Bjørner, N. (2008). Z3: An efficient SMT solver. TACAS 2008.")
+define ref_mcgaugh = ArxivReference("mcgaugh2000", "McGaugh, S. S., Schombert, J. M., Bothun, G. D., & de Blok, W. J. G. (2000). The baryonic Tully-Fisher relation. ApJL, 533, L99-L102.")
+define ref_gelfand = ArxivReference("gelfand1964", "Gel'fand, I. M., & Shilov, G. E. (1964). Generalized Functions, Vol. 1: Properties and Operations. Academic Press.")
+define ref_gw170817 = ArxivReference("abbott2017gw", "Abbott, B. P., et al. (LIGO Scientific Collaboration, Virgo Collaboration, Fermi GBM, INTEGRAL). (2017). Gravitational Waves and Gamma-Rays from a Binary Neutron Star Merger: GW170817 and GRB 170817A. ApJL, 848, L13. DOI: 10.3847/2041-8213/aa920c.")
+define ref_banik = ArxivReference("banik2024wb", "Banik, I., Pittordis, C., & Sutherland, W. (2024). Strong constraints on the gravitational law from Gaia DR3 wide binaries. MNRAS, 527(3), 4573--4615. DOI: 10.1093/mnras/stad3393.")
+
+// =============================================================================
+// Assemble and Compile
+// =============================================================================
+
+define all_elements = [
+    sec_intro,
+    sec_static_kernel,
+    sec_fourier,
+    sec_causal_lift,
+    sec_riesz,
+    sec_conformal, subsec_wavefront, subsec_cartan,
+    sec_causal,
+    sec_curvature, subsec_curved, subsec_global,
+    sec_implications,
+    subsec_rotation, subsec_lensing, subsec_solar,
+    subsec_clusters, subsec_gw, subsec_cosmology,
+    subsec_strong, subsec_manybody, subsec_equivalence,
+    sec_limits,
+    sec_prior,
+    sec_philosophy,
+    sec_conclusion,
+    ack,
+    sec_appendix_a, sec_appendix_b, sec_appendix_c, sec_appendix_d_norm, sec_appendix_e,
+    ref_paper0, ref_paper1, ref_paper2, ref_paper3,
+    ref_bgp, ref_gz, ref_branson, ref_paneitz, ref_rubin,
+    ref_mannheim, ref_hormander, ref_hormander4, ref_dh, ref_cap, ref_moura, ref_mcgaugh, ref_gelfand,
+    ref_gw170817, ref_banik
+]
+
+define adjacent_riesz_paper = arxiv_paper(
+    paper_title,
+    paper_authors,
+    paper_affiliations,
+    paper_abstract,
+    paper_keywords,
+    all_elements
+)
+
+// =============================================================================
+// Paper Compilation
+// =============================================================================
+
+example "compile_adjacent_riesz_paper" {
+    let typst_output = compile_arxiv_paper(adjacent_riesz_paper) in
+    out(typst_raw(typst_output))
+}
+
+example "validate_adjacent_riesz_paper" {
+    assert(valid_arxiv_paper(adjacent_riesz_paper) = true)
+    out("Adjacent Riesz gravity paper is valid!")
+}

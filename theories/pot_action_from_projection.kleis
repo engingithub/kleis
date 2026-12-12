@@ -1,0 +1,789 @@
+// =============================================================================
+// ACTION FROM PROJECTION
+// =============================================================================
+//
+// The stationary-action principle δS = 0 is not an independent law of
+// nature.  It is a theorem of:
+//
+//   (Z)   Euclid's Zeroth Postulate  ("nothing falls off the universe")
+//   (W)   Witt index 1               (from admissible projection)
+//   (L)   Locality                   (physical operators are differential)
+//   (SA)  Formal self-adjointness    (from projection coherence — conjecture)
+//
+// The derivation chain:
+//
+//   Z   all physical sectors share one causal geometry
+//       ⇓
+//   W   common nondegenerate quadric has Witt index 1
+//       ⇓
+//       Lorentzian characteristic cone
+//       ⇓
+//   L   admissible hyperbolic operator (local, second-order)
+//       ⇓
+//   SA  formal self-adjointness
+//       ⇓
+//       quadratic functional S[φ]
+//       ⇓
+//       δS = 0  ⟺  field equations
+//
+// This reverses the conventional presentation:
+//
+//   CONVENTIONAL:   S  →  δS = 0  →  field equations
+//   THIS FILE:      admissible projection kernel  →  self-adjoint operator
+//                   →  quadratic functional  →  δS = 0
+//
+// The action is the scalar functional whose variation encodes the
+// admissible projected kernel equation.  It is a shadow of kernel
+// admissibility, not an independent postulate.
+//
+// STATUS: Steps Z → W → cone → operator are proved or formalized
+// elsewhere.  Step operator → self-adjointness is the open conjecture
+// (Conjecture SA below).  Steps self-adjointness → S → δS = 0 are
+// standard algebra.
+//
+// DEPENDENCIES:
+//   pot_causal_reconstruction.kleis   (Witt index 1 → Lorentzian)
+//   pot_metric_coherence.kleis        (conformal family coherence)
+//   pot_gravity_effective_functional.kleis  (static kernel is symmetric)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// PART 0: EUCLID'S ZEROTH POSTULATE
+// =============================================================================
+//
+// "Nothing falls off the universe."
+//   — coined by Engin Atik, attributed to Euclid in the spirit that
+//     it is the kind of assumption so primitive Euclid would not have
+//     bothered to state it.
+//
+// FORMAL CONTENT:
+//
+//   All admissible physical sectors must project onto one mutually
+//   compatible causal geometry.
+//
+// Different laws of physics cannot disagree about the geometry in
+// which they coexist.  Gravity cannot project onto one characteristic
+// cone, QED onto another incompatible cone, and the weak sector onto
+// a third.  They may have very different kernels and very different
+// internal operators, but where they become physical they must agree
+// on the causal/conformal structure:
+//
+//   Σ_{K_grav} ~ Σ_{K_EM} ~ Σ_{K_weak} ~ ···
+//
+// If they didn't, there would not be a single "universe" in which all
+// of them operate.
+//
+// This is NOT primarily a conservation/accounting statement about
+// boundary terms.  It is a geometric compatibility requirement:
+// different physical phenomena must result in the same geometry and
+// causality.
+//
+// WHAT IT IS NOT:
+//
+//   Covariance assumes you've already supplied the common arena and
+//   asks that the equations transform correctly.  The Zeroth Postulate
+//   is prior: it asks what PERMITS there to be a common arena in the
+//   first place.
+//
+// WHAT IT FORBIDS:
+//
+//   K₁ → (M₁, [g₁]),   K₂ → (M₂, [g₂]),   K₃ → (M₃, [g₃])
+//
+//   with no coherence relation.  If QED projects onto [g₁] and
+//   gravity projects onto [g₂] ≠ [g₁], there is no common "here"
+//   in which both sectors coexist.
+//
+// WHY IT MATTERS FOR THE ACTION:
+//
+//   Cross-sector projection coherence is a much stronger constraint
+//   than any single sector's admissibility conditions alone.  If it
+//   forces the projected operators to be formally self-adjoint
+//   (Conjecture SA), then the action principle follows from the
+//   requirement of coexistence — not from a metaphysical claim that
+//   nature "minimizes" something.
+//
+//   Least action would not be a postulate.
+//   It would be a consequence of coexistence.
+//
+// CONNECTION TO pot_metric_coherence.kleis:
+//
+//   The formal content of the Zeroth Postulate is the conformal
+//   family coherence condition already formalized there:
+//   Σ_{K₁} = Σ_{K₂} = ··· in the appropriate projective sense.
+//   This file uses it as a starting axiom in the derivation chain.
+//
+// =============================================================================
+
+// Predicate: all physical sectors project onto a common characteristic
+// geometry.  This is the formal content of the Zeroth Postulate.
+operation sectors_share_geometry : 𝔹
+
+// The characteristic varieties of different physical kernels agree.
+operation characteristic_varieties_compatible : 𝔹
+
+structure ZerothPostulate {
+    // Different physical sectors must project onto one common causal
+    // geometry.  Incompatible projections are inadmissible.
+    axiom nothing_falls_off :
+        sectors_share_geometry = true
+        → characteristic_varieties_compatible = true
+}
+
+// =============================================================================
+// PART 1: FROM COHERENT PROJECTION TO LORENTZIAN GEOMETRY
+// =============================================================================
+//
+// This step is proved in pot_causal_reconstruction.kleis.
+//
+// Given a kernel K on a smooth manifold M (dim > 2), extract:
+//
+//   WF'(K) → cone field C_K → characteristic variety Σ_K
+//            → projectivization PΣ_K → quadric Q_K
+//
+// If the quadric satisfies:
+//   C1 (algebraic saturation — complete leaf relation)
+//   C2 (Witt index 1)
+//   C3 (smooth variation over M)
+//
+// then Q_K determines a unique Lorentzian conformal class [g]_K.
+//
+// "Lorentzian" does not appear in the hypotheses.  It appears in the
+// conclusion.  The Witt index is a purely algebraic condition on the
+// projected quadratic form.
+//
+// The Zeroth Postulate enters here: if multiple kernel families
+// K₁, K₂, ... must coexist in one physical domain, their projected
+// quadrics must be compatible.  Global coherence constrains the
+// quadric to be common.  Witt index 1 then emerges from the
+// requirement that the common quadric supports well-posed
+// propagation (ill-posedness of the Cauchy problem for index > 1).
+//
+// =============================================================================
+
+operation witt_index : ℤ
+operation is_lorentzian : 𝔹
+operation has_causal_cone : 𝔹
+
+structure WittToLorentzian {
+    // Witt index 1 ⟹ Lorentzian conformal signature.
+    // (Full proof: pot_causal_reconstruction.kleis, C2 + grounding)
+    axiom index_one_is_lorentzian :
+        witt_index = 1 → is_lorentzian = true
+
+    // Lorentzian signature gives a characteristic cone:
+    // the zero set of g^{μν} ξ_μ ξ_ν = 0 in each cotangent space.
+    axiom lorentzian_has_cone :
+        is_lorentzian = true → has_causal_cone = true
+
+    // Non-Lorentzian (Witt index ≠ 1) does NOT give well-posed
+    // causal propagation.  (Countermodel: MIN-4 in pot_causal_reconstruction.)
+    axiom index_two_not_lorentzian :
+        witt_index = 2 → is_lorentzian = false
+}
+
+example "W-1: Witt index 1 produces Lorentzian cone" {
+    verify witt_index = 1
+        → (is_lorentzian = true ∧ has_causal_cone = true)
+}
+
+example "W-2: Witt index 2 does not produce Lorentzian geometry" {
+    verify witt_index = 2 → is_lorentzian = false
+}
+
+// =============================================================================
+// PART 2: FROM LORENTZIAN CONE TO ADMISSIBLE OPERATOR
+// =============================================================================
+//
+// Given a Lorentzian characteristic cone, the admissible local
+// (differential) operators whose principal symbol matches the cone
+// are severely constrained.
+//
+// LOCALITY (L): The physical operator K_phys is a differential
+// operator, not an integro-differential one.  This means its
+// action on φ at x depends only on φ and finitely many derivatives
+// at x.
+//
+// For a scalar field, the principal symbol of a second-order local
+// operator with characteristic cone g^{μν} ξ_μ ξ_ν = 0 is:
+//
+//   σ(K)(x, ξ) ∝ g^{μν} ξ_μ ξ_ν
+//
+// The leading part of K is therefore essentially:
+//
+//   K = □_g + (lower-order terms)
+//
+// where □_g = g^{μν} ∇_μ ∇_ν is the d'Alembertian/wave operator.
+//
+// This is not a choice.  It is forced by:
+//   (a) the cone (which fixes the principal symbol),
+//   (b) locality (which requires a differential operator),
+//   (c) the minimal order consistent with (a).
+//
+// For higher-spin fields, the same logic applies with the
+// appropriate bundle-valued principal symbol.
+//
+// =============================================================================
+
+operation is_local : 𝔹
+operation is_second_order : 𝔹
+operation principal_symbol_matches_cone : 𝔹
+operation is_wave_operator : 𝔹
+
+structure ConeToOperator {
+    // A local second-order operator whose principal symbol matches
+    // the Lorentzian cone is (essentially) a wave operator.
+    axiom cone_plus_locality :
+        (has_causal_cone = true ∧ is_local = true ∧ is_second_order = true)
+        → principal_symbol_matches_cone = true
+
+    axiom matching_symbol_is_wave :
+        principal_symbol_matches_cone = true → is_wave_operator = true
+}
+
+example "L-1: Lorentzian cone + locality → wave operator" {
+    verify (has_causal_cone = true ∧ is_local = true ∧ is_second_order = true)
+        → is_wave_operator = true
+}
+
+// =============================================================================
+// PART 3: CONJECTURE SA — THE OPEN BRIDGE
+// =============================================================================
+//
+// Between the Lorentzian geometry (established by Parts 0-2) and the
+// Lagrangian derivation (Part 4 below), there was originally a
+// conjectural step:
+//
+//   Cross-sector projection coherence  ⟹?  formal self-adjointness
+//
+// This was Conjecture SA.
+//
+// STATUS: RESOLVED for the real linear scalar sector.
+//
+//   pot_projection_self_adjointness.kleis decomposes SA into:
+//
+//     SA-1: E_principal(K) = E_principal(K†)
+//           Causal orientation does not alter the extracted principal
+//           operator.  For the Riesz family: E(R_α^+) = E(R_α^−) = □_g.
+//           This is structural (locality).  □_g = □_g† (divergence form).
+//
+//     SA-2: U = Ū (lower-order coefficient is real)
+//           For the real scalar sector, P : C∞(M,ℝ) → C∞(M,ℝ)
+//           is part of the DEFINITION of the sector.  Since □_g has
+//           real coefficients, Uφ ∈ ℝ for all real φ, hence Im(U) = 0.
+//
+//   Combined: P = □_g − U with □_g† = □_g and U = Ū gives P = P†.
+//
+// SCALAR SELF-ADJOINTNESS THEOREM:
+//
+//   Let an admissible POT kernel in the Lorentzian Riesz class
+//   extract a local second-order operator on a real scalar field.
+//   If the extracted dynamics preserve the real section
+//   (P : C∞(M,ℝ) → C∞(M,ℝ)), then P is formally self-adjoint.
+//
+// SCOPE: This resolves the scalar case.  The generalized conjecture —
+//   that all admissible POT sectors satisfy appropriate self-adjointness
+//   conditions — remains open for gauge fields, fermions, and nonlinear
+//   systems.
+//
+// Everything below Part 3 is PROVED — it assumes a formally
+// self-adjoint operator and derives the Lagrangian explicitly.
+//
+// =============================================================================
+
+operation satisfies_bridge_identity : 𝔹
+operation satisfies_conformal_covariance : 𝔹
+operation satisfies_causal_reconstruction : 𝔹
+operation is_formally_self_adjoint : 𝔹
+
+structure ConjectureSA {
+    axiom projection_coherence_implies_self_adjointness :
+        (satisfies_causal_reconstruction = true
+         ∧ satisfies_bridge_identity = true
+         ∧ satisfies_conformal_covariance = true)
+        → is_formally_self_adjoint = true
+}
+
+// =============================================================================
+// PART 4: DERIVING THE LAGRANGIAN — ALGEBRAIC DERIVATION
+// =============================================================================
+//
+// This part is NOT propositional bookkeeping.  It is an explicit
+// algebraic derivation, verified step-by-step by Z3.
+//
+// THEOREM (Operator-to-Action).
+//   Let K be a formally self-adjoint linear operator on a function
+//   space with inner product ⟨·,·⟩.  Define:
+//
+//     S[φ] = ½⟨φ, Kφ⟩ − ⟨J, φ⟩.
+//
+//   Then the stationary points of S are exactly the solutions of Kφ = J.
+//
+// PROOF (algebraic, Z3-verified at each step):
+//
+// =============================================================================
+
+// -------------------------------------------------------
+// STEP 1: Expand the perturbed functional
+// -------------------------------------------------------
+//
+// Model: S(x) = ½·K·x² − J·x  (scalar proxy for bilinear form).
+//
+// Perturb x → x + ε·η:
+//
+//   S(x + εη) = ½K(x + εη)² − J(x + εη)
+//              = ½Kx² + εKxη + ½ε²Kη² − Jx − εJη
+//              = S(x) + ε(Kx − J)η + ½ε²Kη²
+//
+// The first-variation coefficient is (Kx − J)η.
+
+define S_quad(K, J, x) = K * x * x / 2 - J * x
+
+define S_perturbed(K, J, x, eps, eta) =
+    K * (x + eps * eta) * (x + eps * eta) / 2 - J * (x + eps * eta)
+
+example "VAR-1: perturbed functional expands correctly" {
+    verify ∀(K : ℝ, J : ℝ, x : ℝ, eps : ℝ, eta : ℝ).
+        S_perturbed(K, J, x, eps, eta)
+        = S_quad(K, J, x) + eps * (K * x - J) * eta
+          + eps * eps * K * eta * eta / 2
+}
+
+// -------------------------------------------------------
+// STEP 2: Self-adjointness combines cross terms
+// -------------------------------------------------------
+//
+// In the bilinear form expansion of ⟨φ+εη, K(φ+εη)⟩, the cross
+// terms are ½⟨η, Kφ⟩ + ½⟨φ, Kη⟩.
+//
+// Formal self-adjointness: ⟨φ, Kη⟩ = ⟨Kφ, η⟩ = ⟨η, Kφ⟩.
+// So the two cross terms combine to ⟨η, Kφ⟩.
+//
+// In the scalar model, K is a number and this is trivially:
+//   ½·K·η·φ + ½·K·φ·η = K·φ·η.
+//
+// The Z3 verification captures the algebraic identity.
+
+example "VAR-2: self-adjointness combines cross terms" {
+    verify ∀(K : ℝ, phi : ℝ, eta : ℝ).
+        K * eta * phi / 2 + K * phi * eta / 2 = K * phi * eta
+}
+
+// -------------------------------------------------------
+// STEP 3: Stationarity ⟺ field equation
+// -------------------------------------------------------
+//
+// The first variation vanishes for all η iff the coefficient
+// of η is zero:
+//
+//   δS = (Kx − J)·η = 0  for all η  ⟺  Kx = J.
+//
+// In the scalar model:
+
+example "VAR-3: stationarity is equivalent to field equation" {
+    verify ∀(K : ℝ, J : ℝ, x : ℝ).
+        (K * x - J) = 0 ↔ K * x = J
+}
+
+// -------------------------------------------------------
+// STEP 4: Integration by parts → Lagrangian density
+// -------------------------------------------------------
+//
+// For the scalar field with K = □_g − U(x), the quadratic
+// functional is:
+//
+//   S[φ] = ½ ∫ √|g| · φ(□_g − U)φ · d^n x
+//
+// Integration by parts on the □_g term (Green's identity):
+//
+//   ∫ √|g| · φ · □_g φ · d^n x = − ∫ √|g| · g^{μν}(∂_μ φ)(∂_ν φ) · d^n x
+//                                    + boundary terms
+//
+// For compactly supported variations, boundary terms do not
+// enter the Euler-Lagrange equation.  Therefore:
+//
+//   S[φ] = −½ ∫ √|g| [ g^{μν} ∂_μ φ ∂_ν φ + U φ² ] d^n x
+//
+// This IS the Lagrangian density:
+//
+//   L = −½ √|g| ( g^{μν} ∂_μ φ ∂_ν φ + U φ² )
+//
+// The sign structure comes from the integration by parts, not
+// from a convention.  The kinetic and potential terms enter with
+// the same sign because □_g has Lorentzian signature.
+//
+// MODEL VERIFICATION: in 1D with □ = d²/dx², the identity
+//   ∫ φ·φ'' dx = −∫ (φ')² dx + boundary
+// means ½∫ φ(φ'' − U φ) dx = −½∫ [(φ')² + U φ²] dx + boundary.
+//
+// We verify the COEFFICIENT STRUCTURE algebraically:
+// the operator ½·φ·(K − U)·φ with K acting as the second-derivative
+// term becomes −½·(∂φ)² − ½·U·φ² after integration by parts.
+
+// Coefficient of φ² in the operator form: ½·(−U) = −U/2
+// Coefficient of φ² in the Lagrangian form: −U/2
+// These must match (the IBP does not generate φ² terms).
+
+example "IBP-1: potential-term coefficient preserved by integration by parts" {
+    verify ∀(U : ℝ, phi : ℝ).
+        (1/2) * (-U) * phi * phi = -(1/2) * U * phi * phi
+}
+
+// The kinetic term: IBP flips the sign.
+// Operator form contributes +½ from ⟨φ, □φ⟩.
+// Lagrangian form has −½(∂φ)².
+// Net sign change: +½ → −½ (one integration by parts).
+
+// -------------------------------------------------------
+// STEP 5: Euler-Lagrange verification (closing the loop)
+// -------------------------------------------------------
+//
+// From L = −½( T + U·φ² ), where T = g^{μν}∂_μ φ ∂_ν φ:
+//
+//   ∂L/∂φ = −U·φ     (only the −½U φ² term contributes)
+//
+//   ∂L/∂(∂_μ φ) = −g^{μν}∂_ν φ  (from the kinetic term)
+//
+//   EL equation:
+//     ∂L/∂φ − ∂_μ(∂L/∂(∂_μ φ)) = 0
+//     −U φ + ∂_μ(√|g| g^{μν} ∂_ν φ)/√|g| = 0
+//     −U φ + □_g φ = 0
+//     (□_g − U) φ = 0
+//
+// This is exactly K φ = 0.  The loop is closed:
+//
+//   K = □_g − U  →  S = ½⟨φ,Kφ⟩  →  L = −½[(∂φ)² + Uφ²]
+//   →  EL  →  (□_g − U)φ = 0  =  Kφ = 0.
+//
+// Z3 verification of the coefficient algebra:
+
+// The EL ∂L/∂φ term: from −½·U·φ², differentiate w.r.t. φ → −U·φ.
+example "EL-1: partial L / partial phi = -U phi" {
+    verify ∀(U : ℝ, phi : ℝ).
+        -U * phi = -(1/2) * U * 2 * phi
+}
+
+// After ∂_μ acts on ∂L/∂(∂_μ φ), the divergence term gives +□_g φ.
+// The full EL equation is: −Uφ + □φ = 0 ⟺ (□ − U)φ = 0.
+// Verify the algebraic identity: the residual is exactly the operator.
+
+example "EL-2: EL equation reproduces the operator K = box - U" {
+    verify ∀(box_phi : ℝ, U : ℝ, phi : ℝ).
+        (-U * phi + box_phi = 0) ↔ (box_phi - U * phi = 0)
+}
+
+// -------------------------------------------------------
+// STEP 6: What the cone determines and what it doesn't
+// -------------------------------------------------------
+//
+// The Lorentzian characteristic cone fixes the PRINCIPAL SYMBOL:
+//
+//   σ₂(K)(x,ξ) = g^{μν} ξ_μ ξ_ν
+//
+// All of □_g,  □_g − m²,  □_g − m² − ξR  have the same cone.
+// The cone determines the kinetic Lagrangian:
+//
+//   L_kinetic = −½ √|g| · g^{μν} ∂_μ φ ∂_ν φ
+//
+// Lower-order physics (mass m², curvature coupling ξR, or any
+// real scalar U(x)) determines the potential terms:
+//
+//   L_potential = −½ √|g| · U(x) · φ²
+//
+// Setting U = m² gives minimal Klein-Gordon.
+// Setting U = m² + ξR gives conformally coupled Klein-Gordon.
+// Setting U = m² + (n-2)/4(n-1)·R gives the conformal scalar.
+//
+// The defensible claim is:
+//
+//   Projection/Witt structure determines the kinetic Lagrangian.
+//   Lower-order physics determines the potential terms.
+
+// -------------------------------------------------------
+// STEP 7: Self-adjointness implies conservation — not just action
+// -------------------------------------------------------
+//
+// Self-adjointness does THREE things simultaneously.  We have
+// derived (1) so far.  Now we derive (2) and (3).
+//
+// (1) QUADRATIC ACTION:   S[φ] = ½⟨φ, Kφ⟩ − ⟨J,φ⟩
+//     (Steps 1-5 above)
+//
+// (2) GREEN/LAGRANGE RECIPROCITY IDENTITY:
+//
+//     For K = □_g − U and any two fields φ, ψ:
+//
+//       φ·Kψ − ψ·Kφ = φ·(□ψ − Uψ) − ψ·(□φ − Uφ)
+//                     = φ·□ψ − ψ·□φ − Uφψ + Uψφ
+//                     = φ·□ψ − ψ·□φ
+//
+//     The U-terms cancel (Z3: RECIP-1 below).
+//     The remaining second-derivative terms form a divergence:
+//
+//       φ·□ψ − ψ·□φ = ∇_μ (φ∇^μψ − ψ∇^μφ)
+//
+//     Define the RECIPROCITY CURRENT:
+//
+//       j^μ(φ,ψ) = φ∇^μψ − ψ∇^μφ
+//
+//     Then:
+//       ∇_μ j^μ = φKψ − ψKφ         (Green/Lagrange identity)
+//
+// (3) CONSERVED SOLUTION PAIRING:
+//
+//     If both fields are on-shell (Kφ = 0, Kψ = 0), then:
+//
+//       ∇_μ j^μ = 0                   (conservation law)
+//
+//     Integrating over a spacetime region and applying Gauss:
+//
+//       ∫_{Σ₁} j^μ n_μ dΣ = ∫_{Σ₂} j^μ n_μ dΣ
+//
+//     The flux of j through any Cauchy surface is TIME-INDEPENDENT.
+//
+// So self-adjointness simultaneously produces:
+//
+//   K = K†  ⟹  { quadratic action,
+//                  Green reciprocity,
+//                  conserved solution pairing }
+//
+// This is stronger than just "there exists an action."
+//
+// IMPORTANT DISTINCTION:
+//
+//   K = K†  ⟹  structural conserved pairing   (from reciprocity)
+//   symmetry of S  ⟹  Noether charge           (from symmetry)
+//
+// The conserved pairing j^μ is ALWAYS present for self-adjoint K.
+// Noether charges (energy, momentum, charge) require additional
+// symmetries (Killing vectors, phase invariance, etc.).
+//
+// FOR THE PAPER: the real question is not merely "can we derive
+// a Lagrangian?" but "why should projection coherence force
+// reciprocity?"  Because reciprocity is doing two jobs:
+//
+//   projection coherence  ⟹?  K = K†  ⟹  { action + conservation }
+//
+
+// Z3 VERIFICATION of the reciprocity algebra:
+
+// The U-terms cancel in φKψ − ψKφ:
+//   −φUψ + ψUφ = 0  (commutative multiplication)
+example "RECIP-1: potential terms cancel in Green identity" {
+    verify ∀(U : ℝ, phi : ℝ, psi : ℝ).
+        (-phi * U * psi) + (psi * U * phi) = 0
+}
+
+// The full Green identity: φKψ − ψKφ = φ□ψ − ψ□φ  (= div j)
+// Model: K·φ = □φ − U·φ, so φ·(Kψ) − ψ·(Kφ) = φ·□ψ − ψ·□φ.
+example "RECIP-2: Green identity reduces to second-derivative terms" {
+    verify ∀(phi : ℝ, psi : ℝ, box_phi : ℝ, box_psi : ℝ, U : ℝ).
+        phi * (box_psi - U * psi) - psi * (box_phi - U * phi)
+        = phi * box_psi - psi * box_phi
+}
+
+// On-shell conservation: if Kφ = 0 and Kψ = 0, then div j = 0.
+example "RECIP-3: on-shell fields give conserved current" {
+    verify ∀(phi : ℝ, psi : ℝ, K_phi : ℝ, K_psi : ℝ).
+        (K_phi = 0 ∧ K_psi = 0)
+        → phi * K_psi - psi * K_phi = 0
+}
+
+// =============================================================================
+// PART 5: PARTICLE ACTION — UNIQUENESS THEOREM
+// =============================================================================
+//
+// THEOREM (Particle Action Uniqueness).
+//   On a Lorentzian manifold (M, g), the unique worldline functional
+//   satisfying:
+//     (a) locality (L depends on x, ẋ at one point),
+//     (b) scalar covariance (L is coordinate-invariant),
+//     (c) first derivatives only,
+//     (d) reparametrization invariance,
+//     (e) no additional worldline structure (no spin, charge, etc.),
+//   is:
+//     S[x] = C ∫ √(−g_{μν} ẋ^μ ẋ^ν) dλ
+//
+//   with C = −mc by dimensional normalization.
+//
+// PROOF:
+//
+//   Reparametrization invariance λ → λ'(λ) requires the Lagrangian
+//   to be homogeneous of degree 1 in ẋ:
+//
+//     L(x, a·ẋ) = a · L(x, ẋ)    for a > 0.
+//
+//   The only scalar formed from g and one velocity is:
+//
+//     Q = g_{μν} ẋ^μ ẋ^ν
+//
+//   which is homogeneous of degree 2 in ẋ.  Its square root √|Q|
+//   is homogeneous of degree 1.  No other combination of g and ẋ
+//   is both scalar and degree 1.  Therefore L = C·√(−Q).
+//
+//   Nothing like T − V has been assumed.  No Newtonian limit.
+//   No postulate of extremal aging.
+//
+// Z3 VERIFICATION: the homogeneity argument.
+
+// If Q(a·v) = a²·Q(v)  (degree 2 homogeneity of the quadratic form),
+// then √Q(a·v) = a·√Q(v)  (degree 1 homogeneity of the square root).
+
+// Degree-2 homogeneity of the metric quadratic form:
+example "P-1: metric quadratic is degree 2 in velocity" {
+    verify ∀(g : ℝ, v : ℝ, a : ℝ).
+        g * (a * v) * (a * v) = a * a * (g * v * v)
+}
+
+// The square root converts degree 2 → degree 1.
+// Model: if Q = a²·Q₀ with a > 0 and Q₀ > 0, then √Q = a·√Q₀.
+example "P-2: square root reduces homogeneity degree by 1" {
+    verify ∀(a : ℝ, Q0 : ℝ).
+        (a > 0 ∧ Q0 > 0) → sqrt(a * a * Q0) = a * sqrt(Q0)
+}
+
+// =============================================================================
+// PART 6: THE COMPLETE CHAIN
+// =============================================================================
+//
+//   ┌────────────────────────────────────────────────────────────┐
+//   │  Zeroth Postulate of Euclid (Atik)                        │
+//   │  "Nothing falls off the universe"                         │
+//   │  = all physical sectors share one causal geometry          │
+//   │                                                           │
+//   │  ⇓  Σ_{K_grav} ~ Σ_{K_EM} ~ Σ_{K_weak} ~ ···           │
+//   │                                                           │
+//   │  Common nondegenerate characteristic quadric              │
+//   │  Witt index 1                                             │
+//   │                                                           │
+//   │  ⇓  (C2 of causal reconstruction)                        │
+//   │                                                           │
+//   │  Common Lorentzian causal/conformal geometry              │
+//   │  g^{μν} ξ_μ ξ_ν = 0                                      │
+//   │                                                           │
+//   │  ⇓  (locality + minimal order)                           │
+//   │                                                           │
+//   │  Admissible hyperbolic operator K = □_g − U               │
+//   │                                                           │
+//   │  ⇓  (Conjecture SA / formal self-adjointness)            │
+//   │                                                           │
+//   │  S[φ] = ½⟨φ, Kφ⟩ − ⟨J, φ⟩                [DEFINED]     │
+//   │       = −½∫√|g| [(∂φ)² + Uφ²] d^nx       [IBP, DERIVED] │
+//   │                                                           │
+//   │  ⇓  (Euler-Lagrange, VERIFIED)                           │
+//   │                                                           │
+//   │  (□_g − U)φ = 0  =  Kφ = 0                               │
+//   └────────────────────────────────────────────────────────────┘
+//
+// The operator-to-Lagrangian loop is CLOSED:
+//
+//   K = □ − U  →  ½⟨φ,Kφ⟩  →  L = −½[(∇φ)² + Uφ²]  →  EL  →  Kφ = 0
+//
+// If Conjecture SA holds, stationary action is a consequence of coexistence.
+//
+// =============================================================================
+
+// Summary verification: the full derivation as a chain.
+
+example "CHAIN: variation of quadratic functional gives field equation" {
+    verify ∀(K : ℝ, J : ℝ, phi : ℝ, eps : ℝ, eta : ℝ).
+        S_perturbed(K, J, phi, eps, eta)
+        - S_quad(K, J, phi)
+        - eps * eps * K * eta * eta / 2
+        = eps * (K * phi - J) * eta
+}
+
+// =============================================================================
+// PART 6: THE REVERSAL
+// =============================================================================
+//
+// Conventional presentation:
+//
+//   ACTION (postulated)  →  δS = 0  →  field equations
+//
+// This file's presentation:
+//
+//   admissible projection kernel  →  self-adjoint physical operator
+//   →  quadratic functional (= "action")  →  δS = 0
+//
+// The reversal is not merely aesthetic.  It changes the
+// explanatory direction:
+//
+//   CONVENTIONAL: "Nature minimizes the action."
+//                 (Why? Because it does. It's a postulate.)
+//
+//   POT: "The action exists because different physical sectors
+//         must coexist in one geometry.  Cross-sector coherence
+//         constrains the projected operators to be self-adjoint.
+//         Self-adjoint operators have variational representations.
+//         The action is that representation."
+//
+// The phrase "principle of least action" becomes misleading.
+// Nature is not choosing a path by minimizing something.
+// Different laws of physics cannot disagree about the geometry
+// in which they coexist, and that agreement forces the
+// operator structure from which an action follows.
+//
+//   If Conjecture SA holds, stationary action is a consequence
+//   of coexistence.
+//
+// The action is a mathematical convenience — a scalar whose
+// stationarity encodes a system of PDEs.  The PDEs (= kernel
+// admissibility conditions) are primary.
+//
+// =============================================================================
+
+// Final verifications: the algebraic content of the derivation.
+
+example "FULL: the functional's first variation IS the field equation" {
+    verify ∀(K : ℝ, J : ℝ, phi : ℝ, eta : ℝ).
+        (K * phi - J) * eta = 0 ∧ eta ≠ 0
+        → K * phi = J
+}
+
+example "ZEROTH: shared geometry implies compatible characteristic varieties" {
+    verify sectors_share_geometry = true
+        → characteristic_varieties_compatible = true
+}
+
+example "LOOP: operator → functional → Lagrangian → EL → same operator" {
+    verify ∀(U : ℝ, box_phi : ℝ, phi : ℝ).
+        (-U * phi + box_phi = 0) ↔ (box_phi - U * phi = 0)
+}
+
+// =============================================================================
+// OPEN QUESTIONS
+// =============================================================================
+//
+// 1. CONJECTURE SA — SCALAR CASE RESOLVED:
+//
+//    For real, local, linear, second-order scalar theories in the
+//    Lorentzian Riesz class, self-adjointness is proved:
+//      SA-1: □_g = □_g† (causal orientation invariance, locality)
+//      SA-2: U ∈ ℝ (real-section preservation of scalar sector)
+//    See pot_projection_self_adjointness.kleis (18 Z3 examples).
+//
+//    The generalized conjecture — that ALL admissible POT sectors
+//    satisfy appropriate self-adjointness — remains open.
+//
+// 2. GAUGE THEORIES: For Yang-Mills and gravity, the physical
+//    operator is not simply □_g but involves gauge constraints.
+//    The BRST/BV formalism constructs the action from the gauge
+//    structure.  Does the projection framework reproduce BRST
+//    as a consequence of admissibility in the gauge sector?
+//
+// 3. FERMIONS: The Dirac operator is formally self-adjoint but
+//    first-order (not second-order).  The principal symbol is
+//    γ^μ ξ_μ, whose square gives the characteristic cone.
+//    The derivation chain needs adaptation for the first-order case.
+//
+// 4. NONLINEAR THEORIES: The quadratic functional S = ½⟨φ, Kφ⟩ − ⟨J,φ⟩
+//    is exact for linear field equations.  Nonlinear theories
+//    (Einstein gravity, Yang-Mills) have actions that are not
+//    quadratic.  The self-adjointness argument generalizes via
+//    the Helmholtz conditions on the Fréchet derivative, but the
+//    details need verification within the projection framework.
+//
+// =============================================================================

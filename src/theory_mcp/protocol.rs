@@ -191,5 +191,74 @@ pub fn theory_tool_definitions() -> Vec<McpTool> {
                 "required": ["name"]
             }),
         },
+        #[cfg(feature = "egg-simplify")]
+        McpTool {
+            name: "simplify".to_string(),
+            description: "Simplify a Kleis expression using equality saturation (e-graphs).\n\n\
+                         Applies boolean algebra, arithmetic identities, and conditional \
+                         elimination rules to find the smallest equivalent expression.\n\n\
+                         Useful for reducing large expanded formulas before Z3 verification."
+                .to_string(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "expression": {
+                        "type": "string",
+                        "description": "A Kleis expression to simplify."
+                    },
+                    "node_limit": {
+                        "type": "integer",
+                        "description": "Maximum e-graph nodes (default: 10000)"
+                    },
+                    "iter_limit": {
+                        "type": "integer",
+                        "description": "Maximum rewrite iterations (default: 10)"
+                    },
+                    "time_limit_secs": {
+                        "type": "integer",
+                        "description": "Maximum wall time in seconds (default: 5)"
+                    }
+                },
+                "required": ["expression"]
+            }),
+        },
+        #[cfg(feature = "egg-simplify")]
+        McpTool {
+            name: "simplify_deep".to_string(),
+            description: "Deep branch-aware simplification (ADR-038).\n\n\
+                         Fused expand-decompose-simplify walker: expands functions on demand, \
+                         auto-classifies by inspecting the result (logical structure = decompose, \
+                         arithmetic = send to egg). Functions in the 'opaque' set are never expanded.\n\n\
+                         Post-order depth-first: completes one branch fully before siblings.\n\
+                         Peak memory ~ tree_depth * leaf_chunk_size."
+                .to_string(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "expression": {
+                        "type": "string",
+                        "description": "A Kleis expression to simplify (will be expanded on demand)."
+                    },
+                    "opaque": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Functions that should never be expanded (domain-specific). For Tak4: [\"depth_bv\", \"stack_bv\", \"surface_bv\", \"reserve_bv\", \"ply_count_bv\", \"to_move_bv\"]"
+                    },
+                    "node_limit": {
+                        "type": "integer",
+                        "description": "Maximum e-graph nodes per leaf chunk (default: 10000)"
+                    },
+                    "iter_limit": {
+                        "type": "integer",
+                        "description": "Maximum rewrite iterations per leaf chunk (default: 10)"
+                    },
+                    "time_limit_secs": {
+                        "type": "integer",
+                        "description": "Maximum wall time per leaf chunk in seconds (default: 5)"
+                    }
+                },
+                "required": ["expression"]
+            }),
+        },
     ]
 }

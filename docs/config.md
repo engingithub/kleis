@@ -1,5 +1,19 @@
 # Kleis Runtime Configuration
 
+## Solver controls in the working tree (2026-12-11)
+
+- `KLEIS_Z3_TACTIC`: selects a tactic or `+`-separated tactic composition.
+- `KLEIS_Z3_PRE_SIMPLIFY=1`: applies Z3 simplification in the verification paths
+  that support it; this is separate from the theory MCP egg simplifier.
+- `KLEIS_Z3_DEBUG=1`: enables verification/translation diagnostics.
+- `KLEIS_Z3_SKIP_CONSISTENCY=1`: bypasses the axiom consistency check. A result
+  obtained this way does not establish that the loaded axioms are consistent.
+- The backend timeout reader parses an unsigned value and caps it to `u32::MAX`.
+
+These environment controls must reach the process performing verification.
+The MCP simplifiers use their own per-saturation limits, not the Z3 timeout;
+see [chapter 27](manual/src/chapters/27-theory-building.md).
+
 ## IPC Timeouts (DAP/LSP/CLI)
 
 Three IPC timeouts are exposed via config and env:

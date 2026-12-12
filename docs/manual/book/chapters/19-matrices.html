@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -213,30 +213,30 @@ Matrix(2, 3, [1, 2, 3, 4, 5, 6])
 <h3 id="addition-and-subtraction"><a class="header" href="#addition-and-subtraction">Addition and Subtraction</a></h3>
 <p>Element-wise operations for matrices of the same dimensions:</p>
 <pre><code class="language-kleis">:eval matrix_add(Matrix(2, 2, [1, 2, 3, 4]), Matrix(2, 2, [5, 6, 7, 8]))
-// → Matrix(2, 2, [6, 8, 10, 12])
+// → matrix([[6, 8], [10, 12]])
 
 :eval matrix_sub(Matrix(2, 2, [10, 20, 30, 40]), Matrix(2, 2, [1, 2, 3, 4]))
-// → Matrix(2, 2, [9, 18, 27, 36])
+// → matrix([[9, 18], [27, 36]])
 </code></pre>
 <h3 id="matrix-multiplication"><a class="header" href="#matrix-multiplication">Matrix Multiplication</a></h3>
 <p>True matrix multiplication <code>(m×n) · (n×p) → (m×p)</code>:</p>
 <pre><code class="language-kleis">:eval multiply(Matrix(2, 2, [1, 2, 3, 4]), Matrix(2, 2, [5, 6, 7, 8]))
-// → Matrix(2, 2, [19, 22, 43, 50])
+// → matrix([[19, 22], [43, 50]])
 
 // Non-square: (2×3) · (3×2) → (2×2)
 :eval multiply(Matrix(2, 3, [1, 2, 3, 4, 5, 6]), Matrix(3, 2, [1, 2, 3, 4, 5, 6]))
-// → Matrix(2, 2, [22, 28, 49, 64])
+// → matrix([[22, 28], [49, 64]])
 </code></pre>
 <h3 id="scalar-multiplication"><a class="header" href="#scalar-multiplication">Scalar Multiplication</a></h3>
 <p>Multiply all elements by a scalar:</p>
 <pre><code class="language-kleis">:eval scalar_matrix_mul(3, Matrix(2, 2, [1, 2, 3, 4]))
-// → Matrix(2, 2, [3, 6, 9, 12])
+// → matrix([[3, 6], [9, 12]])
 </code></pre>
 <h2 id="matrix-properties"><a class="header" href="#matrix-properties">Matrix Properties</a></h2>
 <h3 id="transpose"><a class="header" href="#transpose">Transpose</a></h3>
 <p>Swap rows and columns <code>(m×n) → (n×m)</code>:</p>
 <pre><code class="language-kleis">:eval transpose(Matrix(2, 3, [1, 2, 3, 4, 5, 6]))
-// → Matrix(3, 2, [1, 4, 2, 5, 3, 6])
+// → matrix([[1, 4], [2, 5], [3, 6]])
 </code></pre>
 <h3 id="trace"><a class="header" href="#trace">Trace</a></h3>
 <p>Sum of diagonal elements (square matrices only):</p>
@@ -389,10 +389,10 @@ Matrix(2, 3, [1, 2, 3, 4, 5, 6])
 <h2 id="symbolic-matrix-operations"><a class="header" href="#symbolic-matrix-operations">Symbolic Matrix Operations</a></h2>
 <p>Matrix operations support partial symbolic evaluation. When mixing concrete and symbolic values, Kleis evaluates what it can and leaves the rest symbolic:</p>
 <pre><code class="language-kleis">:eval matrix_add(Matrix(2, 2, [1, 0, 0, 1]), Matrix(2, 2, [a, 0, 0, b]))
-// → Matrix(2, 2, [1+a, 0, 0, 1+b])
+// → matrix([[1 + a, 0], [0, 1 + b]])
 
 :eval matrix_add(Matrix(2, 2, [0, 0, 0, 0]), Matrix(2, 2, [x, y, z, w]))
-// → Matrix(2, 2, [x, y, z, w])  (0+x = x optimization)
+// → matrix([[x, y], [z, w]])
 </code></pre>
 <h3 id="smart-optimizations"><a class="header" href="#smart-optimizations">Smart Optimizations</a></h3>
 <p>The evaluator applies algebraic simplifications:</p>
@@ -449,6 +449,9 @@ multiply(Matrix(2, 2, [...]), Matrix(3, 2, [...]))
 λ&gt; :eval eigenvalues(matrix([[0, -1], [1, 0]]))
 ✅ [complex(0, 1), complex(0, -1)]
 </code></pre>
+<blockquote>
+<p><strong>Note:</strong> <code>eigenvalues</code> and other LAPACK-based operations require the <code>numerical</code> feature. Build with <code>./scripts/build-kleis.sh --numerical</code> or the REPL will return the expression unevaluated.</p>
+</blockquote>
 <p>Typed identity is a structure element (no top-level operation). Use a type annotation
 to pick the dimension:</p>
 <pre><code>(identity : Matrix(3, 3, ℝ))
@@ -473,7 +476,7 @@ to pick the dimension:</p>
 <tr><td><code>scalar_matrix_mul(s, A)</code></td><td><code>ℝ × (m×n) → (m×n)</code></td><td>Scalar multiplication</td></tr>
 <tr><td><code>transpose(A)</code></td><td><code>(m×n) → (n×m)</code></td><td>Transpose</td></tr>
 <tr><td><code>trace(A)</code></td><td><code>(n×n) → ℝ</code></td><td>Sum of diagonal</td></tr>
-<tr><td><code>det(A)</code></td><td><code>(n×n) → ℝ</code></td><td>Determinant (n ≤ 3)</td></tr>
+<tr><td><code>det(A)</code></td><td><code>(n×n) → ℝ</code></td><td>Determinant (n ≤ 3; use <code>det_lapack</code> for larger)</td></tr>
 <tr><td><code>matrix_get(A, i, j)</code></td><td><code>(m×n) × ℕ × ℕ → T</code></td><td>Element at (i, j)</td></tr>
 <tr><td><code>matrix_row(A, i)</code></td><td><code>(m×n) × ℕ → List(T)</code></td><td>Row i</td></tr>
 <tr><td><code>matrix_col(A, j)</code></td><td><code>(m×n) × ℕ → List(T)</code></td><td>Column j</td></tr>
@@ -482,27 +485,26 @@ to pick the dimension:</p>
 </table>
 </div>
 <h3 id="lapack-numerical-operations"><a class="header" href="#lapack-numerical-operations">LAPACK Numerical Operations</a></h3>
-<p>When compiled with the <code>numerical</code> feature, Kleis provides high-performance
-numerical linear algebra via LAPACK:</p>
+<p>When compiled with the <code>numerical</code> feature (<code>./scripts/build-kleis.sh --numerical</code>), Kleis provides high-performance numerical linear algebra via LAPACK:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Operation</th><th>Signature</th><th>Description</th></tr>
+<tr><th>Operation</th><th>Aliases</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>lapack_eigenvalues(A)</code></td><td><code>(n×n) → List(ℂ)</code></td><td>Eigenvalues</td></tr>
-<tr><td><code>lapack_eig(A)</code></td><td><code>(n×n) → [eigenvalues, eigenvectors]</code></td><td>Full eigendecomposition</td></tr>
-<tr><td><code>lapack_svd(A)</code></td><td><code>(m×n) → [U, S, Vᵀ]</code></td><td>Singular value decomposition</td></tr>
-<tr><td><code>lapack_singular_values(A)</code></td><td><code>(m×n) → List(ℝ)</code></td><td>Singular values only</td></tr>
-<tr><td><code>lapack_solve(A, b)</code></td><td><code>(n×n) × (n) → (n)</code></td><td>Solve Ax = b</td></tr>
-<tr><td><code>lapack_inv(A)</code></td><td><code>(n×n) → (n×n)</code></td><td>Matrix inverse</td></tr>
-<tr><td><code>lapack_qr(A)</code></td><td><code>(m×n) → [Q, R]</code></td><td>QR decomposition</td></tr>
-<tr><td><code>lapack_cholesky(A)</code></td><td><code>(n×n) → (n×n)</code></td><td>Cholesky factorization L</td></tr>
-<tr><td><code>lapack_rank(A)</code></td><td><code>(m×n) → ℕ</code></td><td>Matrix rank</td></tr>
-<tr><td><code>lapack_cond(A)</code></td><td><code>(m×n) → ℝ</code></td><td>Condition number</td></tr>
-<tr><td><code>lapack_norm(A)</code></td><td><code>(m×n) → ℝ</code></td><td>Frobenius norm</td></tr>
-<tr><td><code>lapack_det(A)</code></td><td><code>(n×n) → ℝ</code></td><td>Determinant (any size)</td></tr>
-<tr><td><code>schur(A)</code></td><td><code>(n×n) → [U, T, eigenvalues]</code></td><td>Schur decomposition (LAPACK dgees)</td></tr>
+<tr><td><code>eigenvalues(A)</code></td><td><code>eigvals</code></td><td>Eigenvalues → <code>List(ℂ)</code></td></tr>
+<tr><td><code>eig(A)</code></td><td>—</td><td>Full eigendecomposition → <code>[eigenvalues, eigenvectors]</code></td></tr>
+<tr><td><code>svd(A)</code></td><td>—</td><td>Singular value decomposition → <code>[U, S, Vᵀ]</code></td></tr>
+<tr><td><code>singular_values(A)</code></td><td><code>svdvals</code></td><td>Singular values only → <code>List(ℝ)</code></td></tr>
+<tr><td><code>solve(A, b)</code></td><td><code>linsolve</code></td><td>Solve Ax = b → <code>(n)</code></td></tr>
+<tr><td><code>inv(A)</code></td><td><code>inverse</code></td><td>Matrix inverse → <code>(n×n)</code></td></tr>
+<tr><td><code>qr(A)</code></td><td>—</td><td>QR decomposition → <code>[Q, R]</code></td></tr>
+<tr><td><code>cholesky(A)</code></td><td><code>chol</code></td><td>Cholesky factorization L → <code>(n×n)</code></td></tr>
+<tr><td><code>rank(A)</code></td><td><code>matrix_rank</code></td><td>Matrix rank → <code>ℕ</code></td></tr>
+<tr><td><code>cond(A)</code></td><td><code>condition_number</code></td><td>Condition number → <code>ℝ</code></td></tr>
+<tr><td><code>norm(A)</code></td><td><code>matrix_norm</code></td><td>Frobenius norm → <code>ℝ</code></td></tr>
+<tr><td><code>det_lapack(A)</code></td><td>—</td><td>Determinant (any size) → <code>ℝ</code></td></tr>
+<tr><td><code>schur(A)</code></td><td><code>schur_decomp</code></td><td>Schur decomposition → <code>[U, T, eigenvalues]</code></td></tr>
 </tbody>
 </table>
 </div>

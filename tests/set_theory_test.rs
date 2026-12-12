@@ -6,6 +6,13 @@
 use kleis::kleis_parser::KleisParser;
 use kleis::type_checker::TypeChecker;
 
+#[cfg(feature = "axiom-verification")]
+use kleis::solvers::backend::{SolverBackend, VerificationResult};
+#[cfg(feature = "axiom-verification")]
+use kleis::solvers::z3::backend::Z3Backend;
+#[cfg(feature = "axiom-verification")]
+use kleis::structure_registry::StructureRegistry;
+
 /// Helper: Parse and verify a structure definition is valid
 fn parses_ok(source: &str) -> bool {
     let mut parser = KleisParser::new(source);
@@ -368,4 +375,68 @@ fn test_set_type_inference() {
         }
         _ => panic!("insert type inference failed"),
     }
+}
+
+#[test]
+#[cfg(feature = "axiom-verification")]
+fn test_z3_quantified_set_variables() {
+    use kleis::kleis_parser::parse_kleis;
+
+    let registry = StructureRegistry::new();
+    let mut backend = Z3Backend::new(&registry).expect("create Z3 backend");
+
+    let expr = parse_kleis(
+        "∀(A : Set(ℤ), B : Set(ℤ), x : ℤ). in_set(x, union(A, B)) ↔ (in_set(x, A) ∨ in_set(x, B))",
+    )
+    .expect("parse set union quantified formula");
+
+    let result = backend
+        .verify_axiom(&expr)
+        .expect("Z3 should handle Set(ℤ) typed variables");
+    assert!(
+        matches!(result, VerificationResult::Valid),
+        "De Morgan union definition should be valid, got {result:?}"
+    );
+}
+
+#[test]
+#[cfg(feature = "axiom-verification")]
+fn test_z3_set_complement_quantified() {
+    use kleis::kleis_parser::parse_kleis;
+
+    let registry = StructureRegistry::new();
+    let mut backend = Z3Backend::new(&registry).expect("create Z3 backend");
+
+    let expr = parse_kleis("∀(A : Set(ℤ), x : ℤ). in_set(x, complement(A)) ↔ ¬in_set(x, A)")
+        .expect("parse set complement formula");
+
+    let result = backend
+        .verify_axiom(&expr)
+        .expect("Z3 should verify complement");
+    assert!(
+        matches!(result, VerificationResult::Valid),
+        "set complement definition should be valid, got {result:?}"
+    );
+}
+
+#[test]
+#[cfg(feature = "axiom-verification")]
+fn test_z3_set_subset_quantified() {
+    use kleis::kleis_parser::parse_kleis;
+
+    let registry = StructureRegistry::new();
+    let mut backend = Z3Backend::new(&registry).expect("create Z3 backend");
+
+    let expr = parse_kleis(
+        "∀(A : Set(ℤ), B : Set(ℤ)). subset(A, B) ↔ (∀(x : ℤ). in_set(x, A) → in_set(x, B))",
+    )
+    .expect("parse subset definition");
+
+    let result = backend
+        .verify_axiom(&expr)
+        .expect("Z3 should verify subset");
+    assert!(
+        matches!(result, VerificationResult::Valid),
+        "subset definition should be valid, got {result:?}"
+    );
 }

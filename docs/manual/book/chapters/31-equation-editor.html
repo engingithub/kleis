@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -235,8 +235,8 @@ palette button or type a value to fill it. The canvas is scrollable and
 resizable; drag the bottom-right corner to adjust its size.</p>
 <!-- TODO: add screenshot of structural mode with green markers -->
 <h2 id="the-palette"><a class="header" href="#the-palette">The Palette</a></h2>
-<p>The palette sits below the canvas and contains ten tabs. Each tab groups
-related operations.</p>
+<p>The palette sits below the canvas and contains eleven tabs (nine static, two
+loaded dynamically from the server). Each tab groups related operations.</p>
 <h3 id="basics"><a class="header" href="#basics">Basics</a></h3>
 <p>Arithmetic operators (<code>+</code>, <code>-</code>, <code>×</code>, <code>÷</code>, <code>±</code>, <code>∓</code>, <code>·</code>, <code>=</code>, <code>≠</code>, <code>∞</code>),
 fractions, square and nth roots, powers, subscripts, superscripts, mixed
@@ -294,6 +294,17 @@ matrices for traditional quadrat arrangement, or mix them with mathematical
 notation.</p>
 <p><img src="../images/equation_editor_egyptian.png" alt="Equation Editor showing Egyptian hieroglyphs in a matrix arrangement"></p>
 <p><em>The Egyptian tab showing the Gardiner sign palette, category filter, and a 2×3 matrix of hieroglyphs in the structural editor. The gallery of mathematical examples appears below.</em></p>
+<h3 id="electronics"><a class="header" href="#electronics">Electronics</a></h3>
+<p>Circuit components (resistors, capacitors, inductors, voltage/current sources,
+diodes, op-amps, and more) loaded dynamically from the server. Features:</p>
+<ul>
+<li><strong>Category filter</strong> — filter by component type and package</li>
+<li><strong>Series/Parallel composition</strong> — click composition buttons to build
+series or parallel connections structurally</li>
+</ul>
+<p>Electronics symbols are rendered as SVG through the same Typst pipeline,
+and the resulting expressions can be verified against circuit theory axioms
+via the Graph Editor’s electronics domain.</p>
 <h2 id="building-expressions"><a class="header" href="#building-expressions">Building Expressions</a></h2>
 <p>The core workflow in Structural Mode:</p>
 <ol>
@@ -385,8 +396,8 @@ on your expression. A type indicator panel appears below the toolbar:</p>
 mismatch in matrix multiplication).</li>
 <li><strong>💡 Suggestion</strong> — an orange hint with additional context.</li>
 </ul>
-<p><img src="../images/equation_editor_matrices.png" alt="Matrix multiplication with type checking"></p>
-<p><em>The type indicator confirms <code>Matrix(2, 2, Scalar)</code> for a matrix multiplication involving a rotation matrix.</em></p>
+<!-- TODO: add screenshot of matrix multiplication with type checking -->
+<p>For example, the type indicator confirms <code>Matrix(2, 2, Scalar)</code> for a matrix multiplication involving a rotation matrix.</p>
 <p>Type checking uses the same Hindley-Milner inference engine as the Kleis
 language itself, with type definitions loaded from the standard library. An
 “Unknown operation” message for new template types (such as hieroglyphs) is

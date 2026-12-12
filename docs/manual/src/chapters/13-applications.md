@@ -503,7 +503,7 @@ structure SphericalMetric {
     operation christoffel : (ℝ, ℝ) → Tensor(1, 2)
 }
 
-implements SphericalMetric {
+implements SphericalMetric(ℝ) {
     // Metric tensor: ds² = r²(dθ² + sin²θ dφ²)
     operation metric(r, θ) = Matrix [
         [r^2, 0],

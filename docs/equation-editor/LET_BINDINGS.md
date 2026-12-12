@@ -261,7 +261,7 @@ Kleis follows the **ML/Haskell tradition** of pure, expression-based let binding
 
 ## Grammar (EBNF)
 
-From `docs/grammar/kleis_grammar_v08.ebnf` (historical; current grammar is v0.99):
+From `docs/grammar/kleis_grammar_v08.ebnf` (historical; current grammar is v1.00):
 
 ```ebnf
 // v0.8: Let binding supports full patterns
@@ -302,7 +302,7 @@ Type ascription is useful for:
 
 ## See Also
 
-- [Kleis Grammar v0.96](../grammar/kleis_grammar_v096.md) - Full grammar specification
+- [Kleis Grammar v1.00](../grammar/kleis_grammar_v100.ebnf) - Full grammar specification
 - [Pattern Matching](../manual/src/chapters/05-pattern-matching.md) - Using match with let bindings
 - [Conditionals](../manual/src/chapters/08-conditionals.md) - if/then/else expressions
 

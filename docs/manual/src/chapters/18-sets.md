@@ -49,13 +49,14 @@ singleton(5)
 ### Set Membership
 
 ```kleis
-// Check if element x is in set S
-in_set(x, S)  // Returns Bool
+// Check if element x is in set S (two equivalent forms)
+in_set(x, S)  // Function call form
+x ∈ S         // Infix Unicode form (same semantics)
 
 // Example: Define a membership property
 structure ClosedUnderAddition {
     axiom closed: ∀(S : Set(ℤ), x y : ℤ). 
-        in_set(x, S) ∧ in_set(y, S) → in_set(x + y, S)
+        x ∈ S ∧ y ∈ S → (x + y) ∈ S
 }
 ```
 
@@ -80,9 +81,13 @@ complement(A)     // Complement: ᶜA
 ### Set Relations
 
 ```kleis
-subset(A, B)         // Subset: A ⊆ B
+subset(A, B)         // Subset: A ⊆ B (function form)
+A ⊆ B                // Subset: infix Unicode form
 proper_subset(A, B)  // Proper subset: A ⊂ B (A ⊆ B and A ≠ B)
+A ⊂ B                // Proper subset: infix Unicode form
 ```
+
+> **Note:** `subset` is natively translated to Z3's set theory. `proper_subset` relies on axioms from `stdlib/sets.kleis` (defined as `subset(A, B) ∧ A ≠ B`) since Z3 has no built-in proper subset operation.
 
 ## Verification Example
 
@@ -181,14 +186,23 @@ The `SetTheory(T)` structure includes these axioms:
 | De Morgan (Intersection) | `∀(A B). (A∩B)ᶜ = Aᶜ ∪ Bᶜ` |
 | Double Complement | `∀A. (Aᶜ)ᶜ = A` |
 
-## Unicode Operators (Future)
+## Unicode Operators
 
-Currently, you must use function-style syntax. Future versions will support:
+Set relation operators work as both infix Unicode and function calls:
 
-| Unicode | Function Style |
-|---------|----------------|
-| `x ∈ S` | `in_set(x, S)` |
-| `A ⊆ B` | `subset(A, B)` |
+| Unicode | Function Style | Description |
+|---------|----------------|-------------|
+| `x ∈ S` | `in_set(x, S)` | Membership |
+| `x ∉ S` | `not_in_set(x, S)` | Non-membership |
+| `A ⊆ B` | `subset(A, B)` | Subset |
+| `A ⊂ B` | `proper_subset(A, B)` | Proper subset |
+| `A ⊇ B` | `superset(A, B)` | Superset |
+| `A ⊃ B` | `proper_superset(A, B)` | Proper superset |
+
+Set *operation* operators still use function-call syntax:
+
+| Mathematical | Kleis |
+|--------------|-------|
 | `A ∪ B` | `union(A, B)` |
 | `A ∩ B` | `intersect(A, B)` |
 | `A \ B` | `difference(A, B)` |

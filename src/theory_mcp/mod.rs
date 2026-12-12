@@ -29,3 +29,6 @@
 pub mod engine;
 pub mod protocol;
 pub mod server;
+
+#[cfg(feature = "egg-simplify")]
+pub mod egg_simplify;

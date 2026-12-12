@@ -522,16 +522,16 @@ structure Promotes(From, To) {
   operation lift : From → To
 }
 
-// Built-in promotions
-implements Promotes(ℕ, ℤ) { operation lift = builtin_nat_to_int }
-implements Promotes(ℤ, ℚ) { operation lift = builtin_int_to_rational }
-implements Promotes(ℚ, ℝ) { operation lift = builtin_rational_to_real }
-implements Promotes(ℝ, ℂ) { operation lift = builtin_real_to_complex }
+// Built-in promotions (from stdlib/prelude.kleis)
+implements Promotes(ℕ, ℤ) { operation lift = nat_to_int }
+implements Promotes(ℤ, ℚ) { operation lift = int_to_rational }
+implements Promotes(ℚ, ℝ) { operation lift = rational_to_real }
+implements Promotes(ℝ, ℂ) { operation lift = real_to_complex }
 ```
 
 ### Defining Your Own Promotions
 
-You can define promotions for your own types. Unlike built-in types (which use `builtin_*` functions), **you must write the conversion function yourself**:
+You can define promotions for your own types. Unlike built-in types (which use prelude-provided lift functions), **you must write the conversion function yourself**:
 
 ```kleis
 data Percentage = Pct(value: ℝ)
@@ -557,7 +557,7 @@ Now this works in the REPL:
 
 | Type | Lift Implementation |
 |------|---------------------|
-| Built-in (`ℤ → ℚ`) | `operation lift = builtin_int_to_rational` (provided by Kleis) |
+| Built-in (`ℤ → ℚ`) | `operation lift = int_to_rational` (provided by Kleis prelude) |
 | User-defined | `operation lift = your_function` (you must define it) |
 
 > **Important**: For concrete execution (`:eval`), you must provide an actual `define` for the lift function. Without it:
@@ -602,11 +602,12 @@ Because Kleis uses embedding (not subtyping), operations are always resolved at 
 
 - `Int + Int` uses integer addition
 - `Int + Rational` lifts the Int first, then uses rational addition
-- You never accidentally get integer truncation when you expected rational division
+- Type-level distinctions prevent accidental precision loss
 
 ```kleis
-5 / 3           // Integer division → 1 (if both are Int)
-rational(5, 1) / rational(3, 1)   // Rational division → 5/3 (exact)
+// In :verify context, Z3 distinguishes integer from rational division
+:verify int_div(5, 3) = 1           // Integer division (Z3 Int theory)
+:verify rational(5, 1) / rational(3, 1) = rational(5, 3)   // Rational: exact
 ```
 
 ## What's Next?

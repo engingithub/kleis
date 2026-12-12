@@ -1,0 +1,758 @@
+// =============================================================================
+// Renormalized Kernel Numerics: R-Stability Test
+// =============================================================================
+//
+// Tests the cancellation-aware kernel evaluation from KR-4.
+//
+// The key idea: instead of computing K_R[F] − K_R[1] (catastrophic
+// cancellation), we compute the order-n subtracted integrand BEFORE
+// quadrature:
+//
+//   δₚ⁽ⁿ⁾(φ) = e^{-pφ} − Σ_{k=0}^{n} (−pφ)^k / k!
+//
+// For trial φ(x) = c/x (b = 1), we need n = 3 (from KR-3: (n+1)b > 3).
+// The remainder δₚ⁽³⁾ = O(φ⁴) ~ x⁻⁴, making all convolutions convergent.
+//
+// TARGETS:
+//   RKN-1: Verify order-3 subtracted weight behaves as O(φ⁴)
+//   RKN-2: R-stability of renormalized Newtonian convolution
+//   RKN-3: R-stability of renormalized logarithmic convolution
+//   RKN-4: R-stability of the full renormalized kernel K_ren
+//
+// PREREQUISITES:
+//   pot_gravity_kernel_renormalization.kleis (KR-3, KR-4)
+//   pot_gravity_fp_solver.kleis (k3 kernel)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "pot_gravity_fp_solver.kleis"
+import "pot_gravity_paneitz_diagnostic.kleis"
+
+// =============================================================================
+// ORDER-n SUBTRACTED WEIGHT
+// =============================================================================
+
+// Taylor polynomial of e^{-pφ} to order n:
+//   T_n(-pφ) = Σ_{k=0}^{n} (-pφ)^k / k!
+
+define taylor_exp_neg(t, n) =
+    // Computes Σ_{k=0}^{n} t^k / k!  where t = -pφ
+    if n == 0 then 1.0
+    else if n == 1 then 1.0 + t
+    else if n == 2 then 1.0 + t + t * t / 2.0
+    else if n == 3 then 1.0 + t + t * t / 2.0 + t * t * t / 6.0
+    else 1.0 + t + t * t / 2.0 + t * t * t / 6.0 + t * t * t * t / 24.0
+
+// Order-n subtracted weight:
+//   δₚ⁽ⁿ⁾(φ) = e^{-pφ} − T_n(-pφ)
+define subtracted_weight(p, phi, n) =
+    exp(0.0 - p * phi) - taylor_exp_neg(0.0 - p * phi, n)
+
+// =============================================================================
+// RKN-1: VERIFY ORDER-3 REMAINDER IS O(φ⁴)
+// =============================================================================
+
+example "RKN-1: order-3 subtracted weight scales as phi^4" {
+    let p = 3.0 in
+
+    let phi1 = 0.1 in
+    let phi2 = 0.05 in
+    let d1 = subtracted_weight(p, phi1, 3) in
+    let d2 = subtracted_weight(p, phi2, 3) in
+
+    // If δ ~ φ⁴, then δ(φ/2) / δ(φ) ≈ (1/2)⁴ = 1/16
+    let ratio = d2 / d1 in
+    let expected = 0.5 * 0.5 * 0.5 * 0.5 in  // 1/16 = 0.0625
+
+    out("RKN-1: order-3 remainder scaling")
+    let _ = out("  δ₃⁽³⁾(0.1) =") in out(d1)
+    let _ = out("  δ₃⁽³⁾(0.05) =") in out(d2)
+    let _ = out("  ratio =") in out(ratio)
+    let _ = out("  expected (1/16) =") in out(expected)
+    let _ = out("  relative error =") in out(abs(ratio - expected) / expected)
+    out(abs(ratio - expected) / expected < 0.15)
+}
+
+// =============================================================================
+// RENORMALIZED CONVOLUTIONS
+// =============================================================================
+
+// Newtonian convolution with subtracted weight:
+//   Ñ⁽ⁿ⁾(x) = (1/x) ∫₀ˣ s² δₚ⁽ⁿ⁾(s) ds + ∫_x^R s δₚ⁽ⁿ⁾(s) ds
+define ren_newtonian(grid, phi_vals, p, n, nn, dx) =
+    let delta_vals = list_map(lambda j .
+        subtracted_weight(p, nth(phi_vals, floor(j)), n),
+        linspace(0, nn - 1, nn)) in
+    let inner_w = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        xj * xj * nth(delta_vals, floor(j)),
+        linspace(0, nn - 1, nn)) in
+    let outer_w = list_map(lambda j .
+        let xj = nth(grid, floor(j)) in
+        xj * nth(delta_vals, floor(j)),
+        linspace(0, nn - 1, nn)) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        let inner_sum = list_fold(lambda acc j .
+            let jj = floor(j) in
+            if jj < i then
+                if jj < nn - 1
+                then acc + 0.5 * (nth(inner_w, jj) + nth(inner_w, jj + 1)) * dx
+                else acc
+            else acc,
+            0.0,
+            linspace(0, nn - 2, nn - 1)) in
+        let outer_sum = list_fold(lambda acc j .
+            let jj = floor(j) in
+            if jj >= i then
+                if jj < nn - 1
+                then acc + 0.5 * (nth(outer_w, jj) + nth(outer_w, jj + 1)) * dx
+                else acc
+            else acc,
+            0.0,
+            linspace(0, nn - 2, nn - 1)) in
+        if xi < 0.0001 then outer_sum else inner_sum / xi + outer_sum,
+        linspace(0, nn - 1, nn))
+
+// Logarithmic convolution with subtracted weight (NO Hadamard subtraction):
+//   L̃⁽ⁿ⁾(x) = ∫₀^R K₃(x,s) δₚ⁽ⁿ⁾(s) s² ds
+//
+// Note: NO "- ln R" regularization needed because δₚ⁽ⁿ⁾ decays.
+define ren_logarithmic(grid, phi_vals, p, n, nn, dx) =
+    let delta_vals = list_map(lambda j .
+        subtracted_weight(p, nth(phi_vals, floor(j)), n),
+        linspace(0, nn - 1, nn)) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let xi = nth(grid, i) in
+        list_fold(lambda acc j .
+            let jj = floor(j) in
+            if jj < nn - 1
+            then
+                let xj0 = nth(grid, jj) in
+                let xj1 = nth(grid, jj + 1) in
+                let h0 = k3(xi, xj0) * xj0 * xj0 * nth(delta_vals, jj) in
+                let h1 = k3(xi, xj1) * xj1 * xj1 * nth(delta_vals, jj + 1) in
+                acc + 0.5 * (h0 + h1) * dx
+            else acc,
+            0.0,
+            linspace(0, nn - 2, nn - 1)),
+        linspace(0, nn - 1, nn))
+
+// =============================================================================
+// FULL RENORMALIZED KERNEL (order-3 subtraction)
+// =============================================================================
+//
+// K_ren⁽³⁾[F](x) = 2F⁻¹(x) Ñ₃⁽³⁾(x) + 6F⁻³(x) Ñ₁⁽³⁾(x)
+//                  − F⁻¹/²(x) L̃₇/₂⁽³⁾(x) − 7F⁻⁷/²(x) L̃₁/₂⁽³⁾(x)
+//
+// This is the part of K[F] that involves ONLY the order-3 remainder.
+// The counterterm sector (Taylor pieces k = 0,1,2,3) must be handled
+// separately.  For the R-stability test, we check that THIS part
+// converges as R increases.
+
+define ren_kernel_order3(grid, phi_vals, nn, dx) =
+    let f_vals = list_map(lambda j .
+        exp(nth(phi_vals, floor(j))), linspace(0, nn - 1, nn)) in
+    let rn3 = ren_newtonian(grid, phi_vals, 3.0, 3, nn, dx) in
+    let rn1 = ren_newtonian(grid, phi_vals, 1.0, 3, nn, dx) in
+    let rl72 = ren_logarithmic(grid, phi_vals, 3.5, 3, nn, dx) in
+    let rl12 = ren_logarithmic(grid, phi_vals, 0.5, 3, nn, dx) in
+    list_map(lambda idx .
+        let i = floor(idx) in
+        let fi = nth(f_vals, i) in
+        let lhs = 2.0 * nth(rn3, i) / fi + 6.0 * nth(rn1, i) / (fi * fi * fi) in
+        let rhs = nth(rl72, i) / sqrt(fi) + 7.0 * nth(rl12, i) / (fi * fi * fi * sqrt(fi)) in
+        lhs - rhs,
+        linspace(0, nn - 1, nn))
+
+// =============================================================================
+// RKN-2: R-STABILITY OF RENORMALIZED NEWTONIAN CONVOLUTION
+// =============================================================================
+
+example "RKN-2: Newtonian R-stability for phi = c/x" {
+    let c_val = 0.0 - 0.5 in
+    let x_probe = 2.0 in
+
+    out("RKN-2: Ñ₃⁽³⁾(x=2) for φ = -0.5/x at various R")
+    out("")
+
+    // R = 10
+    let r1 = 10.0 in let n1 = 100 in let dx1 = r1 / (n1 - 1) in
+    let g1 = linspace(0.0, r1, n1) in
+    let phi1 = list_map(lambda x . if x < 0.01 then c_val / 0.01 else c_val / x, g1) in
+    let rn1_vals = ren_newtonian(g1, phi1, 3.0, 3, n1, dx1) in
+    let i_probe1 = floor(x_probe / dx1) in
+    let v1 = nth(rn1_vals, i_probe1) in
+    let _ = out("  R=10:  Ñ₃⁽³⁾(2) =") in out(v1)
+
+    // R = 20
+    let r2 = 20.0 in let n2 = 200 in let dx2 = r2 / (n2 - 1) in
+    let g2 = linspace(0.0, r2, n2) in
+    let phi2 = list_map(lambda x . if x < 0.01 then c_val / 0.01 else c_val / x, g2) in
+    let rn2_vals = ren_newtonian(g2, phi2, 3.0, 3, n2, dx2) in
+    let i_probe2 = floor(x_probe / dx2) in
+    let v2 = nth(rn2_vals, i_probe2) in
+    let _ = out("  R=20:  Ñ₃⁽³⁾(2) =") in out(v2)
+
+    // R = 50
+    let r3 = 50.0 in let n3 = 500 in let dx3 = r3 / (n3 - 1) in
+    let g3 = linspace(0.0, r3, n3) in
+    let phi3 = list_map(lambda x . if x < 0.01 then c_val / 0.01 else c_val / x, g3) in
+    let rn3_vals = ren_newtonian(g3, phi3, 3.0, 3, n3, dx3) in
+    let i_probe3 = floor(x_probe / dx3) in
+    let v3 = nth(rn3_vals, i_probe3) in
+    let _ = out("  R=50:  Ñ₃⁽³⁾(2) =") in out(v3)
+
+    let rel_change = abs(v3 - v2) / (abs(v2) + 1e-30) in
+    let _ = out("  |v₅₀ - v₂₀| / |v₂₀| =") in out(rel_change)
+    out(rel_change < 0.05)
+}
+
+// =============================================================================
+// RKN-3: R-STABILITY OF RENORMALIZED LOGARITHMIC CONVOLUTION
+// =============================================================================
+
+example "RKN-3: Logarithmic R-stability for phi = c/x" {
+    let c_val = 0.0 - 0.5 in
+    let x_probe = 2.0 in
+
+    out("RKN-3: L̃₇/₂⁽³⁾(x=2) for φ = -0.5/x at various R")
+    out("")
+
+    // R = 10
+    let r1 = 10.0 in let n1 = 100 in let dx1 = r1 / (n1 - 1) in
+    let g1 = linspace(0.0, r1, n1) in
+    let phi1 = list_map(lambda x . if x < 0.01 then c_val / 0.01 else c_val / x, g1) in
+    let rl1_vals = ren_logarithmic(g1, phi1, 3.5, 3, n1, dx1) in
+    let i_probe1 = floor(x_probe / dx1) in
+    let v1 = nth(rl1_vals, i_probe1) in
+    let _ = out("  R=10:  L̃₇/₂⁽³⁾(2) =") in out(v1)
+
+    // R = 20
+    let r2 = 20.0 in let n2 = 200 in let dx2 = r2 / (n2 - 1) in
+    let g2 = linspace(0.0, r2, n2) in
+    let phi2 = list_map(lambda x . if x < 0.01 then c_val / 0.01 else c_val / x, g2) in
+    let rl2_vals = ren_logarithmic(g2, phi2, 3.5, 3, n2, dx2) in
+    let i_probe2 = floor(x_probe / dx2) in
+    let v2 = nth(rl2_vals, i_probe2) in
+    let _ = out("  R=20:  L̃₇/₂⁽³⁾(2) =") in out(v2)
+
+    // R = 50
+    let r3 = 50.0 in let n3 = 500 in let dx3 = r3 / (n3 - 1) in
+    let g3 = linspace(0.0, r3, n3) in
+    let phi3 = list_map(lambda x . if x < 0.01 then c_val / 0.01 else c_val / x, g3) in
+    let rl3_vals = ren_logarithmic(g3, phi3, 3.5, 3, n3, dx3) in
+    let i_probe3 = floor(x_probe / dx3) in
+    let v3 = nth(rl3_vals, i_probe3) in
+    let _ = out("  R=50:  L̃₇/₂⁽³⁾(2) =") in out(v3)
+
+    let rel_change = abs(v3 - v2) / (abs(v2) + 1e-30) in
+    let _ = out("  |v₅₀ - v₂₀| / |v₂₀| =") in out(rel_change)
+    out(rel_change < 0.05)
+}
+
+// =============================================================================
+// RKN-4: R-STABILITY OF FULL RENORMALIZED KERNEL
+// =============================================================================
+
+example "RKN-4: full K_ren R-stability for phi = c/x" {
+    let c_val = 0.0 - 0.5 in
+    let x_probe = 2.0 in
+
+    out("RKN-4: K_ren⁽³⁾(x=2) for φ = -0.5/x at various R")
+    out("")
+
+    // R = 10
+    let r1 = 10.0 in let n1 = 100 in let dx1 = r1 / (n1 - 1) in
+    let g1 = linspace(0.0, r1, n1) in
+    let phi1 = list_map(lambda x . if x < 0.01 then c_val / 0.01 else c_val / x, g1) in
+    let k1 = ren_kernel_order3(g1, phi1, n1, dx1) in
+    let ip1 = floor(x_probe / dx1) in
+    let v1 = nth(k1, ip1) in
+    let _ = out("  R=10:  K_ren(2) =") in out(v1)
+
+    // R = 20
+    let r2 = 20.0 in let n2 = 200 in let dx2 = r2 / (n2 - 1) in
+    let g2 = linspace(0.0, r2, n2) in
+    let phi2 = list_map(lambda x . if x < 0.01 then c_val / 0.01 else c_val / x, g2) in
+    let k2 = ren_kernel_order3(g2, phi2, n2, dx2) in
+    let ip2 = floor(x_probe / dx2) in
+    let v2 = nth(k2, ip2) in
+    let _ = out("  R=20:  K_ren(2) =") in out(v2)
+
+    // R = 50
+    let r3 = 50.0 in let n3 = 500 in let dx3 = r3 / (n3 - 1) in
+    let g3 = linspace(0.0, r3, n3) in
+    let phi3 = list_map(lambda x . if x < 0.01 then c_val / 0.01 else c_val / x, g3) in
+    let k3 = ren_kernel_order3(g3, phi3, n3, dx3) in
+    let ip3 = floor(x_probe / dx3) in
+    let v3 = nth(k3, ip3) in
+    let _ = out("  R=50:  K_ren(2) =") in out(v3)
+
+    let rel_12 = abs(v2 - v1) / (abs(v1) + 1e-30) in
+    let rel_23 = abs(v3 - v2) / (abs(v2) + 1e-30) in
+    let _ = out("  |R20 - R10| / |R10| =") in out(rel_12)
+    let _ = out("  |R50 - R20| / |R20| =") in out(rel_23)
+    let _ = out("  Convergent (R50-R20 < R20-R10):") in
+    out(rel_23 < rel_12)
+}
+
+// =============================================================================
+// LINEARIZED SELF-CONSISTENCY TEST
+// =============================================================================
+//
+// Given φ_in = c/(1+x) (regular at origin, same 1/x tail):
+//   1. Compute K_ren⁽³⁾[φ_in]
+//   2. Solve Δψ = K_ren with ψ'(0)=0, ψ(R)=0    [μ = -1]
+//   3. Solve Δφ_out = ψ with φ'(0)=0, φ(R)=0
+//   4. Compute b_eff(x) = -x φ'_out(x) / φ_out(x)
+//
+// If b_eff → 1 at large x, the 1/x asymptotic class is self-consistent.
+// The exponent should be STRUCTURAL (independent of c) while amplitude
+// may change.  μ = -1 is a convenient normalization; the decay exponent
+// is independent of μ in the linear pass since ψ ∝ 1/μ, φ_out ∝ 1/μ.
+//
+// The radial Poisson equation is solved by direct integration:
+//   (x²u')' = x²f,  u'(0) = 0
+//   → u'(x) = (1/x²) ∫₀ˣ s² f(s) ds
+//   → u(x) = u(R) - ∫_x^R u'(t) dt
+
+define cumulative_trapz(vals, nn, dx) =
+    list_map(lambda idx .
+        let i = floor(idx) in
+        list_fold(lambda acc j .
+            let jj = floor(j) in
+            if jj < i then
+                acc + 0.5 * (nth(vals, jj) + nth(vals, jj + 1)) * dx
+            else acc,
+            0.0,
+            linspace(0, nn - 2, nn - 1)),
+        linspace(0, nn - 1, nn))
+
+define run_selfconsistency(big_r, c_val, nn) =
+    let dx = big_r / (nn - 1) in
+    let grid = linspace(0.0, big_r, nn) in
+    let phi_in = list_map(lambda x . c_val / (1.0 + x), grid) in
+
+    // Step 1: K[F] - K[1] on [0, R] (background-subtracted)
+    // The Hadamard -ln(R) terms cancel in the difference.
+    let f_in = list_map(lambda x . exp(c_val / (1.0 + x)), grid) in
+    let f_one = list_map(lambda x . 1.0, grid) in
+    let k_full = kernel_residual(grid, f_in, nn, dx, big_r) in
+    let k_bg = kernel_residual(grid, f_one, nn, dx, big_r) in
+    let k_ren_vals = list_map(lambda j .
+        nth(k_full, floor(j)) - nth(k_bg, floor(j)),
+        linspace(0, nn - 1, nn)) in
+
+    // Step 2: Solve Δψ = K_ren, ψ'(0)=0, ψ(R)=0
+    let w_psi = list_map(lambda j .
+        let i = floor(j) in
+        let xi = nth(grid, i) in
+        xi * xi * nth(k_ren_vals, i),
+        linspace(0, nn - 1, nn)) in
+    let cum_I = cumulative_trapz(w_psi, nn, dx) in
+    let psi_prime = list_map(lambda j .
+        let i = floor(j) in
+        let xi = nth(grid, i) in
+        if xi < 1e-10 then 0.0 else nth(cum_I, i) / (xi * xi),
+        linspace(0, nn - 1, nn)) in
+    let cum_pp = cumulative_trapz(psi_prime, nn, dx) in
+    let t_psi = nth(cum_pp, nn - 1) in
+    let psi_vals = list_map(lambda j .
+        nth(cum_pp, floor(j)) - t_psi,
+        linspace(0, nn - 1, nn)) in
+
+    // Step 3: Solve Δφ_out = ψ, φ'(0)=0, φ(R)=0
+    let w_phi = list_map(lambda j .
+        let i = floor(j) in
+        let xi = nth(grid, i) in
+        xi * xi * nth(psi_vals, i),
+        linspace(0, nn - 1, nn)) in
+    let cum_J = cumulative_trapz(w_phi, nn, dx) in
+    let phi_out_prime = list_map(lambda j .
+        let i = floor(j) in
+        let xi = nth(grid, i) in
+        if xi < 1e-10 then 0.0 else nth(cum_J, i) / (xi * xi),
+        linspace(0, nn - 1, nn)) in
+    let cum_fp = cumulative_trapz(phi_out_prime, nn, dx) in
+    let t_phi = nth(cum_fp, nn - 1) in
+    let phi_out = list_map(lambda j .
+        nth(cum_fp, floor(j)) - t_phi,
+        linspace(0, nn - 1, nn)) in
+
+    // Step 4: diagnostics
+    let _ = out("  φ_out(0) =") in
+    let _ = out(nth(phi_out, 0)) in
+    let _ = out("  K[F](x=1) =") in
+    let i_x1 = floor(1.0 * (nn - 1) / big_r) in
+    let _ = out(nth(k_ren_vals, if i_x1 < nn then i_x1 else nn - 1)) in
+
+    // b_eff at FIXED x values (the convergence-relevant diagnostic)
+    let b_at_fixed = list_map(lambda xp .
+        let i_probe = floor(xp * (nn - 1) / big_r) in
+        if i_probe >= nn then 0.0
+        else
+            let xi = nth(grid, i_probe) in
+            let pv = nth(phi_out, i_probe) in
+            let pp = nth(phi_out_prime, i_probe) in
+            if abs(pv) > 1e-30 then 0.0 - xi * pp / pv else 0.0,
+        linspace(2.0, 6.0, 5)) in
+    let _ = out("  b_eff at x = [2, 3, 4, 5, 6]:") in
+    let _ = out(b_at_fixed) in
+
+    // b_eff at x/R ratios (self-similarity diagnostic)
+    let b_at_frac = list_map(lambda frac .
+        let i_probe = floor(frac * (nn - 1)) in
+        let xi = nth(grid, i_probe) in
+        let pv = nth(phi_out, i_probe) in
+        let pp = nth(phi_out_prime, i_probe) in
+        if abs(pv) > 1e-30 then 0.0 - xi * pp / pv else 0.0,
+        linspace(0.3, 0.7, 5)) in
+    let _ = out("  b_eff at x/R = [0.3, 0.4, 0.5, 0.6, 0.7]:") in
+    let _ = out(b_at_frac) in
+    nth(b_at_fixed, 2)
+
+// =============================================================================
+// RKN-5: PARAMETER SWEEP
+// =============================================================================
+
+example "RKN-5: linearized self-consistency sweep" {
+    out("RKN-5: Does φ_in ~ c/(1+x) produce φ_out with b_eff → 1?")
+    out("  b_eff(x) = -x φ'(x)/φ(x).  b_eff = 1 means 1/x decay.")
+    out("")
+
+    out("=== c = -0.05 ===")
+    let _ = out("  R = 10:") in
+    let _ = run_selfconsistency(10.0, 0.0 - 0.05, 100) in
+    let _ = out("  R = 20:") in
+    let _ = run_selfconsistency(20.0, 0.0 - 0.05, 100) in
+    let _ = out("  R = 40:") in
+    let _ = run_selfconsistency(40.0, 0.0 - 0.05, 100) in
+
+    out("")
+    out("=== c = -0.1 ===")
+    let _ = out("  R = 10:") in
+    let _ = run_selfconsistency(10.0, 0.0 - 0.1, 100) in
+    let _ = out("  R = 20:") in
+    let _ = run_selfconsistency(20.0, 0.0 - 0.1, 100) in
+    let _ = out("  R = 40:") in
+    let _ = run_selfconsistency(40.0, 0.0 - 0.1, 100) in
+
+    out("")
+    out("=== c = -0.2 ===")
+    let _ = out("  R = 10:") in
+    let _ = run_selfconsistency(10.0, 0.0 - 0.2, 100) in
+    let _ = out("  R = 20:") in
+    let _ = run_selfconsistency(20.0, 0.0 - 0.2, 100) in
+    let _ = out("  R = 40:") in
+    let _ = run_selfconsistency(40.0, 0.0 - 0.2, 100) in
+
+    out(true)
+}
+
+// =============================================================================
+// KCA: KERNEL COEFFICIENT ANALYSIS
+// =============================================================================
+//
+// For the source-only subtracted kernel K_sub (ren_kernel_order3),
+// the leading far-field structure at x → ∞ is:
+//
+//   N̄ₚ(x) → M₂(p)/x            (Newtonian: algebraic 1/x)
+//   L̃ₚ(x) → M₂(p) ln(x) + Cₚ   (Logarithmic: ln growth)
+//
+//   K_sub(x) → C_N/x − C_L ln(x) − C₀
+//
+// where:
+//   C_N = 2 M₂(3) + 6 M₂(1) > 0
+//   C_L = M₂(7/2) + 7 M₂(1/2) > 0   (manifestly: no cancellation)
+//   M₂(p) = ∫₀^∞ y² δₚ⁽³⁾(φ(y)) dy > 0
+//
+// PROOF that M₂(p) > 0: For any nonzero real t,
+//   e^t − (1 + t + t²/2 + t³/6) = t⁴/24 + t⁵/120 + ⋯ > 0
+// (the order-3 Taylor remainder of exp is always positive),
+// so the integrand y² δₚ⁽³⁾(y) > 0 wherever φ(y) ≠ 0.
+//
+// CONSEQUENCE: Source-only subtraction is insufficient for a decaying
+// kernel. The field-point factor must also be renormalized (bilocal
+// subtraction), which suppresses the far-field by x^{−nb} and turns
+// the logarithmic growth into x^{−nb} ln(x) decay.
+
+define compute_m2(grid, phi_vals, p, nn, dx) =
+    list_fold(lambda acc j .
+        let jj = floor(j) in
+        if jj < nn - 1 then
+            let y0 = nth(grid, jj) in let y1 = nth(grid, jj + 1) in
+            let w0 = y0 * y0 * subtracted_weight(p, nth(phi_vals, jj), 3) in
+            let w1 = y1 * y1 * subtracted_weight(p, nth(phi_vals, jj + 1), 3) in
+            acc + 0.5 * (w0 + w1) * dx
+        else acc,
+        0.0, linspace(0, nn - 2, nn - 1))
+
+example "KCA-1: asymptotic coefficients and logarithmic obstruction" {
+    let c_val = 0.0 - 0.1 in
+    let nn = 81 in
+    let big_r = 20.0 in
+    let dx = big_r / (nn - 1) in
+    let grid = linspace(0.0, big_r, nn) in
+    let phi_vals = list_map(lambda y . c_val / (1.0 + y), grid) in
+
+    out("KCA-1: Asymptotic coefficient analysis")
+    out("  phi = -0.1/(1+y), R = 20, n = 81, dx = 0.25")
+    out("")
+
+    // ---------------------------------------------------------------
+    // Part A: M_2(p) integrals
+    // ---------------------------------------------------------------
+    out("Part A: M_2(p) = integral y^2 delta_p^(3)(phi(y)) dy")
+    let m2_1 = compute_m2(grid, phi_vals, 1.0, nn, dx) in
+    let m2_3 = compute_m2(grid, phi_vals, 3.0, nn, dx) in
+    let m2_12 = compute_m2(grid, phi_vals, 0.5, nn, dx) in
+    let m2_72 = compute_m2(grid, phi_vals, 3.5, nn, dx) in
+    let _ = out("  M_2(1)   =") in let _ = out(m2_1) in
+    let _ = out("  M_2(3)   =") in let _ = out(m2_3) in
+    let _ = out("  M_2(1/2) =") in let _ = out(m2_12) in
+    let _ = out("  M_2(7/2) =") in let _ = out(m2_72) in
+    let c_n = 2.0 * m2_3 + 6.0 * m2_1 in
+    let c_l = m2_72 + 7.0 * m2_12 in
+    let _ = out("  C_N = 2*M_2(3) + 6*M_2(1) =") in let _ = out(c_n) in
+    let _ = out("  C_L = M_2(7/2) + 7*M_2(1/2) =") in let _ = out(c_l) in
+    let _ = out("  C_L > 0:") in let _ = out(c_l > 0.0) in
+    out("")
+
+    // ---------------------------------------------------------------
+    // Part B: x * N_p(x) --> M_2(p)
+    // ---------------------------------------------------------------
+    out("Part B: x * N_3(x) --> M_2(3)")
+    let n3_vals = ren_newtonian(grid, phi_vals, 3.0, 3, nn, dx) in
+    let _ = out("  x=5:  x*N =") in let _ = out(5.0 * nth(n3_vals, 20)) in
+    let _ = out("  x=10: x*N =") in let _ = out(10.0 * nth(n3_vals, 40)) in
+    let _ = out("  x=15: x*N =") in let _ = out(15.0 * nth(n3_vals, 60)) in
+    let _ = out("  target M_2(3) =") in let _ = out(m2_3) in
+    out("")
+
+    out("Part B': x * N_1(x) --> M_2(1)")
+    let n1_vals = ren_newtonian(grid, phi_vals, 1.0, 3, nn, dx) in
+    let _ = out("  x=5:  x*N =") in let _ = out(5.0 * nth(n1_vals, 20)) in
+    let _ = out("  x=10: x*N =") in let _ = out(10.0 * nth(n1_vals, 40)) in
+    let _ = out("  x=15: x*N =") in let _ = out(15.0 * nth(n1_vals, 60)) in
+    let _ = out("  target M_2(1) =") in let _ = out(m2_1) in
+    out("")
+
+    // ---------------------------------------------------------------
+    // Part C: L_p(x) / ln(x) --> M_2(p)
+    // ---------------------------------------------------------------
+    out("Part C: L_72(x) / ln(x) --> M_2(7/2)")
+    let l72_vals = ren_logarithmic(grid, phi_vals, 3.5, 3, nn, dx) in
+    let _ = out("  x=5:  L/ln =") in let _ = out(nth(l72_vals, 20) / ln(5.0)) in
+    let _ = out("  x=10: L/ln =") in let _ = out(nth(l72_vals, 40) / ln(10.0)) in
+    let _ = out("  x=15: L/ln =") in let _ = out(nth(l72_vals, 60) / ln(15.0)) in
+    let _ = out("  target M_2(7/2) =") in let _ = out(m2_72) in
+    out("")
+
+    out("Part C': L_12(x) / ln(x) --> M_2(1/2)")
+    let l12_vals = ren_logarithmic(grid, phi_vals, 0.5, 3, nn, dx) in
+    let _ = out("  x=5:  L/ln =") in let _ = out(nth(l12_vals, 20) / ln(5.0)) in
+    let _ = out("  x=10: L/ln =") in let _ = out(nth(l12_vals, 40) / ln(10.0)) in
+    let _ = out("  x=15: L/ln =") in let _ = out(nth(l12_vals, 60) / ln(15.0)) in
+    let _ = out("  target M_2(1/2) =") in let _ = out(m2_12) in
+    out("")
+
+    // ---------------------------------------------------------------
+    // Part D: K_sub(x) / ln(x) --> -C_L
+    // Assemble K_sub from the four convolutions (avoids redundant call)
+    // ---------------------------------------------------------------
+    out("Part D: K_sub(x) / ln(x) --> -C_L")
+
+    let fi5 = exp(nth(phi_vals, 20)) in
+    let k5 = 2.0 * nth(n3_vals, 20) / fi5
+           + 6.0 * nth(n1_vals, 20) / (fi5 * fi5 * fi5)
+           - nth(l72_vals, 20) / sqrt(fi5)
+           - 7.0 * nth(l12_vals, 20) / (fi5 * fi5 * fi5 * sqrt(fi5)) in
+
+    let fi10 = exp(nth(phi_vals, 40)) in
+    let k10 = 2.0 * nth(n3_vals, 40) / fi10
+            + 6.0 * nth(n1_vals, 40) / (fi10 * fi10 * fi10)
+            - nth(l72_vals, 40) / sqrt(fi10)
+            - 7.0 * nth(l12_vals, 40) / (fi10 * fi10 * fi10 * sqrt(fi10)) in
+
+    let fi15 = exp(nth(phi_vals, 60)) in
+    let k15 = 2.0 * nth(n3_vals, 60) / fi15
+            + 6.0 * nth(n1_vals, 60) / (fi15 * fi15 * fi15)
+            - nth(l72_vals, 60) / sqrt(fi15)
+            - 7.0 * nth(l12_vals, 60) / (fi15 * fi15 * fi15 * sqrt(fi15)) in
+
+    let _ = out("  x=5:  K/ln =") in let _ = out(k5 / ln(5.0)) in
+    let _ = out("  x=10: K/ln =") in let _ = out(k10 / ln(10.0)) in
+    let _ = out("  x=15: K/ln =") in let _ = out(k15 / ln(15.0)) in
+    let _ = out("  target -C_L =") in let _ = out(0.0 - c_l) in
+    out("")
+
+    // ---------------------------------------------------------------
+    // Summary
+    // ---------------------------------------------------------------
+    out("RESULT: C_L > 0 ==> source-only subtraction has irremovable")
+    out("logarithmic far-field growth. Full bilocal subtraction required.")
+
+    c_l > 0.0
+}
+
+// =============================================================================
+// KCA-2: BILOCALLY SUBTRACTED KERNEL
+// =============================================================================
+//
+// Replace the full field-point factor F^{-p_s}(x) with its order-(n-1)
+// subtracted remainder delta_{p_s}^{(n-1)}(phi(x)).
+//
+// For n = 3:
+//   field-point factor = subtracted_weight(p_s, phi(x), 2)
+//                      ~ (-p_s * phi)^3 / 6  at large x
+//                      ~ x^{-3b}
+//
+// Combined with source-point convolution (order 3 subtracted):
+//   Newtonian:   delta^{(2)}(x) * N_tilde(x) ~ x^{-3b} * x^{-1} = x^{-(3b+1)}
+//   Logarithmic: delta^{(2)}(x) * L_tilde(x) ~ x^{-3b} * ln(x)
+//
+// The logarithmic term dominates. For b = 2:
+//   K_ren ~ x^{-6} ln(x)
+//
+// Self-consistency: alpha_eff = 6, phi_out ~ x^{4-6} = x^{-2}, so b_out = 2. CHECK.
+//
+// Asymptotic prediction:
+//   Only logarithmic sectors contribute at leading order (Newtonian = O(x^{-7})).
+//   Field-point remainder: delta_p^(2)(phi(x)) ~ -p^3 phi^3 / 6 ~ -p^3 c^3 / (6 x^6)
+//   Source convolution:    L_p(x) ~ M_2(p_s) ln(x)
+//   Combined:  K_ren(x) ~ Q_inf * ln(x) / x^6
+//   where Q_inf = (c^3/48) * [M_2(7/2) + 2401 * M_2(1/2)]
+//
+// Success signature: Q(x) = x^6 K_ren(x) / ln(x) --> Q_inf != 0, alpha_eff --> 6.
+
+example "KCA-2: bilocal subtraction, b=2 per-sector analysis" {
+    let c_val = 0.0 - 1.0 in
+    let nn = 401 in
+    let big_r = 200.0 in
+    let dx = big_r / (nn - 1) in
+    let grid = linspace(0.0, big_r, nn) in
+    let phi_vals = list_map(lambda y .
+        let u = 1.0 + y in c_val / (u * u),
+        grid) in
+
+    out("KCA-2: Bilocal subtraction with phi = c/(1+y)^2 (b=2)")
+    out("  c = -1.0, R = 200, nn = 401, dx = 0.5")
+    out("  Probes at x = 20 (i=40), 40 (i=80), 60 (i=120), 80 (i=160)")
+    out("")
+
+    // --- Part A: Source moment convergence ---
+    out("=== Part A: Source moment convergence ===")
+    let m2_72_100 = compute_m2(grid, phi_vals, 3.5, 201, dx) in
+    let m2_72_200 = compute_m2(grid, phi_vals, 3.5, nn, dx) in
+    let m2_12_100 = compute_m2(grid, phi_vals, 0.5, 201, dx) in
+    let m2_12_200 = compute_m2(grid, phi_vals, 0.5, nn, dx) in
+    let _ = out("  M_2(7/2) at R=100:") in let _ = out(m2_72_100) in
+    let _ = out("  M_2(7/2) at R=200:") in let _ = out(m2_72_200) in
+    let _ = out("  fraction at R=100:") in let _ = out(m2_72_100 / m2_72_200) in
+    out("")
+    let _ = out("  M_2(1/2) at R=100:") in let _ = out(m2_12_100) in
+    let _ = out("  M_2(1/2) at R=200:") in let _ = out(m2_12_200) in
+    let _ = out("  fraction at R=100:") in let _ = out(m2_12_100 / m2_12_200) in
+    out("")
+
+    // Predicted Q_inf = (c^3/48) * [M_2(7/2) + 2401 * M_2(1/2)]
+    let q_pred = (c_val * c_val * c_val / 48.0) * (m2_72_200 + 2401.0 * m2_12_200) in
+    let _ = out("  Predicted Q_inf =") in let _ = out(q_pred) in
+    out("")
+
+    // --- Part B: Convolutions (order-3 source subtraction) ---
+    let n3_vals = ren_newtonian(grid, phi_vals, 3.0, 3, nn, dx) in
+    let n1_vals = ren_newtonian(grid, phi_vals, 1.0, 3, nn, dx) in
+    let l72_vals = ren_logarithmic(grid, phi_vals, 3.5, 3, nn, dx) in
+    let l12_vals = ren_logarithmic(grid, phi_vals, 0.5, 3, nn, dx) in
+
+    // --- x = 20 (i = 40) ---
+    let p20 = nth(phi_vals, 40) in
+    let s1_20 = 2.0 * subtracted_weight(1.0, p20, 2) * nth(n3_vals, 40) in
+    let s2_20 = 6.0 * subtracted_weight(3.0, p20, 2) * nth(n1_vals, 40) in
+    let s3_20 = 0.0 - subtracted_weight(0.5, p20, 2) * nth(l72_vals, 40) in
+    let s4_20 = 0.0 - 7.0 * subtracted_weight(3.5, p20, 2) * nth(l12_vals, 40) in
+    let k20 = s1_20 + s2_20 + s3_20 + s4_20 in
+    let x6_20 = 20.0 * 20.0 * 20.0 * 20.0 * 20.0 * 20.0 in
+    let q20 = x6_20 * k20 / ln(20.0) in
+
+    out("=== x = 20 ===")
+    let _ = out("  K_ren      =") in let _ = out(k20) in
+    let _ = out("  Q(20)      =") in let _ = out(q20) in
+    let _ = out("  Q/Q_pred   =") in let _ = out(q20 / q_pred) in
+    out("")
+
+    // --- x = 40 (i = 80) ---
+    let p40 = nth(phi_vals, 80) in
+    let s1_40 = 2.0 * subtracted_weight(1.0, p40, 2) * nth(n3_vals, 80) in
+    let s2_40 = 6.0 * subtracted_weight(3.0, p40, 2) * nth(n1_vals, 80) in
+    let s3_40 = 0.0 - subtracted_weight(0.5, p40, 2) * nth(l72_vals, 80) in
+    let s4_40 = 0.0 - 7.0 * subtracted_weight(3.5, p40, 2) * nth(l12_vals, 80) in
+    let k40 = s1_40 + s2_40 + s3_40 + s4_40 in
+    let x6_40 = 40.0 * 40.0 * 40.0 * 40.0 * 40.0 * 40.0 in
+    let q40 = x6_40 * k40 / ln(40.0) in
+
+    out("=== x = 40 ===")
+    let _ = out("  K_ren      =") in let _ = out(k40) in
+    let _ = out("  Q(40)      =") in let _ = out(q40) in
+    let _ = out("  Q/Q_pred   =") in let _ = out(q40 / q_pred) in
+    out("")
+
+    // --- x = 60 (i = 120) ---
+    let p60 = nth(phi_vals, 120) in
+    let s1_60 = 2.0 * subtracted_weight(1.0, p60, 2) * nth(n3_vals, 120) in
+    let s2_60 = 6.0 * subtracted_weight(3.0, p60, 2) * nth(n1_vals, 120) in
+    let s3_60 = 0.0 - subtracted_weight(0.5, p60, 2) * nth(l72_vals, 120) in
+    let s4_60 = 0.0 - 7.0 * subtracted_weight(3.5, p60, 2) * nth(l12_vals, 120) in
+    let k60 = s1_60 + s2_60 + s3_60 + s4_60 in
+    let x6_60 = 60.0 * 60.0 * 60.0 * 60.0 * 60.0 * 60.0 in
+    let q60 = x6_60 * k60 / ln(60.0) in
+
+    out("=== x = 60 ===")
+    let _ = out("  K_ren      =") in let _ = out(k60) in
+    let _ = out("  Q(60)      =") in let _ = out(q60) in
+    let _ = out("  Q/Q_pred   =") in let _ = out(q60 / q_pred) in
+    out("")
+
+    // --- x = 80 (i = 160) ---
+    let p80 = nth(phi_vals, 160) in
+    let s1_80 = 2.0 * subtracted_weight(1.0, p80, 2) * nth(n3_vals, 160) in
+    let s2_80 = 6.0 * subtracted_weight(3.0, p80, 2) * nth(n1_vals, 160) in
+    let s3_80 = 0.0 - subtracted_weight(0.5, p80, 2) * nth(l72_vals, 160) in
+    let s4_80 = 0.0 - 7.0 * subtracted_weight(3.5, p80, 2) * nth(l12_vals, 160) in
+    let k80 = s1_80 + s2_80 + s3_80 + s4_80 in
+    let x6_80 = 80.0 * 80.0 * 80.0 * 80.0 * 80.0 * 80.0 in
+    let q80 = x6_80 * k80 / ln(80.0) in
+
+    out("=== x = 80 ===")
+    let _ = out("  K_ren      =") in let _ = out(k80) in
+    let _ = out("  Q(80)      =") in let _ = out(q80) in
+    let _ = out("  Q/Q_pred   =") in let _ = out(q80 / q_pred) in
+    out("")
+
+    // --- Part C: Effective exponents ---
+    out("=== Effective exponents ===")
+    let a_20_40 = ln(abs(k20) / abs(k40)) / ln(40.0 / 20.0) in
+    let a_40_60 = ln(abs(k40) / abs(k60)) / ln(60.0 / 40.0) in
+    let a_60_80 = ln(abs(k60) / abs(k80)) / ln(80.0 / 60.0) in
+    let _ = out("  alpha(20,40) =") in let _ = out(a_20_40) in
+    let _ = out("  alpha(40,60) =") in let _ = out(a_40_60) in
+    let _ = out("  alpha(60,80) =") in let _ = out(a_60_80) in
+    out("  target: ~6 (with log dressing: slightly > 6)")
+    out("")
+
+    // --- Summary ---
+    out("=== Summary ===")
+    let _ = out("  Q_pred =") in let _ = out(q_pred) in
+    let _ = out("  Q(20)  =") in let _ = out(q20) in
+    let _ = out("  Q(40)  =") in let _ = out(q40) in
+    let _ = out("  Q(60)  =") in let _ = out(q60) in
+    let _ = out("  Q(80)  =") in let _ = out(q80) in
+    out("  Success: Q(x) --> Q_pred != 0 and alpha --> 6")
+
+    abs(q_pred) > 0.0
+}

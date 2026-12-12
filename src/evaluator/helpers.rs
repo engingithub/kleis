@@ -413,14 +413,14 @@ impl Evaluator {
         }
     }
 
-    pub(crate) fn values_equal(&self, a: &Expression, b: &Expression) -> bool {
+    pub(crate) fn values_equal(&self, a: &Expression, b: &Expression) -> Option<bool> {
         match (a, b) {
-            (Expression::Const(x), Expression::Const(y)) => x == y,
-            (Expression::String(x), Expression::String(y)) => x == y,
-            (Expression::Object(x), Expression::Object(y)) => x == y,
-            (Expression::Const(x), Expression::String(y)) => x == y,
-            (Expression::String(x), Expression::Const(y)) => x == y,
-            _ => false,
+            (Expression::Const(x), Expression::Const(y)) => Some(x == y),
+            (Expression::String(x), Expression::String(y)) => Some(x == y),
+            (Expression::Object(x), Expression::Object(y)) => Some(x == y),
+            (Expression::Const(x), Expression::String(y)) => Some(x == y),
+            (Expression::String(x), Expression::Const(y)) => Some(x == y),
+            _ => None,
         }
     }
 

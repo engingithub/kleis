@@ -1,0 +1,421 @@
+// =============================================================================
+// Connection Structure from Kernel Equivariance:
+// Gauge Geometry without a Lagrangian
+// =============================================================================
+//
+// A paper proving that connection and curvature structure are forced
+// by the equivariance requirements of a bundle-valued convolution
+// operator, without assuming a Lagrangian, gauge group, or
+// covariant derivative.
+//
+// Main theorem (Local Kernel Equivariance Theorem):
+//   For a nondegenerate scalar integral kernel k(x,y) and smooth
+//   multiplicative fiber completion M(x,y), local equivariance
+//   K^{M'}(Uf) = U K^M f for all sections f is equivalent to
+//   the covariance law M'(x,y) = U(x) M(x,y) U(y)^{-1}.
+//   Specializes to Riesz kernels R_alpha(x-y) for Re(alpha) > 0.
+//
+// Companion theory files (39 Z3-checked claims total):
+//   theories/pot_kernel_symmetry.kleis                (14 Z3)
+//   theories/pot_kernel_internal_symmetry.kleis        (4 Z3)
+//   theories/pot_kernel_local_equivariance.kleis       (6 Z3)
+//   theories/pot_kernel_transport_necessity.kleis      (5 Z3)
+//   theories/pot_kernel_infinitesimal_transport.kleis  (4 Z3)
+//   theories/pot_kernel_curvature.kleis                (6 Z3)
+//
+// Pipeline:
+//   kleis test --raw-output --example compile \
+//       docs/papers/pot_kernel_gauge_geometry_paper.kleis \
+//       > pot_kernel_gauge_geometry_paper.typ
+//   typst compile pot_kernel_gauge_geometry_paper.typ
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+import "stdlib/templates/arxiv_paper.kleis"
+
+// =============================================================================
+// Paper Metadata
+// =============================================================================
+
+define paper_title = "Connection Structure from Kernel Equivariance"
+
+define paper_authors = [
+    Author("Engin Atik", "1")
+]
+
+define paper_affiliations = [
+    Affiliation(1, "Kleis Research", "https://kleis.io")
+]
+
+define paper_abstract = "We derive connection and curvature structure from the equivariance requirements of a bundle-valued convolution operator, without assuming a Lagrangian, gauge group, or covariant derivative. Starting from the Lorentzian Riesz convolution family $K_alpha$, we classify its symmetry commutant into kernel invariance, operator commutation, operator covariance, and causal-sector exchange. Lifting the kernel to a trivial vector bundle $E = M times V$ via $K_(alpha,E) = K_alpha times.o I_V$, we show that every constant fiber automorphism commutes with $K_(alpha,E)$ (Gauge-Group Nonselection). Localizing the internal symmetry $U arrow.r U(x)$ breaks equivariance. We prove that for any nondegenerate scalar integral kernel $k(x,y)$ and smooth multiplicative fiber completion $M(x,y)$, local equivariance for all sections is _equivalent_ to the covariance law $M'(x,y) = U(x) M(x,y) U(y)^(-1)$ on kernel-coupled pairs, and specialize this to the Riesz family. Given normalization and differentiability, the first jet transforms as $B'_mu = U B_mu U^(-1) - (partial_mu U) U^(-1)$, the connection transformation law; path-dependent loop transport then yields a curvature coefficient $C_(mu nu) = partial_mu B_nu - partial_nu B_mu + [B_mu, B_nu]$ transforming in the adjoint. All algebraic steps are independently machine-checked (39 Z3-verified examples across six companion files). No Yang--Mills action, structure group, or dynamics is assumed or derived; the result is purely kinematical."
+
+define paper_keywords = "connection, curvature, kernel equivariance, Riesz potential, convolution operator, gauge geometry, parallel transport, Wilson line, commutant, vector bundle"
+
+// =============================================================================
+// Section 1: Introduction
+// =============================================================================
+
+define sec_intro = ArxivSection("Introduction",
+"In the standard formulation of gauge theory, connection structure enters through the Lagrangian. One starts with a globally invariant theory, promotes the constant group parameters to spacetime-dependent functions $U arrow.r U(x)$, observes that the action is no longer invariant, and introduces a compensating gauge field $A_mu$ whose transformation law restores local invariance. This route, due to Utiyama (1956), derives the connection's transformation law from the _Lagrangian_ invariance requirement.
+
+An independent tradition studies integral operators on vector bundles. In the Schwinger--DeWitt heat-kernel expansion, the kernel of a Laplace-type operator $L = nabla^* nabla + V$ on a metric vector bundle takes values in $\"Hom\"(V_y, V_x)$ and contains parallel transport as its leading coefficient. Here the connection is part of the _input_ data: the operator $L$ is defined using a metric connection $nabla$, and the parallel transport in the kernel is a consequence.
+
+A third body of work, originating with Wilson (1974) and developed extensively in the nonlocal gauge theory and parton distribution literature, uses Wilson lines to make bilocal operators gauge-invariant. When fields at separated spacetime points appear in a nonlocal interaction, the endpoint phase mismatch under local gauge transformation is compensated by a path-ordered exponential of the gauge field. This construction likewise assumes a connection exists.
+
+The present paper reverses the arrow of implication. We begin with a bare convolution kernel---specifically the Lorentzian Riesz potential $K_alpha$---that carries no internal connection structure. We lift it to a trivial vector bundle and ask what happens when a global internal symmetry is made local. The bare kernel loses equivariance, and we prove that _restoring_ it uniquely fixes the covariance law of any smooth multiplicative fiber completion, subject to a nondegeneracy hypothesis on the scalar kernel. That covariance law turns out to be the endpoint transformation law standard for parallel transporters and Wilson lines; given normalization and differentiability, its first jet transforms as a connection; its path-dependent loop transport yields curvature.
+
+The derivation chain is:
+
+#align(center)[
+$ K_alpha times.o I_V #h(6pt) arrow.r^(\"K-INT\") #h(6pt) \"Aut\"(V) subset C_(\"op\") #h(6pt) arrow.r^(U arrow.r U(x)) #h(6pt) Delta_K eq.not 0 #h(6pt) arrow.r^(\"K-NEC\") #h(6pt) M' = U_x M U_y^(-1) #h(6pt) arrow.r^(\"K-INF\") #h(6pt) B'_mu #h(6pt) arrow.r^(\"K-CURV\") #h(6pt) C_(mu nu) $
+]
+
+Each arrow is an independently verified algebraic theorem. The external analytic inputs are: properties of Riesz distributions (homogeneity, Lorentz invariance, $square$-recursion), the identification of integral kernels from operator equality via nondegeneracy, and the infinitesimal loop expansion from four-edge transport. These are explicitly documented and separated from what Kleis/Z3 verifies.
+
+No Yang--Mills action, preferred structure group, coupling constant, or field equation is assumed or derived. The result is that the _form_ of gauge geometry---connection transformation law and curvature structure---emerges from the equivariance requirements of a nonlocal kernel operator.")
+
+// =============================================================================
+// Section 2: Symmetry Anatomy of the Riesz Kernel
+// =============================================================================
+
+define sec_symmetry = ArxivSection("Symmetry Anatomy of the Riesz Kernel",
+"The Lorentzian Riesz family $R_alpha^(plus.minus)$ consists of distributions supported on the forward ($+$) and backward ($-$) light cones, characterized by a complex parameter $alpha$ and satisfying the homogeneity relation $R_alpha(lambda x) = lambda^(alpha - n) R_alpha(x)$ and the $square$-recursion $square R_(alpha+2) = R_alpha$.
+
+The convolution operators $K_alpha f = R_alpha * f$ act on test functions (or sections) and inherit symmetry properties from the distributions, but the passage from kernel to operator introduces nontrivial modifications. We identify three distinct levels of symmetry for a transformation $U$:
+
+#enum(
+  [_Kernel invariance_: $U dot.c R_alpha = R_alpha$, meaning $U$ leaves the distribution itself fixed.],
+  [_Operator commutation_: $U K_alpha = K_alpha U$, meaning $U$ commutes with the convolution operator.],
+  [_Operator covariance_: $U K_alpha = c(U, alpha) K_alpha U$ for a scalar weight $c$.]
+)
+
+We write $C_(\"ker\")(R_alpha)$, $C_(\"op\")(K_alpha)$, and $N_(\"op\")(K_alpha)$ for the corresponding commutant and normalizer.
+
+*Dilations* illustrate the distinction sharply. The Riesz distribution $R_alpha$ is homogeneous of degree $alpha - n$, so dilations act on it with weight $lambda^(alpha - n)$. But the convolution operator $K_alpha$ transforms with weight $lambda^alpha$ after a change of variables in the integral (the volume element contributes $lambda^n$). In particular, $alpha = n$ does _not_ give strict dilation commutation at the operator level---only at the kernel level when $alpha = n$.
+
+*The orthochronous Poincar\u{00E9} group* $O^+(1,3) lt.tri RR^4$ lies in $C_(\"op\")(K_alpha^(plus.minus))$ for all $alpha$. This includes spatial parity $P : (t, bold(x)) arrow.bar (t, -bold(x))$, which preserves the causal cone ($t^2 - |bold(x)|^2$ and the sign of $t$ are both unchanged). The proper orthochronous subgroup $\"SO\"^+(1,3)$ is contained in $O^+(1,3)$ but does not exhaust the strict commutant.
+
+*Time reversal* $T : (t, bold(x)) arrow.bar (-t, bold(x))$ is the genuine causal-sector exchanger: $T K_alpha^+ = K_alpha^- T$.
+
+*The $square$-recursion* propagates symmetry: if $[U, square] = 0$ and $[U, K_alpha] = 0$, then $square [U, K_(alpha+2)] = 0$, so that $[U, K_(alpha+2)]$ is a homogeneous wave---an element of $ker square$. This does not in general vanish without additional support or regularity hypotheses.
+
+All of these statements are verified in `pot_kernel_symmetry.kleis` (14 Z3-checked examples).")
+
+// =============================================================================
+// Section 3: Bundle Lift and Global Internal Symmetry
+// =============================================================================
+
+define sec_bundle = ArxivSection("Bundle Lift and Global Internal Symmetry",
+"Consider a trivial rank-$N$ vector bundle $E = M times V$ over Minkowski space. The scalar Riesz kernel lifts componentwise:
+
+$ K_(alpha, E) = K_alpha times.o I_V, $
+
+acting on sections $f in Gamma(E)$ as $(K_(alpha,E) f)(x) = integral R_alpha(x-y) f(y) d y$ with the integral applied to each fiber component independently.
+
+A constant internal transformation $U_(\"int\") = I_M times.o rho(g)$, where $rho(g) in \"Aut\"(V)$, acts on sections by pointwise fiber multiplication. The fundamental commutation theorem is:
+
+*Theorem (K-INT-2).* _Every constant fiber automorphism commutes with the lifted kernel:_
+$ [I times.o rho(g), #h(3pt) K_alpha times.o I] = 0 quad \"for all\" #h(3pt) rho(g) in \"Aut\"(V). $
+
+_Proof._ $(I times.o rho)(K_alpha times.o I) = K_alpha times.o rho = (K_alpha times.o I)(I times.o rho)$. $square.filled$
+
+The structural conclusion is:
+$ C_(\"op\")(K_(alpha,E)) supset.eq C_(\"op\")(K_alpha) times \"Aut\"(V). $
+
+*Corollary (Gauge-Group Nonselection).* _A componentwise scalar lift $K_alpha times.o I_V$ admits the full constant $\"Aut\"(V)$ as an internal symmetry and therefore cannot select any proper subgroup without additional structure._
+
+This is a genuine negative result, not merely a limitation. If $U(1)$, $\"SU\"(2)$, $\"SU\"(3)$, or even compactness are ever to emerge from kernel structure, they cannot come from the scalar kernel tensored with an internal vector space alone. The selection of a gauge group requires constraints beyond equivariance.
+
+External symmetries of $K_alpha$ also lift: if $U_(\"ext\") in C_(\"op\")(K_alpha)$, then $U_(\"ext\") times.o I in C_(\"op\")(K_(alpha,E))$.
+
+These results are verified in `pot_kernel_internal_symmetry.kleis` (4 Z3-checked examples).")
+
+// =============================================================================
+// Section 4: Localization and the Equivariance Defect
+// =============================================================================
+
+define sec_defect = ArxivSection("Localization and the Equivariance Defect",
+"Now make the internal symmetry position-dependent: $rho(g) arrow.r rho(g(x))$. The local fiber automorphism $U(x)$ acts on a section $f$ pointwise: $(U f)(x) = U(x) f(x)$.
+
+The bare lifted kernel is no longer equivariant. The defect is:
+
+$ Delta_K[U] f(x) = U(x)(K_(alpha,E) f)(x) - (K_(alpha,E)(U f))(x) = integral R_alpha(x-y) [U(x) - U(y)] f(y) d y. $
+
+The integrand is proportional to the _difference_ $U(x) - U(y)$, which vanishes when $U$ is constant and is first-order in $partial U$ when $U$ varies slowly. The failure is inherently two-point: the convolution operator evaluates $f$ at $y$ but must deliver a result in the fiber at $x$, and localization means the fiber action at these two points disagrees.
+
+The bare completion $M(x,y) = I$ gives $M'(x,y) = U(x) U(y)^(-1)$, which equals the identity if and only if $U(x) = U(y)$ for all pairs $(x,y)$ coupled by $k(x,y)$.
+
+*Theorem (K-NEC-4).* _The bare kernel is equivariance-compatible with a local internal transformation if and only if $U(x) = U(y)$ for all kernel-coupled pairs._
+
+For causal Riesz kernels $R_alpha^+$ with $\"Re\"(alpha)>0$, the support is $overline(V^+)$, so the coupling condition is $x - y in overline(V^+)$. On connected Minkowski space, causal connectivity implies that any two points are linked by a chain of causal steps; hence $U$ must be globally constant. For more general kernels, the conclusion follows whenever the coupling relation connects the domain. This makes the subsequent construction of a nontrivial completion _necessary_, not optional: bare kernel plus local symmetry are algebraically incompatible.")
+
+// =============================================================================
+// Section 5: The Two-Point Transporter
+// =============================================================================
+
+define sec_transporter = ArxivSection("The Two-Point Transporter",
+"To restore equivariance, modify the kernel by inserting a two-point fiber object $M(x,y) in \"Hom\"(V_y, V_x)$:
+
+$ (K^M f)(x) = integral k(x,y) M(x,y) f(y) d y, $
+
+where $k(x,y)$ is a scalar integral kernel. Under a local transformation $U(x)$, the completion becomes $M'(x,y)$ and we demand local equivariance:
+$ K^(M')(U f) = U K^M f quad \"for all sections\" f. $
+
+Expanding both sides:
+$ integral k(x,y) M'(x,y) U(y) f(y) d y = U(x) integral k(x,y) M(x,y) f(y) d y. $
+
+The passage from operator equality to a pointwise integrand identity requires an analytic hypothesis on the scalar kernel.
+
+*Hypothesis (Kernel Nondegeneracy).* _A scalar integral kernel $k(x,y)$ is_ nondegenerate _if, for smooth $\"End\"(V)$-valued functions $A(x,y)$,_
+$ integral k(x,y) A(x,y) f(y) d y = 0 quad \"for all test sections\" f quad arrow.double.long quad k(x,y) A(x,y) = 0 $
+_distributionally._
+
+Under this hypothesis, if $A$ is smooth and $k$ is nonvanishing on an open subset of its domain, then $A = 0$ on that subset.
+
+For the causal Riesz distributions $R_alpha^(plus.minus)$ with $\"Re\"(alpha) > 0$, the support is the closed forward (resp. backward) light cone $overline(V^(plus.minus))$. Within the cone interior, $R_alpha$ is a nonvanishing smooth function. Nondegeneracy therefore holds for smooth $A$ on the causal domain: $R_alpha(x-y)A(x,y)=0$ with $x-y$ in the cone interior implies $A(x,y)=0$ there.
+
+Given nondegeneracy, the integrands must agree on $\"supp\" k$:
+$ M'(x,y) U(y) = U(x) M(x,y) quad \"for\" (x,y) in \"supp\" k. $
+
+Right-multiplying by $U(y)^(-1)$:
+
+*Theorem (Local Kernel Equivariance Theorem, K-LOC/NEC).* _Let $k(x,y)$ be a nondegenerate scalar integral kernel and $M(x,y) in \"Hom\"(V_y, V_x)$ a smooth multiplicative fiber completion. Then local equivariance for all sections is equivalent to the covariance law_
+$ M'(x,y) = U(x) M(x,y) U(y)^(-1) quad \"on\" #h(3pt) \"supp\" k. $
+
+_The kernel constrains exactly the pairs that the kernel connects. For the causal Riesz kernels $k(x,y) = R_alpha(x-y)$ with $\"Re\"(alpha)>0$, the constrained domain is $overline(V^+)$ (resp. $overline(V^-)$)._
+
+The sufficiency direction (K-LOC-1) verifies that this law cancels the endpoint mismatch (and holds globally if $M$ is defined globally). The necessity direction (K-NEC-1) shows it is the _only_ covariance law compatible with equivariance on kernel-coupled pairs. K-NEC-2 further establishes that while different completions $M$ may exist (corresponding to different connections or paths), the _covariance law_ is unique.
+
+*Remark (global extension).* For K-NEC-4 (bare kernel, $M=I$), the integrand identity reduces to $U(x)=U(y)$ on coupled pairs. Because equality of $U$ is transitive, causal connectivity on Minkowski space extends this to global constancy. For the general completion $M$, the identity $M'U_y = U_x M$ is a two-point relation without transitivity; it holds on $\"supp\" k$ and extends globally only with additional structure (continuity plus density of coupled pairs, or a path-composition axiom). Since a causal Riesz operator only needs $M(x,y)$ where $R_alpha(x-y) eq.not 0$, the natural domain for the covariance law is exactly the kernel's support.
+
+*Remark (generality).* The principal theorem is not specific to Riesz kernels. It holds for any nondegenerate scalar integral kernel. The Riesz family supplies the physical and causal architecture (Sections 2--3)---Lorentz invariance, homogeneity, sector exchange, $square$-recursion---but the equivariance-to-covariance argument uses only the nondegeneracy property.
+
+The algebraic consistency conditions follow:
+#enum(
+  [$M(x,x) = I$ (diagonal), gauge-covariant (K-LOC-2)],
+  [$M(x,y) M(y,x) = I$ (inversion), gauge-covariant (K-LOC-3)],
+  [$M(x,z) = M(x,y) M(y,z)$ (composition), gauge-covariant (K-LOC-4)]
+)
+
+The composition law holds for endpoint-only transport; path-dependent transport is addressed in Section 7.
+
+These results are verified in `pot_kernel_local_equivariance.kleis` (6 examples) and `pot_kernel_transport_necessity.kleis` (5 examples).")
+
+// =============================================================================
+// Section 6: Connection from the First Jet
+// =============================================================================
+
+define sec_connection = ArxivSection("Connection from the First Jet",
+"The covariance law $M' = U(x) M U(y)^(-1)$ is an algebraic result about two-point fiber objects. To extract a connection, we require additional regularity.
+
+*Hypotheses.* Let $M(x,y)$ be a smooth completion satisfying:
+#enum(
+  [_Normalization_: $M(x,x) = I$ for all $x$ (identity at coincident points).],
+  [_Differentiability_: $M(x,y)$ is differentiable in $y$ at $y = x$.]
+)
+
+These are not consequences of the covariance law alone. They are additional assumptions about the completion, consistent with but not forced by equivariance.
+
+Under these hypotheses, expand the transporter at first order in a displacement $epsilon$:
+
+$ M(x, x+epsilon) = I + epsilon^mu B_mu(x) + O(epsilon^2), $
+
+where $B_mu(x) in \"End\"(V)$ is the first-order coefficient, named neutrally (not $A_mu$).
+
+Applying the covariance law at first order requires the jets of $U(x+epsilon)^(-1) = U^(-1) - epsilon^mu U^(-1) (partial_mu U) U^(-1) + O(epsilon^2)$. The triple product $(U, 0) dot.c (I, B) dot.c (U^(-1), -U^(-1)(partial U)U^(-1))$ at first order gives:
+
+*Theorem (K-INF-1).* _Given a smooth, normalized, differentiable completion satisfying the covariance law, its first jet transforms as_
+$ B'_mu = U B_mu U^(-1) - (partial_mu U) U^(-1). $
+
+This is the connection transformation law.
+
+Two consistency checks land exactly where they should:
+- _Constant $U$_ ($partial U = 0$): $B'_mu = U B_mu U^(-1)$ (adjoint action, consistent with the global commutant).
+- _Flat transporter_ ($B = 0$): $B'_mu = -(partial_mu U) U^(-1)$ (pure gauge, consistent with the bare-kernel defect).
+
+The derivation uses only the transporter gauge law and the Leibniz rule for first-order jets. No Yang--Mills theory, Lagrangian, specific gauge group, or covariant derivative is assumed.
+
+The identification of $B_mu$ with $minus.plus A_mu$ in a specific sign convention is a consequence of matching to standard gauge theory, not an input.
+
+These results are verified in `pot_kernel_infinitesimal_transport.kleis` (4 Z3-checked examples).")
+
+// =============================================================================
+// Section 7: Curvature from Path-Dependent Transport
+// =============================================================================
+
+define sec_curvature = ArxivSection("Curvature from Path-Dependent Transport",
+"The composition law $M(x,z) = M(x,y) M(y,z)$ from Section 5 assumes endpoint-only transport: the result depends only on endpoints, not on the path taken. This corresponds to flat transport.
+
+For path-labelled transport $M_gamma(x,y)$, composition holds for path concatenation $M_(gamma_2 compose gamma_1) = M_(gamma_2) dot.c M_(gamma_1)$, but $M_(gamma_1)(x,y) eq.not M_(gamma_2)(x,y)$ for different paths $gamma_1, gamma_2$ in general.
+
+*Infinitesimal loop transport.* Transport around an infinitesimal rectangle in the $mu nu$-plane, computed by expanding four edge transporters through second order (external calculus), gives:
+
+$ M_(square_(mu nu)) = I + epsilon^mu epsilon^nu C_(mu nu)(x) + O(epsilon^3), $
+
+where the curvature coefficient is:
+
+*Definition.* $C_(mu nu) = partial_mu B_nu - partial_nu B_mu + [B_mu, B_nu].$
+
+*Theorem (K-CURV-2).* _The curvature transforms homogeneously:_
+$ C'_(mu nu) = U C_(mu nu) U^(-1). $
+
+_The inhomogeneous derivative term in the connection law cancels in the curvature._
+
+This exhibits the structural progression:
+$ underbrace(M, \"bi-local covariance\") quad arrow.r quad underbrace(B_mu, \"connection law\") quad arrow.r quad underbrace(C_(mu nu), \"adjoint curvature law\"). $
+
+*Theorem (K-CURV-3).* _Endpoint-only composition implies trivial loop holonomy (flatness)._ The converse---flatness implies path-independence---requires regularity and topological hypotheses not established here.
+
+*Abelian specialization (K-CURV-4).* When $[B_mu, B_nu] = 0$, the curvature reduces to the exterior derivative $C_(mu nu) = partial_mu B_nu - partial_nu B_mu$. The commutator term is the sole distinction between abelian and non-abelian curvature, arising from the fiber endomorphism algebra without naming Maxwell or Yang--Mills.
+
+These results are verified in `pot_kernel_curvature.kleis` (6 Z3-checked examples).")
+
+// =============================================================================
+// Section 8: Relation to Prior Work
+// =============================================================================
+
+define sec_prior = ArxivSection("Relation to Prior Work",
+"Five traditions are relevant.
+
+*Riesz / invariant distributions.* Riesz (1949) introduced the distributions $R_alpha^(plus.minus)$; Kolk--Varadarajan (1992) studied the $frak(s l)(2)$-module structure of Lorentz-invariant distributions, relevant to our $square$-recursion. The symmetry anatomy and commutant classification at the convolution-operator level (Section 2) do not appear in this form in the existing literature.
+
+*Utiyama (1956).* Utiyama replaced constant group parameters by spacetime-dependent functions in a Lagrangian, observed the failure of invariance, and determined the compensating field's transformation law. Our construction follows the same logical sequence---global symmetry, localization, failure, compensation---but starts from a nonlocal convolution operator rather than a Lagrangian density.
+
+*Wilson lines and nonlocal gauge theory.* The transformation law $M'(x,y) = U(x) M(x,y) U(y)^(-1)$ is standard for Wilson lines (Wilson 1974, Mandelstam 1962). The observation that bilocal operators require such a transporter for gauge invariance is well established in the nonlocal field theory and parton distribution literature. Jordan (1930s) already recognized that charged operators in QED require nonlocal dressing. We do not claim novelty for the transformation law itself.
+
+We stress the terminological distinction: the covariance law $M' = U_x M U_y^(-1)$ endows $M$ with the _endpoint transformation property_ of a parallel transporter. It does not by itself make $M$ a parallel transport; that identification requires the additional structure of Sections 6--7 (normalization, differentiability, path composition). Until those hypotheses are invoked, $M$ is a bitensor with transport-type covariance, not a path-ordered exponential.
+
+*Equivariant integral operators.* In modern representation theory, equivariant linear maps between induced representations satisfy transformation constraints on their integral kernels (Schur's lemma for integral operators, intertwining kernels). Recent work on equivariant integral operators on homogeneous spaces and neural networks derives equivariant kernel conditions from symmetry. Our Theorem K-LOC/NEC is an instance of this general pattern: operator equivariance constrains the kernel. The specific contribution is the derivation chain from Riesz commutant through localization defect to the constraint, not the abstract fact that equivariant operators have constrained kernels.
+
+*Schwinger--DeWitt heat kernel.* The heat kernel $U(t; x, y)$ for a Laplace-type operator on a vector bundle takes values in $\"Hom\"(V_y, V_x)$ and has parallel transport as its leading Schwinger--DeWitt coefficient. This is the closest mathematical precedent for a two-point fiber-valued integral kernel. The difference is the direction of implication: in the heat-kernel tradition, a connection is given and the kernel acquires transport; here, the bare kernel starts with no connection, and equivariance _forces_ the transport-type covariance law.
+
+#align(center)[
+  #table(
+    columns: (auto, auto),
+    stroke: 0.5pt,
+    align: (left, left),
+    [*Heat-kernel route*], [$nabla arrow.r.long W(x,y) arrow.r.long K_nabla(x,y)$],
+    [*Utiyama route*], [$cal(L)_(\"global\") arrow.r.long U(x) arrow.r.long A_mu$],
+    [*Equivariant kernels*], [$G$-equivariance $arrow.r.long$ intertwining constraint on $k$],
+    [*Our route*], [$K_alpha times.o I arrow.r.long [U(x), K] eq.not 0 arrow.r.long M'=U_x M U_y^(-1) arrow.r.long B_mu$],
+  )
+]
+
+The novelty claim is narrow: _local equivariance uniquely determines the covariance law of any multiplicative two-point fiber completion of a nondegenerate scalar convolution operator_. Individual ingredients---the covariance law, the connection transformation from its first jet, curvature from loop transport---are standard differential geometry. The ordered derivation from the Riesz commutant through the localization defect to the connection jet does not appear in prior work known to us.
+
+*Gauge-equivariant convolution networks.* Cohen--Welling (2016), de Haan--Cohen--Weiler (2021) construct equivariant neural-network convolutions on manifolds by assuming gauge transport as a design input. Our derivation proceeds in the opposite direction, showing that transport-type covariance is _forced_ by equivariance rather than assumed.")
+
+// =============================================================================
+// Section 9: Discussion
+// =============================================================================
+
+define sec_discussion = ArxivSection("Discussion",
+"The 39 machine-checked algebraic claims establish a kinematical result: the _form_ of gauge geometry---connection transformation law and curvature structure---emerges from the equivariance requirements of a nonlocal kernel operator. The Z3 verification confirms algebraic consistency within the supplied axiomatization; it does not verify distribution theory, analytic continuation, kernel nondegeneracy, smoothness of $M$, or the infinitesimal loop expansion.
+
+Several important questions remain open.
+
+*The nondegeneracy hypothesis.* The necessity direction of the central theorem (Section 5) requires a cancellation property: $k(x,y) A(x,y) = 0$ distributionally, with $A$ smooth, implies $A = 0$ on the region where $k$ admits pointwise cancellation. For Riesz distributions $R_alpha^+$ with $\"Re\"(alpha) > 0$, the support is the closed forward light cone and $R_alpha$ is a nonvanishing smooth function in its interior. The cancellation holds pointwise in the cone interior; the covariance law is therefore established on kernel-coupled pairs. For K-NEC-4 (bare kernel), the transitivity of $U(x)=U(y)$ allows causal connectivity to extend the conclusion globally. For the general two-point completion $M$, no such transitivity is available, and the covariance law is naturally restricted to $\"supp\" k$. For exceptional values of $alpha$ (where $R_alpha$ concentrates on the cone boundary or at the origin), the hypothesis must be re-examined. The paper's results are conditional on nondegeneracy in all cases; the Riesz specialization satisfies this condition for generic $alpha$.
+
+*Gauge-group nonselection.* The Gauge-Group Nonselection Corollary (Section 3) is a structural negative result: the scalar kernel $K_alpha times.o I_V$ admits all of $\"Aut\"(V)$ as a symmetry, so the connection and curvature structure derived here apply to any internal group. Nothing in the derivation selects $U(1)$, $\"SU\"(2)$, $\"SU\"(3)$, or even compactness. If specific gauge groups are to emerge from kernel structure, additional constraints beyond equivariance of a scalar lift are needed.
+
+*No dynamics.* We derive the transformation laws of $B_mu$ and $C_(mu nu)$ but not an action, field equation, or propagator. The passage from kinematical gauge geometry to dynamical gauge theory---from $C_(mu nu)$ to $\"tr\" C_(mu nu) C^(mu nu)$ or any other action---requires additional structure that the present framework does not supply.
+
+*Endpoint covariance versus parallel transport.* The covariance law $M' = U_x M U_y^(-1)$ gives $M$ the endpoint transformation property of a parallel transporter. Actual parallel transport requires further structure: identity at the diagonal ($M(x,x) = I$), path composition, differentiability, and a transport equation. Sections 6--7 invoke these additional hypotheses explicitly. Without them, $M$ is a bitensor with transport-type covariance, not a connection-generated path-ordered exponential.
+
+*The composition axiom and flatness.* The endpoint-only composition law $M(x,z) = M(x,y)M(y,z)$ implies flat transport (K-CURV-3). We establish this implication but not the full converse, which requires regularity and topology hypotheses. On non-simply-connected spaces, flat connections can have nontrivial holonomy.
+
+*The homogeneous-wave ambiguity.* The $square$-recursion propagation theorem (K-SYM-REC-partial) shows that $square [U, K_(alpha+2)] = 0$, placing the commutator defect in $ker square$. This does not imply $[U, K_(alpha+2)] = 0$ without a support or regularity argument. The precise characterization of this ambiguity is a research question.
+
+*Division of labor.* The paper explicitly separates what is verified algebraically (Kleis/Z3) from external analytic input: Riesz distribution properties (homogeneity, Lorentz invariance, $square$-recursion), nondegeneracy (for the necessity direction), normalization and differentiability (for the connection jet), and the infinitesimal loop expansion (for curvature).
+
+*Methodological remark.* The result illustrates a general pattern: start with a concrete operator family (Riesz convolutions), classify its symmetry commutant, and study how localization of that symmetry constrains the operator's structure. The connection emerged not from an abstract principle but from a specific computation. Whether this pattern extends to other kernel families (heat kernels, Hadamard parametrices, Schwartz kernels of pseudodifferential operators) is an open question.")
+
+// =============================================================================
+// Section 10: Conclusion
+// =============================================================================
+
+define sec_conclusion = ArxivSection("Conclusion",
+"We have shown that transporter covariance and connection transformation structure are forced by local equivariance of a bundle-valued convolution operator; path-dependent transport then carries the corresponding curvature structure:
+
+#align(center)[
+$ K_alpha times.o I #h(5pt) arrow.r^(\"K-INT\") #h(5pt) \"Aut\"(V) subset C_(\"op\") #h(5pt) arrow.r^(U(x)) #h(5pt) Delta_K eq.not 0 #h(5pt) arrow.r^(\"K-NEC\") #h(5pt) M'=U_x M U_y^(-1) #h(5pt) arrow.r^(\"K-INF\") #h(5pt) B'_mu #h(5pt) arrow.r^(\"K-CURV\") #h(5pt) C_(mu nu). $
+]
+
+The central theorem holds for any nondegenerate scalar integral kernel:
+
+#quote[_Local equivariance of a smooth multiplicative fiber completion of a nondegenerate scalar integral kernel is equivalent to the covariance law $M'(x,y)=U(x)M(x,y)U(y)^(-1)$ on kernel-coupled pairs._]
+
+The Riesz family supplies the physical architecture---Lorentz invariance, causal support, homogeneity, $square$-recursion---and satisfies the nondegeneracy hypothesis for generic $alpha$. Given normalization and differentiability of the completion, the first jet transforms as a connection; path-dependent loop transport carries curvature. No Lagrangian, gauge group, covariant derivative, or dynamics was assumed.
+
+The Gauge-Group Nonselection Corollary (Section 3) establishes that the scalar lift $K_alpha times.o I_V$ cannot select a proper subgroup of $\"Aut\"(V)$. This is a structural negative result: gauge group selection requires additional constraints beyond equivariance.
+
+The strongest comparison is with the Schwinger--DeWitt heat-kernel tradition, where a given connection produces transport inside the kernel. Our construction reverses the arrow: a bare kernel with no connection, combined with the demand of local equivariance, produces the transport-type covariance law from which a connection can be extracted under appropriate regularity. The two approaches meet in the middle at $M(x,y) in \"Hom\"(V_y, V_x)$.")
+
+// =============================================================================
+// References
+// =============================================================================
+
+define sec_references = ArxivSection("References",
+"#set text(size: 9pt)
+
++ R. Utiyama, _Invariant theoretical interpretation of interaction_, Phys. Rev. *101* (1956) 1597--1607.
+
++ K.G. Wilson, _Confinement of quarks_, Phys. Rev. D *10* (1974) 2445--2459.
+
++ B.S. DeWitt, _Dynamical Theory of Groups and Fields_, Gordon and Breach, 1965.
+
++ I.G. Avramidi, _Heat Kernel and Quantum Gravity_, Lecture Notes in Physics, Springer, 2000.
+
++ A.O. Barvinsky and G.A. Vilkovisky, _The generalized Schwinger--DeWitt technique in gauge theories and quantum gravity_, Phys. Rep. *119* (1985) 1--74.
+
++ M. Riesz, _L'int\u{00E9}grale de Riemann--Liouville et le probl\u{00E8}me de Cauchy_, Acta Math. *81* (1949) 1--222.
+
++ J.A.C. Kolk and V.S. Varadarajan, _Riesz distributions_, Math. Scand. *68* (1991) 273--291.
+
++ J. Audretsch and K. L\u{00E4}mmerzahl, _A new constructive axiomatic scheme for the geometry of space-time_, in: Majer and Schmidt (eds.), Semantical Aspects of Spacetime Theories, 1994.
+
++ T.S. Cohen, M. Weiler, B. Kicanaoglu, M. Welling, _Gauge equivariant convolutional networks and the icosahedral CNN_, ICML 2019.
+
++ P. de Haan, T.S. Cohen, M. Weiler, _Coordinate independent convolutional networks_, 2021, arXiv:2106.06020.
+
++ S. Mandelstam, _Quantum electrodynamics without potentials_, Ann. Phys. *19* (1962) 1--24.
+
++ V.P. Gusynin, _Covariant expansion of the heat kernel_, in: Methods of Functional Analysis and Topology, 2001.
+
++ E. Atik, _Scalar Self-Adjointness from Projection Coherence_, Kleis Research, 2026.
+
++ E. Atik, _Clifford Algebra from Kernel Geometry_, Kleis Research, 2026.
+")
+
+// =============================================================================
+// Assembly and Compile
+// =============================================================================
+
+define paper_sections = [
+    sec_intro,
+    sec_symmetry,
+    sec_bundle,
+    sec_defect,
+    sec_transporter,
+    sec_connection,
+    sec_curvature,
+    sec_prior,
+    sec_discussion,
+    sec_conclusion,
+    sec_references
+]
+
+define paper = arxiv_paper(
+    paper_title,
+    paper_authors,
+    paper_affiliations,
+    paper_abstract,
+    paper_keywords,
+    paper_sections
+)
+
+example "compile" {
+    let typst = compile_arxiv_paper(paper)
+    out(typst_raw(typst))
+}

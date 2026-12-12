@@ -44,7 +44,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c6bc1f9f.js";
+            window.path_to_searchindex_js = "../searchindex-17cda3f2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-902ee45b.js"></script>
@@ -225,7 +225,7 @@
 </tbody>
 </table>
 </div>
-<p>This works transparently in the REPL and for verification.</p>
+<p>This works transparently for verification (<code>:verify</code>, <code>:sat</code>) and in file-level assertions. For concrete evaluation with <code>:eval</code>, use the explicit function names (e.g. <code>complex_add</code>, <code>complex_mul</code>).</p>
 <h2 id="concrete-evaluation-with-eval"><a class="header" href="#concrete-evaluation-with-eval">Concrete Evaluation with <code>:eval</code></a></h2>
 <p>For direct computation with complex numbers, use the <code>:eval</code> command:</p>
 <pre><code class="language-kleis">:eval complex_add(complex(1, 2), complex(3, 4))
@@ -261,12 +261,8 @@
 <h2 id="the-imaginary-unit"><a class="header" href="#the-imaginary-unit">The Imaginary Unit</a></h2>
 <p>The imaginary unit <code>i</code> is predefined in Kleis:</p>
 <pre><code class="language-kleis">// i is the square root of -1
-define i_squared = i * i
-// Result: complex(-1, 0)  — that's -1!
-</code></pre>
-<p>In the REPL, you can verify this fundamental property:</p>
-<pre><code class="language-kleis">:verify i * i = complex(-1, 0)
-// ✅ Valid
+:verify i * i = complex(-1, 0)
+// ✅ Valid — i² = -1!
 
 // Or using the explicit function:
 :verify complex_mul(i, i) = complex(-1, 0)
@@ -316,9 +312,9 @@ verify ∀(i : ℂ). complex_add(i, complex(0, 0)) = i
 📐 Type: Complex
 
 λ&gt; :type λ i . i + 1
-📐 Type: Scalar
+📐 Type: Int
 </code></pre>
-<p>Note: <code>λ x . x + i</code> uses global <code>i</code>, while <code>λ i . i + 1</code> has parameter <code>i</code> shadowing global.</p>
+<p>Note: <code>λ x . x + i</code> uses global <code>i</code> (Complex), while <code>λ i . i + 1</code> has parameter <code>i</code> shadowing the global — type inference infers <code>Int</code> from <code>+ 1</code>.</p>
 <p><strong>Best practice:</strong> Avoid using <code>i</code> as a variable name to prevent confusion with the imaginary unit. Use descriptive names like <code>idx</code>, <code>index</code>, or <code>iter</code> for loop-like variables.</p>
 <pre><code class="language-kleis">// Clear: using i as imaginary unit
 verify ∀(z : ℂ). complex_mul(z, i) = complex(neg(im(z)), re(z))
@@ -535,7 +531,10 @@ define mag_sq = abs_squared(z)    // 3² + 4² = 25
 :verify ∀(z : ℂ). abs_squared(z) = re(z) * re(z) + im(z) * im(z)
 // ✅ Valid
 </code></pre>
-<p>Note: Full magnitude <code>|z| = √(re² + im²)</code> requires square root, which is not yet supported.</p>
+<p>The full magnitude <code>|z| = √(re² + im²)</code> is also available via <code>abs(z)</code>:</p>
+<pre><code class="language-kleis">:eval abs(complex(3, 4))
+// → 5
+</code></pre>
 <h2 id="field-properties"><a class="header" href="#field-properties">Field Properties</a></h2>
 <p>Complex numbers form a field. Kleis can verify all field axioms:</p>
 <h3 id="commutativity"><a class="header" href="#commutativity">Commutativity</a></h3>
@@ -669,7 +668,8 @@ structure ComplexTest {
 <tr><td>Negate</td><td><code>-z</code></td><td><code>neg_complex(z)</code></td><td>-z</td></tr>
 <tr><td>Inverse</td><td>—</td><td><code>complex_inverse(z)</code></td><td>1/z</td></tr>
 <tr><td>Conjugate</td><td>—</td><td><code>conj(z)</code></td><td>Complex conjugate</td></tr>
-<tr><td>Magnitude²</td><td>—</td><td><code>abs_squared(z)</code></td><td>|z|²</td></tr>
+<tr><td>Magnitude²</td><td>—</td><td><code>abs_squared(z)</code></td><td>|z|² (verify); use <code>complex_abs_squared(z)</code> for <code>:eval</code></td></tr>
+<tr><td>Magnitude</td><td>—</td><td><code>abs(z)</code></td><td>|z| = √(re² + im²)</td></tr>
 </tbody>
 </table>
 </div>
@@ -680,10 +680,12 @@ structure ComplexTest {
 <tr><th>Feature</th><th>Status</th><th>Notes</th></tr>
 </thead>
 <tbody>
-<tr><td>Operator overloading</td><td>✅</td><td><code>z1 + z2</code>, <code>3 + 4*i</code> work!</td></tr>
-<tr><td>Magnitude <code>abs(z)</code></td><td>❌</td><td>Requires sqrt</td></tr>
-<tr><td>Transcendentals</td><td>❌</td><td><code>exp</code>, <code>log</code>, <code>sin</code>, <code>cos</code></td></tr>
-<tr><td>Polar form</td><td>❌</td><td><code>(r, θ)</code></td></tr>
+<tr><td>Operator overloading</td><td>✅</td><td><code>z1 + z2</code>, <code>3 + 4*i</code> work in <code>:verify</code> and file assertions</td></tr>
+<tr><td>Magnitude <code>abs(z)</code></td><td>✅</td><td><code>abs(complex(3,4))</code> → <code>5</code></td></tr>
+<tr><td><code>sqrt</code> (real)</td><td>✅</td><td><code>sqrt(25)</code> → <code>5</code></td></tr>
+<tr><td>Real transcendentals</td><td>✅</td><td><code>exp</code>, <code>ln</code>, <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code></td></tr>
+<tr><td>Complex transcendentals</td><td>❌</td><td><code>complex_exp</code>, <code>complex_sin</code>, etc. not yet</td></tr>
+<tr><td>Polar form</td><td>❌</td><td><code>(r, θ)</code> representation</td></tr>
 <tr><td>Euler’s formula</td><td>❌</td><td><code>e^{iθ} = cos(θ) + i·sin(θ)</code></td></tr>
 </tbody>
 </table>

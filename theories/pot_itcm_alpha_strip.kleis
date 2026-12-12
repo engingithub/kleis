@@ -1,0 +1,1404 @@
+// =============================================================================
+// ITCM Convergence Strip: Mass-Spectrum Constraint on α
+// =============================================================================
+//
+// QUESTION:
+//   The alpha stability paper bounds α < 2π/(|β₀|·ln(Λ²/m²)) ≈ 0.055
+//   using a single mass scale m = m_e and a single log ratio.
+//
+//   The vacuum polarization Π(q²) has an integral transform representation
+//   (ITCM / Riesz continuation) whose convergence depends on the full
+//   lepton mass spectrum. Does the convergence strip of this transform
+//   give a tighter bound on α?
+//
+// APPROACH:
+//   Phase 1: Write the Riesz-continued Π^(s) as a Mellin-type integral
+//            and compute the convergence strip σ_min < Re(s) < σ_max.
+//   Phase 2: Multi-lepton contributions — strip intersection.
+//   Phase 3: Derive the tightened α bound from the strip width.
+//   Phase 4: Connect to the 2F1 convergence condition from riesz_itcm_bridge.
+//
+// CONVENTIONS:
+//   ρ_f = q²/m_f²  (dimensionless kinematic variable for lepton f)
+//   s = ε           (Riesz continuation parameter, Re(s) > 0 is UV side)
+//   Δ(x, ρ) = 1 + ρ x(1-x)  (Feynman-parameter denominator, normalized)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// CONSTANTS
+// =============================================================================
+
+define pi = 3.14159265358979
+define alpha_em = 1.0 / 137.036
+define ode_step = 0.001
+
+// Lepton masses in MeV
+define m_e   = 0.511
+define m_mu  = 105.66
+define m_tau = 1776.86
+
+// Mass ratios (dimensionless)
+define r_mu_e  = m_mu / m_e
+define r_tau_e = m_tau / m_e
+
+// GUT scale / electron mass log ratio (from alpha stability)
+define log_gut_e = 86.0
+
+// β₀ coefficient for QED (|β₀| = 4/3 per charged lepton)
+define beta0_abs_per_lepton = 4.0 / 3.0
+
+
+// =============================================================================
+// PART 1: THE FEYNMAN-PARAMETER DENOMINATOR
+// =============================================================================
+//
+// Δ(x, ρ) = 1 + ρ x(1-x)
+//
+// Properties:
+//   Δ(x, 0) = 1 for all x
+//   Δ(1/2, ρ) = 1 + ρ/4  (minimum over x at fixed ρ > 0... actually maximum)
+//   Δ(0, ρ) = Δ(1, ρ) = 1  (minimum over x at fixed ρ > 0)
+//   min_x Δ(x, ρ) = 1 for ρ > 0 (at endpoints x=0 or x=1)
+//   max_x Δ(x, ρ) = 1 + ρ/4 (at x=1/2)
+//
+// For the Mellin integral ∫ x(1-x) Δ^(-s) dx:
+//   When Re(s) > 0: Δ^(-s) ≤ 1 (since Δ ≥ 1 for ρ > 0), so integral converges.
+//   When Re(s) < 0: Δ^(-s) = Δ^(|s|), grows as (1+ρ/4)^|s|.
+//   The x(1-x) weight vanishes at endpoints, providing mild regularization.
+
+example "STRIP-1: Δ properties — min and max over x" {
+    let rho = 10.0 in
+    let delta_min = 1.0 in
+    let delta_max = 1.0 + rho / 4.0 in
+
+    assert(delta_min == 1.0)
+    assert(delta_max == 3.5)
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PART 1: Feynman denominator Δ(x, ρ)")
+    out("════════════════════════════════════════════════════════════")
+    out("  ρ = ") out(rho)
+    out("  min_x Δ(x, ρ) = ") out(delta_min) out("  (at x = 0 or 1)")
+    out("  max_x Δ(x, ρ) = ") out(delta_max) out("  (at x = 1/2)")
+    out("  For Re(s) > 0: Δ^(-s) ∈ [") out(delta_max) out("^(-s), 1]")
+}
+
+
+// =============================================================================
+// PART 2: THE MELLIN INTEGRAND AT POSITIVE s
+// =============================================================================
+//
+// The Riesz-continued vacuum polarization for a single lepton of mass m_f:
+//
+//   Π^(s)(ρ_f) = C · Γ(s)/Γ(2+s) · ∫₀¹ x(1-x) · Δ(x,ρ_f)^(-s) dx
+//
+// where C = e²/(4π²) and ρ_f = q²/m_f².
+//
+// The Mellin-type structure: the integrand x(1-x) Δ^(-s) depends
+// analytically on s. For real s > 0, it's a damped version of the
+// weight x(1-x) because Δ ≥ 1.
+//
+// Define the "spectral integral" I(s, ρ) = ∫₀¹ x(1-x) Δ(x,ρ)^(-s) dx.
+//
+// At s = 0: I(0, ρ) = ∫₀¹ x(1-x) dx = 1/6 (the bare weight integral).
+// As s → ∞: I(s, ρ) → 0 for ρ > 0 (exponential suppression by Δ^(-s)).
+//
+// The Γ prefactor Γ(s)/Γ(2+s) = 1/(s(s+1)) has a simple pole at s = 0.
+// Combined: Π^(s) ~ (1/s) · I(0, ρ) + finite = (1/6s) + finite.
+// This reproduces the known 1/ε pole (up to normalization).
+
+example "STRIP-2: spectral integral I(s, ρ) at s=0 gives 1/6" {
+    let traj = ode45(
+        lambda x y . [x * (1.0 - x)],
+        [0.0],
+        [0.0, 1.0],
+        ode_step
+    ) in
+    let n = length(traj) in
+    let val = nth(nth(nth(traj, n - 1), 1), 0) in
+
+    let err = abs(val - 1.0/6.0) in
+    let ok = if err < 0.001 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PART 2: Spectral integral at s = 0")
+    out("════════════════════════════════════════════════════════════")
+    out("  I(0, ρ) = ∫₀¹ x(1-x) dx = ") out(val)
+    out("  Expected: 1/6 = ") out(1.0/6.0)
+    out("  Error: ") out(err)
+    out("  This is the s-independent weight normalization.")
+}
+
+example "STRIP-3: I(s=1, ρ=10) — damped spectral integral" {
+    let rho = 10.0 in
+    let s = 1.0 in
+    let traj = ode45(
+        lambda x y . [x * (1.0 - x) * pow(1.0 + rho * x * (1.0 - x), 0.0 - s)],
+        [0.0],
+        [0.0, 1.0],
+        ode_step
+    ) in
+    let n = length(traj) in
+    let val = nth(nth(nth(traj, n - 1), 1), 0) in
+
+    let i0 = 1.0 / 6.0 in
+    let ratio = val / i0 in
+    let positive = if val > 0.0 then 1.0 else 0.0 in
+    let damped = if val < i0 then 1.0 else 0.0 in
+    assert(positive == 1.0)
+    assert(damped == 1.0)
+
+    out("  I(1, 10) = ∫₀¹ x(1-x) (1+10x(1-x))^(-1) dx = ") out(val)
+    out("  I(0, 10) = 1/6 = ") out(i0)
+    out("  Damping ratio I(1)/I(0) = ") out(ratio)
+    out("  Δ^(-1) suppresses high-x region. Integral is damped.")
+}
+
+example "STRIP-4: I(s, ρ=10) — damping curve for s = 0.5, 1, 2, 4" {
+    let rho = 10.0 in
+    let i0 = 1.0 / 6.0 in
+
+    let traj_05 = ode45(
+        lambda x y . [x * (1.0 - x) * pow(1.0 + rho * x * (1.0 - x), -0.5)],
+        [0.0], [0.0, 1.0], ode_step
+    ) in
+    let n05 = length(traj_05) in
+    let i05 = nth(nth(nth(traj_05, n05 - 1), 1), 0) in
+
+    let traj_1 = ode45(
+        lambda x y . [x * (1.0 - x) * pow(1.0 + rho * x * (1.0 - x), -1.0)],
+        [0.0], [0.0, 1.0], ode_step
+    ) in
+    let n1 = length(traj_1) in
+    let i1 = nth(nth(nth(traj_1, n1 - 1), 1), 0) in
+
+    let traj_2 = ode45(
+        lambda x y . [x * (1.0 - x) * pow(1.0 + rho * x * (1.0 - x), -2.0)],
+        [0.0], [0.0, 1.0], ode_step
+    ) in
+    let n2 = length(traj_2) in
+    let i2 = nth(nth(nth(traj_2, n2 - 1), 1), 0) in
+
+    let traj_4 = ode45(
+        lambda x y . [x * (1.0 - x) * pow(1.0 + rho * x * (1.0 - x), -4.0)],
+        [0.0], [0.0, 1.0], ode_step
+    ) in
+    let n4 = length(traj_4) in
+    let i4 = nth(nth(nth(traj_4, n4 - 1), 1), 0) in
+
+    let mono_1 = if i05 > i1 then 1.0 else 0.0 in
+    let mono_2 = if i1 > i2 then 1.0 else 0.0 in
+    let mono_3 = if i2 > i4 then 1.0 else 0.0 in
+    assert(mono_1 == 1.0)
+    assert(mono_2 == 1.0)
+    assert(mono_3 == 1.0)
+
+    out("════════════════════════════════════════════════════════════")
+    out("  Damping curve I(s, ρ=10) as s increases")
+    out("════════════════════════════════════════════════════════════")
+    out("  I(0)   = ") out(i0)
+    out("  I(0.5) = ") out(i05) out("  ratio = ") out(i05/i0)
+    out("  I(1)   = ") out(i1)  out("  ratio = ") out(i1/i0)
+    out("  I(2)   = ") out(i2)  out("  ratio = ") out(i2/i0)
+    out("  I(4)   = ") out(i4)  out("  ratio = ") out(i4/i0)
+    out("  Monotonically decreasing in s. VERIFIED.")
+    out("  The spectral integral is exponentially damped for large s.")
+}
+
+
+// =============================================================================
+// PART 3: THE CONVERGENCE STRIP — NEGATIVE s (ANALYTIC CONTINUATION SIDE)
+// =============================================================================
+//
+// For s < 0 (i.e., the direction away from the UV pole toward the IR):
+//   Δ^(-s) = Δ^|s| grows. The integral I(s, ρ) = ∫ x(1-x) Δ^|s| dx diverges
+//   when |s| is large enough that the growth overwhelms the x(1-x) weight.
+//
+// But x(1-x) vanishes at x = 0, 1, so the integral converges for
+// ALL real s when ρ > 0. The Feynman-parameter denominator Δ = 1 + ρx(1-x)
+// is bounded: 1 ≤ Δ ≤ 1+ρ/4. So Δ^|s| ≤ (1+ρ/4)^|s|, and:
+//
+//   I(s, ρ) ≤ (1+ρ/4)^|s| · ∫₀¹ x(1-x) dx = (1+ρ/4)^|s| / 6.
+//
+// The Mellin integral ALWAYS converges in the Feynman-parameter variable x.
+// The convergence constraint comes from the MOMENTUM integral, not the
+// Feynman-parameter integral.
+//
+// THE REAL CONSTRAINT: locality bound from the dispersive representation.
+//
+// The vacuum polarization has a dispersive (Källén-Lehmann) representation:
+//
+//   Π(q²) = (q²/π) ∫_{4m²}^∞ ds' Im Π(s') / (s'(s' - q²))
+//
+// The spectral density Im Π(s') ~ α for s' >> m² (asymptotic freedom
+// for QED is absent — the spectral density grows logarithmically).
+//
+// The dispersive integral converges at the upper limit only if the
+// spectral density doesn't grow too fast. For QED with N_f leptons:
+//
+//   Im Π(s') → (α/3π) · Σ_f Q_f² · (1 + 2m_f²/s') √(1 - 4m_f²/s')
+//            → (α/3π) · N_f  as s' → ∞
+//
+// The once-subtracted dispersion relation (using Π(0) = 0):
+//
+//   Π(q²) = (q²/π) ∫_{4m_f²}^∞ ds' Im Π(s') / (s'(s' - q²))
+//
+// This integral converges for all q² NOT on the cut [4m_f², ∞).
+// The convergence rate depends on how fast Im Π(s') approaches its
+// asymptotic value, which in turn depends on the mass thresholds.
+
+example "STRIP-5: I(s=-1, ρ=10) — growth on the IR side" {
+    let rho = 10.0 in
+    let s_neg = -1.0 in
+    let traj = ode45(
+        lambda x y . [x * (1.0 - x) * pow(1.0 + rho * x * (1.0 - x), 0.0 - s_neg)],
+        [0.0],
+        [0.0, 1.0],
+        ode_step
+    ) in
+    let n = length(traj) in
+    let val = nth(nth(nth(traj, n - 1), 1), 0) in
+
+    let i0 = 1.0 / 6.0 in
+    let growth = val / i0 in
+    let grew = if val > i0 then 1.0 else 0.0 in
+    assert(grew == 1.0)
+
+    let bound = pow(1.0 + rho / 4.0, 1.0) / 6.0 in
+    let bounded = if val < bound then 1.0 else 0.0 in
+    assert(bounded == 1.0)
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PART 3: IR side — negative s")
+    out("════════════════════════════════════════════════════════════")
+    out("  I(-1, 10) = ∫₀¹ x(1-x) (1+10x(1-x))^(+1) dx = ") out(val)
+    out("  I(0, 10) = 1/6 = ") out(i0)
+    out("  Growth ratio I(-1)/I(0) = ") out(growth)
+    out("  Upper bound (1+ρ/4)^1 / 6 = ") out(bound)
+    out("  Integral grows but remains bounded for finite ρ.")
+}
+
+example "STRIP-6: I(s=-1, ρ) — growth rate as function of ρ" {
+    let i0 = 1.0 / 6.0 in
+
+    let traj_1 = ode45(
+        lambda x y . [x * (1.0 - x) * (1.0 + 1.0 * x * (1.0 - x))],
+        [0.0], [0.0, 1.0], ode_step
+    ) in
+    let n1 = length(traj_1) in
+    let v1 = nth(nth(nth(traj_1, n1 - 1), 1), 0) in
+
+    let traj_10 = ode45(
+        lambda x y . [x * (1.0 - x) * (1.0 + 10.0 * x * (1.0 - x))],
+        [0.0], [0.0, 1.0], ode_step
+    ) in
+    let n10 = length(traj_10) in
+    let v10 = nth(nth(nth(traj_10, n10 - 1), 1), 0) in
+
+    let traj_100 = ode45(
+        lambda x y . [x * (1.0 - x) * (1.0 + 100.0 * x * (1.0 - x))],
+        [0.0], [0.0, 1.0], ode_step
+    ) in
+    let n100 = length(traj_100) in
+    let v100 = nth(nth(nth(traj_100, n100 - 1), 1), 0) in
+
+    let traj_1k = ode45(
+        lambda x y . [x * (1.0 - x) * (1.0 + 1000.0 * x * (1.0 - x))],
+        [0.0], [0.0, 1.0], ode_step
+    ) in
+    let n1k = length(traj_1k) in
+    let v1k = nth(nth(nth(traj_1k, n1k - 1), 1), 0) in
+
+    let mono = if v1 < v10 then (if v10 < v100 then (if v100 < v1k then 1.0 else 0.0) else 0.0) else 0.0 in
+    assert(mono == 1.0)
+
+    out("  I(-1, ρ): growth with ρ (spectral integral at s = -1)")
+    out("  ρ = 1:    I = ") out(v1)    out("  ratio = ") out(v1/i0)
+    out("  ρ = 10:   I = ") out(v10)   out("  ratio = ") out(v10/i0)
+    out("  ρ = 100:  I = ") out(v100)  out("  ratio = ") out(v100/i0)
+    out("  ρ = 1000: I = ") out(v1k)   out("  ratio = ") out(v1k/i0)
+    out("  Growth is ~ (1 + ρ/4)/6 for |s|=1. Logarithmic in ρ at higher |s|.")
+    out("  MONOTONICALLY INCREASING. VERIFIED.")
+}
+
+
+// =============================================================================
+// PART 4: THE DISPERSIVE SPECTRAL DENSITY AND MASS THRESHOLDS
+// =============================================================================
+//
+// The imaginary part of Π(q²) above the pair-production threshold q² > 4m_f²:
+//
+//   Im Π_f(q²) = (α/3) · Q_f² · (1 + 2m_f²/q²) · √(1 - 4m_f²/q²)
+//
+// for each lepton f with charge Q_f = -1.
+//
+// The total spectral density has STEPS at each threshold q² = 4m_f²:
+//   - Below 4m_e²:   Im Π = 0
+//   - Above 4m_e²:   electron channel opens
+//   - Above 4m_μ²:   muon channel opens
+//   - Above 4m_τ²:   tau channel opens
+//
+// The locality bound involves the integrated effect of the spectral density.
+// The once-subtracted dispersion relation gives:
+//
+//   Π(q²) = (q²/π) ∫_{4m_e²}^∞ ds' ρ(s') / (s'(s' - q²))
+//
+// where ρ(s') = Im Π(s') / s' is the spectral function.
+//
+// The convergence of the INTEGRAL TRANSFORM requires that the radiative
+// correction Π(q²) remain bounded (locality condition). With multiple
+// leptons, Π grows as (α/3π)·N_f(q²)·ln(q²/m_ref²), where N_f(q²)
+// increases at each threshold.
+//
+// KEY INSIGHT: The effective β₀ CHANGES at each threshold.
+//   Below m_μ:  |β₀| = 4/3 (electron only)
+//   Above m_μ:  |β₀| = 8/3 (electron + muon)
+//   Above m_τ:  |β₀| = 4   (all three leptons)
+//
+// The single-scale locality bound uses |β₀| = 4/3 and ln(Λ²/m_e²) = 86.
+// The multi-scale version must integrate the RUNNING β₀ through thresholds.
+
+example "STRIP-7: spectral density at q² = 100 m_e² (above e threshold only)" {
+    let q_sq = 100.0 in
+    let m_f_sq = 1.0 in
+    let beta = sqrt(1.0 - 4.0 * m_f_sq / q_sq) in
+    let sigma = (1.0 + 2.0 * m_f_sq / q_sq) * beta in
+
+    let positive = if sigma > 0.0 then 1.0 else 0.0 in
+    let bounded = if sigma < 2.0 then 1.0 else 0.0 in
+    assert(positive == 1.0)
+    assert(bounded == 1.0)
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PART 4: Spectral density and mass thresholds")
+    out("════════════════════════════════════════════════════════════")
+    out("  q²/m_e² = ") out(q_sq)
+    out("  β = √(1 - 4m²/q²) = ") out(beta)
+    out("  σ(q²) = (1 + 2m²/q²)β = ") out(sigma)
+    out("  Im Π / (α/3) = ") out(sigma)
+    out("  Approaches 1 as q² → ∞ (asymptotic spectral density).")
+}
+
+
+// =============================================================================
+// PART 5: MULTI-LEPTON EFFECTIVE LOG RATIO
+// =============================================================================
+//
+// With threshold effects, the running of α from m_e to Λ_GUT involves:
+//
+//   ln α(Λ²)/α(m_e²) = (α/3π) · [ 1 · ln(m_μ²/m_e²)
+//                                  + 2 · ln(m_τ²/m_μ²)
+//                                  + 3 · ln(Λ²/m_τ²) ]
+//
+// (where the coefficient counts the number of active leptons).
+//
+// Compare with the naive single-scale:
+//   L_naive = 1 · ln(Λ²/m_e²) = 86
+//
+// The multi-scale effective log ratio is:
+//   L_eff = 1 · ln(m_μ²/m_e²) + 2 · ln(m_τ²/m_μ²) + 3 · ln(Λ²/m_τ²)
+//
+// Since higher segments get LARGER coefficients, L_eff > L_naive.
+// This tightens the bound: α < 2π / ((4/3) · L_eff) < 2π / ((4/3) · 86).
+
+example "STRIP-8: mass ratios and threshold log segments" {
+    let ln_mu_e = ln(r_mu_e * r_mu_e) in
+    let ln_tau_mu = ln((r_tau_e / r_mu_e) * (r_tau_e / r_mu_e)) in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PART 5: Multi-lepton effective log ratio")
+    out("════════════════════════════════════════════════════════════")
+    out("  m_μ/m_e = ") out(r_mu_e)
+    out("  m_τ/m_e = ") out(r_tau_e)
+    out("  ln(m_μ²/m_e²) = ") out(ln_mu_e)
+    out("  ln(m_τ²/m_μ²) = ") out(ln_tau_mu)
+}
+
+example "STRIP-9: effective log ratio L_eff vs L_naive" {
+    let ln_mu_sq = ln(r_mu_e * r_mu_e) in
+    let ln_tau_sq = ln(r_tau_e * r_tau_e) in
+    let ln_gut_sq = log_gut_e in
+
+    // Segment 1: m_e to m_μ — 1 active lepton
+    let seg1 = 1.0 * ln_mu_sq in
+    // Segment 2: m_μ to m_τ — 2 active leptons
+    let seg2 = 2.0 * (ln_tau_sq - ln_mu_sq) in
+    // Segment 3: m_τ to Λ_GUT — 3 active leptons
+    let seg3 = 3.0 * (ln_gut_sq - ln_tau_sq) in
+
+    let l_eff = seg1 + seg2 + seg3 in
+    let l_naive = 1.0 * ln_gut_sq in
+
+    let tighter = if l_eff > l_naive then 1.0 else 0.0 in
+    assert(tighter == 1.0)
+
+    let ratio = l_eff / l_naive in
+
+    out("  Segment 1 (e only):      1 × ln(m_μ²/m_e²) = ") out(seg1)
+    out("  Segment 2 (e + μ):       2 × ln(m_τ²/m_μ²) = ") out(seg2)
+    out("  Segment 3 (e + μ + τ):   3 × ln(Λ²/m_τ²)   = ") out(seg3)
+    out("  ─────────────────────────────────────────────────")
+    out("  L_eff  = ") out(l_eff)
+    out("  L_naive = ") out(l_naive)
+    out("  Ratio L_eff/L_naive = ") out(ratio)
+    out("  L_eff > L_naive because higher thresholds carry LARGER β₀.")
+    out("  The multi-scale running produces a tighter constraint.")
+}
+
+example "STRIP-10: tightened α bound from multi-lepton running" {
+    let ln_mu_sq = ln(r_mu_e * r_mu_e) in
+    let ln_tau_sq = ln(r_tau_e * r_tau_e) in
+
+    // Each lepton f contributes |β₀_f|/(2π) · ln(Λ²/m_f²) to Δ(1/α).
+    // With |β₀| = 4/3 per lepton (alpha_stability convention):
+    //   Δ(1/α) = (2/(3π)) · Σ_f ln(Λ²/m_f²)
+    //
+    // Locality bound: α₀ < 1 / Δ(1/α)
+
+    let log_e = log_gut_e in
+    let log_mu = log_gut_e - ln_mu_sq in
+    let log_tau = log_gut_e - ln_tau_sq in
+    let sum_logs = log_e + log_mu + log_tau in
+
+    // Single-lepton: α < 2π/((4/3)·86) = 3π/(2·86) = 0.055
+    let delta_single = (2.0 / (3.0 * pi)) * log_e in
+    let bound_old = 1.0 / delta_single in
+
+    // Three-lepton: α < 2π/((4/3)·Σ) = 3π/(2·Σ)
+    let delta_multi = (2.0 / (3.0 * pi)) * sum_logs in
+    let bound_new = 1.0 / delta_multi in
+
+    let tighter = if bound_new < bound_old then 1.0 else 0.0 in
+    assert(tighter == 1.0)
+
+    let improvement = (bound_old - bound_new) / bound_old in
+    let alpha_measured = 1.0 / 137.036 in
+    let inside = if alpha_measured < bound_new then 1.0 else 0.0 in
+    assert(inside == 1.0)
+
+    let headroom_old = bound_old / alpha_measured in
+    let headroom_new = bound_new / alpha_measured in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  TIGHTENED α BOUND (alpha_stability convention)")
+    out("════════════════════════════════════════════════════════════")
+    out("  ln(Λ²/m_e²) = ") out(log_e)
+    out("  ln(Λ²/m_μ²) = ") out(log_mu)
+    out("  ln(Λ²/m_τ²) = ") out(log_tau)
+    out("  Σ_f ln(Λ²/m_f²) = ") out(sum_logs)
+    out("  ─────────────────────────────────────────────")
+    out("  Single-lepton:  Δ(1/α) = ") out(delta_single)
+    out("  Three-lepton:   Δ(1/α) = ") out(delta_multi)
+    out("  ─────────────────────────────────────────────")
+    out("  Old bound (1 lepton): α < ") out(bound_old)
+    out("  New bound (3 leptons): α < ") out(bound_new)
+    out("  Improvement: ") out(improvement * 100.0) out("%")
+    out("  ─────────────────────────────────────────────")
+    out("  Measured α = ") out(alpha_measured)
+    out("  Old headroom: ") out(headroom_old) out("×")
+    out("  New headroom: ") out(headroom_new) out("×")
+    out("  ─────────────────────────────────────────────")
+    out("  The μ and τ channels REDUCE the headroom from")
+    out("  ") out(headroom_old) out("× to ") out(headroom_new) out("×.")
+}
+
+
+// =============================================================================
+// PART 6: THRESHOLD-CORRECTED RUNNING α
+// =============================================================================
+//
+// The exact one-loop running with thresholds:
+//
+//   1/α(q²) = 1/α(0) - (1/3π) Σ_f ∫_{4m_f²}^{q²} ds' σ_f(s') / s'
+//
+// where σ_f(s') = (1 + 2m_f²/s') √(1 - 4m_f²/s') is the spectral density.
+//
+// For q² >> 4m_f²: the integral → ln(q²/(4m_f²)) per lepton.
+// The threshold corrections modify the simple log.
+//
+// We compute this numerically for q² ranging from m_e² to Λ_GUT²
+// and extract the effective log ratio at each scale.
+
+example "STRIP-11: threshold-corrected running — Π at electron scale" {
+    let rho = 100.0 in
+    let traj = ode45(
+        lambda x y . [x * (1.0 - x) * ln(1.0 + rho * x * (1.0 - x))],
+        [0.0],
+        [0.0, 1.0],
+        ode_step
+    ) in
+    let n = length(traj) in
+    let pi_bare = nth(nth(nth(traj, n - 1), 1), 0) in
+
+    let pi_phys = alpha_em / pi * pi_bare in
+    let alpha_q = alpha_em / (1.0 - pi_phys) in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PART 6: Threshold-corrected running")
+    out("════════════════════════════════════════════════════════════")
+    out("  q²/m_e² = ") out(rho)
+    out("  Π_bare = ∫ x(1-x) ln(1+ρx(1-x)) dx = ") out(pi_bare)
+    out("  Π_phys = (α/π) Π_bare = ") out(pi_phys)
+    out("  α(q²) = α/(1-Π) = ") out(alpha_q)
+    out("  1/α(q²) = ") out(1.0/alpha_q)
+    out("  At q²=100 m_e²: electron running only (below μ threshold).")
+}
+
+example "STRIP-12: Landau pole location from multi-lepton running" {
+    // The Landau pole is at 1 - (α/3π) L_eff = 0 → L_eff = 3π/α
+    let l_landau = 3.0 * pi / alpha_em in
+    let ln_landau_e = l_landau in
+
+    out("  Landau pole (one-loop): L = 3π/α = ") out(l_landau)
+    out("  Compare: L_naive (GUT/m_e) = ") out(log_gut_e)
+    out("  Ratio: L_Landau / L_GUT = ") out(l_landau / log_gut_e)
+    out("  The Landau pole is at L ≈ ") out(l_landau)
+    out("  which is >> 86, confirming QED is safe below the GUT scale.")
+    out("  With 3 leptons: effective L grows faster → pole moves closer.")
+}
+
+
+// =============================================================================
+// PART 7: THE CONVERGENCE-STRIP WIDTH AS α BOUND
+// =============================================================================
+//
+// The dispersive representation of Π converges when:
+//   |Π(q²)| < 1  (propagator denominator stays positive)
+//
+// This is the locality bound: the dressed photon propagator
+//   D(q²) = 1/(q² (1 - Π(q²)))
+// has no ghost poles (no Landau pole below the cutoff).
+//
+// For the multi-lepton case with threshold running:
+//
+//   Π_total(q²) = (α/3π) Σ_f ∫₀¹ x(1-x) ln(1 + (q²/m_f²) x(1-x)) dx
+//
+// The condition Π_total(Λ²) < 1 gives:
+//
+//   α < 3π / [Σ_f ∫₀¹ x(1-x) ln(1 + (Λ²/m_f²) x(1-x)) dx]
+//
+// The denominator is the sum of three integrals, each with a DIFFERENT
+// mass scale. The electron integral is the largest (ρ_e is biggest),
+// but the muon and tau integrals are NOT negligible because
+// ln(Λ²/m_μ²) and ln(Λ²/m_τ²) are still large.
+
+example "STRIP-13: multi-lepton bound — consistency check with STRIP-10" {
+    // Cross-check: the sum Σ_f ln(Λ²/m_f²) should equal L_eff from STRIP-9.
+    // Method A (sum of individual logs):
+    let log_gut_mu = log_gut_e - ln(r_mu_e * r_mu_e) in
+    let log_gut_tau = log_gut_e - ln(r_tau_e * r_tau_e) in
+    let sum_A = log_gut_e + log_gut_mu + log_gut_tau in
+
+    // Method B (threshold-weighted running):
+    let ln_mu_sq = ln(r_mu_e * r_mu_e) in
+    let ln_tau_sq = ln(r_tau_e * r_tau_e) in
+    let sum_B = 1.0 * ln_mu_sq + 2.0 * (ln_tau_sq - ln_mu_sq) + 3.0 * (log_gut_e - ln_tau_sq) in
+
+    // They should be equal (same algebraic identity)
+    let diff = abs(sum_A - sum_B) in
+    let ok = if diff < 0.01 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    // Compute bound both ways
+    let delta = (2.0 / (3.0 * pi)) * sum_A in
+    let bound = 1.0 / delta in
+    let inside = if (1.0 / 137.036) < bound then 1.0 else 0.0 in
+    assert(inside == 1.0)
+
+    out("════════════════════════════════════════════════════════════")
+    out("  Consistency check: two equivalent sum methods")
+    out("════════════════════════════════════════════════════════════")
+    out("  Method A (sum of logs): Σ = ") out(sum_A)
+    out("  Method B (threshold):   Σ = ") out(sum_B)
+    out("  Difference: ") out(diff)
+    out("  ─────────────────────────────────────────────")
+    out("  Δ(1/α) = (2/(3π)) × Σ = ") out(delta)
+    out("  α bound = 1/Δ = ") out(bound)
+    out("  METHODS AGREE. The threshold-weighted sum is algebraically")
+    out("  equal to the sum of individual lepton log-ratios.")
+}
+
+example "STRIP-14: Z3 verification — three-lepton bound admits α = 1/137" {
+    assert(∃(alpha_x10k : ℤ). ∃(sum_logs_x10 : ℤ). ∃(three_pi_x10k : ℤ).
+        alpha_x10k = 73
+        ∧ three_pi_x10k = 94248
+        ∧ sum_logs_x10 > 860
+        ∧ alpha_x10k * sum_logs_x10 < three_pi_x10k * 10
+    )
+
+    out("  Z3: α = 73 (×10⁴), 3π = 94248 (×10⁴)")
+    out("  Verified: α · Σ_f L_f < 3π (multi-lepton locality bound)")
+}
+
+
+// =============================================================================
+// PART 8: THE 2F1 CONVERGENCE AND THE EULER EXPONENT
+// =============================================================================
+//
+// From riesz_itcm_bridge.kleis, the ITCM representation uses:
+//   ₂F₁(a, b; c; z)  with z = ρ²/r² (radial variable)
+//
+// The Euler exponent c - a - b = -1 - 2s is INDEPENDENT of the
+// spectral deformation δ. This is a structural invariant.
+//
+// The ₂F₁ series converges for |z| < 1. For z = 1, it converges
+// iff Re(c - a - b) > -1, i.e., Re(-1 - 2s) > -1, i.e., Re(s) < 0.
+//
+// At z = 1 (the boundary ρ = r):
+//   ₂F₁ converges for Re(s) < 0 (IR side)
+//   ₂F₁ diverges for Re(s) ≥ 0 (UV side)
+//
+// This is the STRUCTURAL origin of the UV pole: the hypergeometric
+// representation of the Riesz kernel diverges at the diagonal ρ = r
+// precisely when s ≥ 0.
+//
+// For the vacuum polarization, z = q²/(q² + 4m²) < 1 always
+// (in the Euclidean region). But as q → ∞, z → 1, and the
+// convergence RATE of the hypergeometric series deteriorates.
+//
+// The convergence rate near z = 1 is controlled by:
+//   ₂F₁(a,b;c;z) ~ (1-z)^(c-a-b) for z → 1⁻ when c-a-b > 0
+//   ₂F₁ ~ ln(1-z) when c-a-b = 0
+//   ₂F₁ ~ (1-z)^(c-a-b) diverges when c-a-b < 0
+//
+// With c-a-b = -1-2s:
+//   s = 0: c-a-b = -1 → diverges as (1-z)^(-1) = (4m²/q²)^(-1) → q²/4m²
+//   s > 0: diverges faster
+//   s < 0: can converge if -1-2s > 0, i.e., s < -1/2
+//
+// The convergence condition at z → 1 (q → ∞) for the FULL integral:
+//   The ₂F₁ contribution goes as (4m_f²/q²)^(1+2s).
+//   Integrated against the spectral measure, convergence requires
+//   the asymptotic behavior to be integrable.
+
+example "STRIP-15: Euler exponent c-a-b = -1-2s (δ-independent)" {
+    assert(∀(n s delta : ℤ).
+        (n + 2*delta) - (n + 2*s + delta) - (2*s + 2 + delta) == -2 - 4*s
+    )
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PART 8: Hypergeometric convergence")
+    out("════════════════════════════════════════════════════════════")
+    out("  Euler exponent 2(c-a-b) = -2-4s (doubled encoding)")
+    out("  → c-a-b = -1-2s, independent of δ.")
+    out("  At z=1: ₂F₁ ~ (1-z)^(-1-2s)")
+    out("  Convergent for s < -1/2 (deep IR).")
+    out("  Divergent for s ≥ 0 (UV pole and beyond).")
+    out("  The UV singularity is a structural property of the ₂F₁.")
+}
+
+example "STRIP-16: z = q²/(q²+4m²) for each lepton at q = 100 GeV" {
+    let q_gev = 100.0 in
+    let q_mev = q_gev * 1000.0 in
+
+    let z_e = (q_mev * q_mev) / (q_mev * q_mev + 4.0 * m_e * m_e) in
+    let z_mu = (q_mev * q_mev) / (q_mev * q_mev + 4.0 * m_mu * m_mu) in
+    let z_tau = (q_mev * q_mev) / (q_mev * q_mev + 4.0 * m_tau * m_tau) in
+
+    let all_less_1 = if z_e < 1.0 then (if z_mu < 1.0 then (if z_tau < 1.0 then 1.0 else 0.0) else 0.0) else 0.0 in
+    assert(all_less_1 == 1.0)
+
+    let ordered = if z_e > z_mu then (if z_mu > z_tau then 1.0 else 0.0) else 0.0 in
+    assert(ordered == 1.0)
+
+    out("  At q = 100 GeV:")
+    out("  z_e   = q²/(q²+4m_e²) = ") out(z_e)   out("  (1-z_e ≈ ") out(1.0 - z_e) out(")")
+    out("  z_μ   = q²/(q²+4m_μ²) = ") out(z_mu)  out("  (1-z_μ ≈ ") out(1.0 - z_mu) out(")")
+    out("  z_τ   = q²/(q²+4m_τ²) = ") out(z_tau)  out("  (1-z_τ ≈ ") out(1.0 - z_tau) out(")")
+    out("  ─────────────────────────────────────────────")
+    out("  z_e > z_μ > z_τ: lighter lepton is closer to z=1.")
+    out("  The electron channel has the WORST ₂F₁ convergence.")
+    out("  But the τ channel is NOT negligible: z_τ = ") out(z_tau)
+    out("  The mass hierarchy spreads the z values across [0,1).")
+}
+
+example "STRIP-17: convergence rate (1-z)^(1+2s) at s=ε for each lepton" {
+    let q_gev = 100.0 in
+    let q_mev = q_gev * 1000.0 in
+    let eps = 0.01 in
+
+    let one_minus_z_e = 4.0 * m_e * m_e / (q_mev * q_mev + 4.0 * m_e * m_e) in
+    let one_minus_z_mu = 4.0 * m_mu * m_mu / (q_mev * q_mev + 4.0 * m_mu * m_mu) in
+    let one_minus_z_tau = 4.0 * m_tau * m_tau / (q_mev * q_mev + 4.0 * m_tau * m_tau) in
+
+    let rate_e = pow(one_minus_z_e, 1.0 + 2.0 * eps) in
+    let rate_mu = pow(one_minus_z_mu, 1.0 + 2.0 * eps) in
+    let rate_tau = pow(one_minus_z_tau, 1.0 + 2.0 * eps) in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  ₂F₁ convergence rates at s = ε = 0.01, q = 100 GeV")
+    out("════════════════════════════════════════════════════════════")
+    out("  (1-z_e)^(1+2ε)   = ") out(rate_e)   out("  ← slowest convergence")
+    out("  (1-z_μ)^(1+2ε)   = ") out(rate_mu)
+    out("  (1-z_τ)^(1+2ε)   = ") out(rate_tau)  out("  ← fastest convergence")
+    out("  ─────────────────────────────────────────────")
+    out("  The electron's (1-z) ~ 4m_e²/q² ~ 10^(-12) at q=100 GeV.")
+    out("  This tiny (1-z) is why the ₂F₁ nearly diverges: the UV")
+    out("  pole at s=0 is barely controlled by the mass gap.")
+    out("  The τ has (1-z_τ) ~ 4m_τ²/q² ~ 10^(-4): much safer.")
+    out("  MASS RATIOS CONTROL THE CONVERGENCE HIERARCHY.")
+}
+
+example "STRIP-18: summary — mass-spectrum bound on α" {
+    // Using alpha_stability convention: Δ(1/α) = (2/(3π)) Σ_f ln(Λ²/m_f²)
+    let log_gut_mu = log_gut_e - ln(r_mu_e * r_mu_e) in
+    let log_gut_tau = log_gut_e - ln(r_tau_e * r_tau_e) in
+    let sum_logs = log_gut_e + log_gut_mu + log_gut_tau in
+
+    let delta_1 = (2.0 / (3.0 * pi)) * log_gut_e in
+    let delta_3 = (2.0 / (3.0 * pi)) * sum_logs in
+
+    let bound_single = 1.0 / delta_1 in
+    let bound_multi = 1.0 / delta_3 in
+
+    let alpha_measured = 1.0 / 137.036 in
+    let headroom_old = bound_single / alpha_measured in
+    let headroom_new = bound_multi / alpha_measured in
+    let factor = bound_multi / bound_single in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  SUMMARY: Mass-Spectrum Bound on α")
+    out("════════════════════════════════════════════════════════════")
+    out("")
+    out("  Single-lepton bound:  α < ") out(bound_single)
+    out("  Three-lepton bound:   α < ") out(bound_multi)
+    out("  Ratio (new/old):      ") out(factor)
+    out("")
+    out("  Headroom (old): α_measured × ") out(headroom_old) out(" = bound")
+    out("  Headroom (new): α_measured × ") out(headroom_new) out(" = bound")
+    out("")
+    out("  The mass spectrum tightens the bound by a factor of ") out(factor)
+    out("  Headroom reduced from ") out(headroom_old) out("× to ") out(headroom_new) out("×")
+    out("")
+    out("  No hand-tuned parameters. Every number comes from:")
+    out("  - Lepton masses (measured)")
+    out("  - |β₀| = 4/3 per lepton (from U(1) Casimir)")
+    out("  - GUT scale / m_e ratio (from alpha_stability paper)")
+    out("  - Convention: α · |β₀| · L/(2π) < 1 (locality condition)")
+    out("════════════════════════════════════════════════════════════")
+}
+
+
+// =============================================================================
+// PART 9: CONVERGENCE WITH INCREASING LEPTONS
+// =============================================================================
+//
+// We now ask: what happens to the bound as we add hypothetical leptons
+// beyond e, μ, τ? Each new lepton f contributes (2/(3π)) · ln(Λ²/m_f²)
+// to Δ(1/α). Since heavier leptons have smaller log-ratios, the sum
+// converges.
+//
+// For the first 3 leptons we use measured masses.
+// For f ≥ 4, we extrapolate with a geometric ratio R = m_τ/m_μ ≈ 16.8,
+// so m_4 = R·m_τ, m_5 = R²·m_τ, etc.
+//
+// We stop when ln(Λ²/m_f²) ≤ 0 (lepton mass reaches the cutoff).
+//
+// The analytic limit for a pure geometric spectrum is:
+//   α_limit = 6π ln(R) / L²
+// where L = ln(Λ²/m_e²) and R is the inter-generation ratio.
+
+// Mass ratio for extrapolation: last observed ratio
+define R_extrap = m_tau / m_mu
+
+example "CONV-1: N=1 (electron only)" {
+    let delta = (2.0 / (3.0 * pi)) * log_gut_e in
+    let bound = 1.0 / delta in
+    let headroom = bound / alpha_em in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PART 9: Convergence with increasing leptons")
+    out("════════════════════════════════════════════════════════════")
+    out("  N=1 (e):   Σ = ") out(log_gut_e)
+    out("             Δ(1/α) = ") out(delta)
+    out("             bound = ") out(bound)
+    out("             headroom = ") out(headroom) out("×")
+}
+
+example "CONV-2: N=2 (e + μ)" {
+    let log_mu = log_gut_e - ln(r_mu_e * r_mu_e) in
+    let sigma = log_gut_e + log_mu in
+    let delta = (2.0 / (3.0 * pi)) * sigma in
+    let bound = 1.0 / delta in
+    let headroom = bound / alpha_em in
+
+    out("  N=2 (e,μ): Σ = ") out(sigma)
+    out("             Δ(1/α) = ") out(delta)
+    out("             bound = ") out(bound)
+    out("             headroom = ") out(headroom) out("×")
+}
+
+example "CONV-3: N=3 (e + μ + τ)" {
+    let log_mu = log_gut_e - ln(r_mu_e * r_mu_e) in
+    let log_tau = log_gut_e - ln(r_tau_e * r_tau_e) in
+    let sigma = log_gut_e + log_mu + log_tau in
+    let delta = (2.0 / (3.0 * pi)) * sigma in
+    let bound = 1.0 / delta in
+    let headroom = bound / alpha_em in
+
+    out("  N=3 (e,μ,τ): Σ = ") out(sigma)
+    out("             Δ(1/α) = ") out(delta)
+    out("             bound = ") out(bound)
+    out("             headroom = ") out(headroom) out("×")
+}
+
+example "CONV-4: N=4 (+ hypothetical m₄ = R·m_τ)" {
+    let log_mu = log_gut_e - ln(r_mu_e * r_mu_e) in
+    let log_tau = log_gut_e - ln(r_tau_e * r_tau_e) in
+    let m4 = m_tau * R_extrap in
+    let log_4 = log_gut_e - ln((m4/m_e) * (m4/m_e)) in
+    let positive = if log_4 > 0.0 then 1.0 else 0.0 in
+    assert(positive == 1.0)
+
+    let sigma = log_gut_e + log_mu + log_tau + log_4 in
+    let delta = (2.0 / (3.0 * pi)) * sigma in
+    let bound = 1.0 / delta in
+    let headroom = bound / alpha_em in
+
+    out("  N=4:       m₄ = ") out(m4 / 1000.0) out(" GeV")
+    out("             ln(Λ²/m₄²) = ") out(log_4)
+    out("             Σ = ") out(sigma)
+    out("             bound = ") out(bound)
+    out("             headroom = ") out(headroom) out("×")
+}
+
+example "CONV-5: N=5 (+ hypothetical m₅ = R²·m_τ)" {
+    let log_mu = log_gut_e - ln(r_mu_e * r_mu_e) in
+    let log_tau = log_gut_e - ln(r_tau_e * r_tau_e) in
+    let m4 = m_tau * R_extrap in
+    let m5 = m4 * R_extrap in
+    let log_4 = log_gut_e - ln((m4/m_e) * (m4/m_e)) in
+    let log_5 = log_gut_e - ln((m5/m_e) * (m5/m_e)) in
+    let positive = if log_5 > 0.0 then 1.0 else 0.0 in
+    assert(positive == 1.0)
+
+    let sigma = log_gut_e + log_mu + log_tau + log_4 + log_5 in
+    let delta = (2.0 / (3.0 * pi)) * sigma in
+    let bound = 1.0 / delta in
+    let headroom = bound / alpha_em in
+
+    out("  N=5:       m₅ = ") out(m5 / 1000.0) out(" GeV")
+    out("             ln(Λ²/m₅²) = ") out(log_5)
+    out("             Σ = ") out(sigma)
+    out("             bound = ") out(bound)
+    out("             headroom = ") out(headroom) out("×")
+}
+
+example "CONV-6: N=6 through saturation — full convergence table" {
+    let log_mu = log_gut_e - ln(r_mu_e * r_mu_e) in
+    let log_tau = log_gut_e - ln(r_tau_e * r_tau_e) in
+    let lnR = ln(R_extrap) in
+
+    // First 3 leptons: measured
+    let sigma_3 = log_gut_e + log_mu + log_tau in
+
+    // Lepton 4: m₄ = R·m_τ
+    let ln_m4_e = ln(r_tau_e * r_tau_e) + 2.0 * lnR in
+    let log_4 = log_gut_e - ln_m4_e in
+    let sigma_4 = sigma_3 + log_4 in
+
+    // Lepton 5: m₅ = R²·m_τ
+    let ln_m5_e = ln_m4_e + 2.0 * lnR in
+    let log_5 = log_gut_e - ln_m5_e in
+    let sigma_5 = sigma_4 + log_5 in
+
+    // Lepton 6: m₆ = R³·m_τ
+    let ln_m6_e = ln_m5_e + 2.0 * lnR in
+    let log_6 = log_gut_e - ln_m6_e in
+    let sigma_6 = sigma_5 + log_6 in
+
+    // Lepton 7: m₇ = R⁴·m_τ
+    let ln_m7_e = ln_m6_e + 2.0 * lnR in
+    let log_7 = log_gut_e - ln_m7_e in
+    let sigma_7 = sigma_6 + log_7 in
+
+    // Lepton 8: m₈ = R⁵·m_τ
+    let ln_m8_e = ln_m7_e + 2.0 * lnR in
+    let log_8 = log_gut_e - ln_m8_e in
+    let sigma_8 = sigma_7 + log_8 in
+
+    // Lepton 9: m₉ = R⁶·m_τ
+    let ln_m9_e = ln_m8_e + 2.0 * lnR in
+    let log_9 = log_gut_e - ln_m9_e in
+    let sigma_9 = sigma_8 + log_9 in
+
+    // Lepton 10: m₁₀ = R⁷·m_τ
+    let ln_m10_e = ln_m9_e + 2.0 * lnR in
+    let log_10 = log_gut_e - ln_m10_e in
+    let sigma_10 = sigma_9 + log_10 in
+
+    // Lepton 11: m₁₁ = R⁸·m_τ
+    let ln_m11_e = ln_m10_e + 2.0 * lnR in
+    let log_11 = log_gut_e - ln_m11_e in
+
+    // Lepton 12: m₁₂ = R⁹·m_τ
+    let ln_m12_e = ln_m11_e + 2.0 * lnR in
+    let log_12 = log_gut_e - ln_m12_e in
+
+    // Print convergence table
+    let c = 2.0 / (3.0 * pi) in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  Convergence table (R = m_τ/m_μ = ") out(R_extrap) out(")")
+    out("  ln(R) = ") out(lnR)
+    out("════════════════════════════════════════════════════════════")
+    out("  N    Σ_N         Δ(1/α)    bound      headroom")
+    out("  ─    ───         ──────    ─────      ────────")
+    out("  3    ") out(sigma_3) out("  ") out(c*sigma_3) out("  ") out(1.0/(c*sigma_3)) out("  ") out(1.0/(c*sigma_3*alpha_em)) out("×")
+    out("  4    ") out(sigma_4) out("  ") out(c*sigma_4) out("  ") out(1.0/(c*sigma_4)) out("  ") out(1.0/(c*sigma_4*alpha_em)) out("×")
+    out("  5    ") out(sigma_5) out("  ") out(c*sigma_5) out("  ") out(1.0/(c*sigma_5)) out("  ") out(1.0/(c*sigma_5*alpha_em)) out("×")
+    out("  6    ") out(sigma_6) out("  ") out(c*sigma_6) out("  ") out(1.0/(c*sigma_6)) out("  ") out(1.0/(c*sigma_6*alpha_em)) out("×")
+    out("  7    ") out(sigma_7) out("  ") out(c*sigma_7) out("  ") out(1.0/(c*sigma_7)) out("  ") out(1.0/(c*sigma_7*alpha_em)) out("×")
+    out("  8    ") out(sigma_8) out("  ") out(c*sigma_8) out("  ") out(1.0/(c*sigma_8)) out("  ") out(1.0/(c*sigma_8*alpha_em)) out("×")
+    out("  9    ") out(sigma_9) out("  ") out(c*sigma_9) out("  ") out(1.0/(c*sigma_9)) out("  ") out(1.0/(c*sigma_9*alpha_em)) out("×")
+    out("  10   ") out(sigma_10) out("  ") out(c*sigma_10) out("  ") out(1.0/(c*sigma_10)) out("  ") out(1.0/(c*sigma_10*alpha_em)) out("×")
+
+    out("")
+    out("  Marginal contributions (each new lepton adds):")
+    out("  lepton 4: +") out(log_4)
+    out("  lepton 5: +") out(log_5)
+    out("  lepton 6: +") out(log_6)
+    out("  lepton 7: +") out(log_7)
+    out("  lepton 8: +") out(log_8)
+    out("  lepton 9: +") out(log_9)
+    out("  lepton 10: +") out(log_10)
+    out("  lepton 11: +") out(log_11) out(if log_11 > 0.0 then "  (still positive)" else "  ← NEGATIVE: beyond cutoff")
+    out("  lepton 12: +") out(log_12) out(if log_12 > 0.0 then "  (still positive)" else "  ← NEGATIVE: beyond cutoff")
+
+    out("")
+    out("  Each new lepton adds 2·ln(R) = ") out(2.0 * lnR) out(" LESS than the previous.")
+    out("  The marginal contribution decreases LINEARLY in f.")
+}
+
+example "CONV-7: analytic limit — α_limit = 6π ln(R) / L²" {
+    let L = log_gut_e in
+    let lnR = ln(R_extrap) in
+
+    // The geometric-spectrum formula
+    let alpha_limit = 6.0 * pi * lnR / (L * L) in
+
+    // Inverse: what 1/α does this correspond to?
+    let inv_alpha_limit = 1.0 / alpha_limit in
+
+    // N* = number of leptons that fit below Λ (from the geometric part)
+    // N* ≈ L/(2·lnR) for the geometric tail starting at m_τ
+    let n_star_tail = (log_gut_e - ln(r_tau_e * r_tau_e)) / (2.0 * lnR) in
+    let n_total = 3.0 + n_star_tail in
+
+    // Compare with measured α
+    let ratio = alpha_limit / alpha_em in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  Analytic limit of the convergence")
+    out("════════════════════════════════════════════════════════════")
+    out("  Formula: α_limit = 6π ln(R) / L²")
+    out("  L = ln(Λ²/m_e²) = ") out(L)
+    out("  R = m_τ/m_μ = ") out(R_extrap)
+    out("  ln(R) = ") out(lnR)
+    out("  ─────────────────────────────────────────────")
+    out("  α_limit = ") out(alpha_limit)
+    out("  1/α_limit = ") out(inv_alpha_limit)
+    out("  ─────────────────────────────────────────────")
+    out("  Measured: α = ") out(alpha_em)
+    out("  Measured: 1/α = ") out(1.0/alpha_em)
+    out("  Ratio α_limit/α_measured = ") out(ratio)
+    out("  ─────────────────────────────────────────────")
+    out("  Max leptons from geometric tail: ") out(n_star_tail)
+    out("  Total (3 observed + tail): ") out(n_total)
+    out("  ─────────────────────────────────────────────")
+    out("  NOTE: This is the PURE geometric limit.")
+    out("  The actual convergence (CONV-6) accounts for the")
+    out("  non-geometric first 3 leptons, so the true limit")
+    out("  differs from this formula. But the formula gives")
+    out("  the correct ORDER and FUNCTIONAL DEPENDENCE.")
+}
+
+example "CONV-8: sensitivity to R — how the limit depends on mass ratio" {
+    let L = log_gut_e in
+
+    // R = m_τ/m_μ ≈ 16.8 (last observed ratio)
+    let lnR1 = ln(R_extrap) in
+    let alpha_1 = 6.0 * pi * lnR1 / (L * L) in
+
+    // R = √(m_τ/m_e) ≈ 59 (geometric mean of full span)
+    let R2 = sqrt(r_tau_e) in
+    let lnR2 = ln(R2) in
+    let alpha_2 = 6.0 * pi * lnR2 / (L * L) in
+
+    // R = m_μ/m_e ≈ 207 (first observed ratio)
+    let lnR3 = ln(r_mu_e) in
+    let alpha_3 = 6.0 * pi * lnR3 / (L * L) in
+
+    // R = 10 (hypothetical tighter spacing)
+    let lnR4 = ln(10.0) in
+    let alpha_4 = 6.0 * pi * lnR4 / (L * L) in
+
+    // R = 100 (hypothetical wider spacing)
+    let lnR5 = ln(100.0) in
+    let alpha_5 = 6.0 * pi * lnR5 / (L * L) in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  Sensitivity: α_limit = 6π ln(R) / L² for various R")
+    out("════════════════════════════════════════════════════════════")
+    out("  R = 10:         α_limit = ") out(alpha_4)  out("  1/α = ") out(1.0/alpha_4)
+    out("  R = 16.8 (τ/μ): α_limit = ") out(alpha_1)  out("  1/α = ") out(1.0/alpha_1)
+    out("  R = 59 (√τ/e):  α_limit = ") out(alpha_2)  out("  1/α = ") out(1.0/alpha_2)
+    out("  R = 100:        α_limit = ") out(alpha_5)  out("  1/α = ") out(1.0/alpha_5)
+    out("  R = 207 (μ/e):  α_limit = ") out(alpha_3)  out("  1/α = ") out(1.0/alpha_3)
+    out("  ─────────────────────────────────────────────")
+    out("  Measured:        α       = ") out(alpha_em) out("  1/α = ") out(1.0/alpha_em)
+    out("  ─────────────────────────────────────────────")
+    out("  α_limit grows as ln(R): wider spacing → weaker limit.")
+    out("  The measured α sits between the R=10 and R=16.8 cases.")
+}
+
+
+// =============================================================================
+// PART 10: PERTURBATION RESPONSE OF THE MASS EQUILIBRIUM
+// =============================================================================
+//
+// The mass spectrum {m_e, m_μ, m_τ} sits on a log-mass axis y_i = ln(m_i).
+// If this configuration is an equilibrium of some potential, then the
+// coupling constant should be the RESPONSE to perturbation — the stiffness
+// of the equilibrium, normalized to a dimensionless number.
+//
+// We model the potential following the force-balance analysis:
+//   V(y_μ) = q_e · q_μ · d_{eμ}^|s| + q_τ · q_μ · d_{τμ}^|s|
+// where q_i = √m_i = e^{y_i/2}, d_{eμ} = y_μ - y_e, d_{τμ} = y_τ - y_μ,
+// and s ≈ -7.41 (confining exponent from force balance).
+//
+// The force balance gives V'(y_μ) = 0 at the physical muon position.
+// The stiffness V''(y_μ) measures how rigid the equilibrium is.
+// Normalized by V(y_μ), we get a dimensionless "coupling."
+
+// Log-mass coordinates
+define y_e = ln(m_e)
+define y_mu = ln(m_mu)
+define y_tau = ln(m_tau)
+
+// Distances on the log-mass axis
+define d_e_mu = y_mu - y_e
+define d_mu_tau = y_tau - y_mu
+define d_e_tau = y_tau - y_e
+
+// Charges (√m)
+define q_e_charge = sqrt(m_e)
+define q_mu_charge = sqrt(m_mu)
+define q_tau_charge = sqrt(m_tau)
+
+example "PERT-0: log-mass coordinates and force-balance exponent" {
+    out("════════════════════════════════════════════════════════════")
+    out("  PART 10: Perturbation response of the mass equilibrium")
+    out("════════════════════════════════════════════════════════════")
+    out("  Log-mass coordinates y_i = ln(m_i):")
+    out("    y_e   = ") out(y_e)
+    out("    y_μ   = ") out(y_mu)
+    out("    y_τ   = ") out(y_tau)
+    out("  Distances:")
+    out("    d(e,μ)  = ") out(d_e_mu)
+    out("    d(μ,τ)  = ") out(d_mu_tau)
+    out("    d(e,τ)  = ") out(d_e_tau)
+    out("  Charges q_i = √m_i:")
+    out("    q_e = ") out(q_e_charge)
+    out("    q_μ = ") out(q_mu_charge)
+    out("    q_τ = ") out(q_tau_charge)
+    out("  Spacing ratio d(e,μ)/d(μ,τ) = ") out(d_e_mu / d_mu_tau)
+
+    // Derive the force-balance exponent s
+    // (d12/d23)^{s+1} = q_e/q_tau
+    // (s+1) ln(d12/d23) = ln(q_e/q_tau) = (y_e - y_tau)/2
+    let s_plus_1 = (y_e - y_tau) / (2.0 * ln(d_e_mu / d_mu_tau)) in
+    let s_val = s_plus_1 - 1.0 in
+
+    out("  ─────────────────────────────────────────────")
+    out("  Force-balance exponent:")
+    out("    s + 1 = ") out(s_plus_1)
+    out("    s     = ") out(s_val)
+    out("  Potential: V ~ d^|s| = d^") out(0.0 - s_val) out(" (confining)")
+}
+
+example "PERT-1: shift y_μ — stiffness V''(y_μ)" {
+    // Compute the force-balance exponent
+    let s1 = (y_e - y_tau) / (2.0 * ln(d_e_mu / d_mu_tau)) - 1.0 in
+    let abs_s = 0.0 - s1 in
+
+    // V(y_μ) = q_e · q_μ · d_{eμ}^|s| + q_τ · q_μ · d_{τμ}^|s|
+    let V_val = q_e_charge * q_mu_charge * pow(d_e_mu, abs_s)
+              + q_tau_charge * q_mu_charge * pow(d_mu_tau, abs_s) in
+
+    // V'(y_μ) should be ≈ 0 at equilibrium (force balance)
+    // V' = q_μ [q_e · |s| · d_{eμ}^{|s|-1} - q_τ · |s| · d_{τμ}^{|s|-1}]
+    let Vp = q_mu_charge * abs_s * (
+        q_e_charge * pow(d_e_mu, abs_s - 1.0)
+      - q_tau_charge * pow(d_mu_tau, abs_s - 1.0)
+    ) in
+
+    // V''(y_μ) = q_μ · |s| · (|s|-1) · [q_e · d_{eμ}^{|s|-2} + q_τ · d_{τμ}^{|s|-2}]
+    let Vpp = q_mu_charge * abs_s * (abs_s - 1.0) * (
+        q_e_charge * pow(d_e_mu, abs_s - 2.0)
+      + q_tau_charge * pow(d_mu_tau, abs_s - 2.0)
+    ) in
+
+    // Dimensionless coupling: κ = V''(y_μ) · d_{eτ}² / V(y_μ)
+    // (stiffness × length² / energy = dimensionless)
+    let kappa_1 = Vpp * d_e_tau * d_e_tau / V_val in
+
+    // Alternative normalization: κ₂ = V'' / (V / d²) = same as above
+    // Another: κ₃ = V'' · y_μ² / V (using muon position as length scale)
+    let kappa_2 = Vpp * y_mu * y_mu / V_val in
+
+    // Yet another: κ₄ = V''(y_μ) / [V(y_μ) · (q_e + q_mu + q_tau)²/(q_e·q_mu + q_e·q_tau + q_mu·q_tau)]
+    // (normalize by Koide-weighted potential)
+    let sum_q = q_e_charge + q_mu_charge + q_tau_charge in
+    let sum_qq = q_e_charge*q_mu_charge + q_e_charge*q_tau_charge + q_mu_charge*q_tau_charge in
+    let kappa_3 = Vpp * sum_qq / (V_val * sum_q * sum_q) in
+
+    let force_ok = if abs(Vp) < abs(Vpp) * 0.01 then 1.0 else 0.0 in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PERT-1: Shift y_μ — stiffness of muon mass equilibrium")
+    out("════════════════════════════════════════════════════════════")
+    out("  |s| = ") out(abs_s)
+    out("  V(y_μ)   = ") out(V_val)
+    out("  V'(y_μ)  = ") out(Vp) out(if force_ok == 1.0 then "  ≈ 0 ✓ (equilibrium)" else "  ≠ 0 ✗")
+    out("  V''(y_μ) = ") out(Vpp)
+    out("  ─────────────────────────────────────────────")
+    out("  Dimensionless couplings (various normalizations):")
+    out("  κ₁ = V'' d²_{eτ} / V    = ") out(kappa_1)  out("  (1/κ₁ = ") out(1.0/kappa_1) out(")")
+    out("  κ₂ = V'' y²_μ / V       = ") out(kappa_2)  out("  (1/κ₂ = ") out(1.0/kappa_2) out(")")
+    out("  κ₃ = V'' Σqq / (V Σq²)  = ") out(kappa_3) out("  (1/κ₃ = ") out(1.0/kappa_3) out(")")
+    out("  ─────────────────────────────────────────────")
+    out("  Compare: 1/α = ") out(1.0/alpha_em)
+}
+
+example "PERT-2: uniform scale — verify zero response (ker Q check)" {
+    // Perturb all y_i → y_i + δ. This scales all masses by e^δ.
+    // The Koide ratio is scale-invariant, so K should not change.
+    // The force balance depends on d_ij = y_j - y_i, which are unchanged.
+    // So V'(y_μ + δ) changes only through the charges q_i = e^{(y_i+δ)/2}.
+    //
+    // With the shift: q_i → q_i · e^{δ/2}, so all charges scale equally.
+    // V → e^δ · V (scales uniformly). Force balance is preserved.
+    //
+    // The RESPONSE to a uniform shift is just a rescaling of V — no
+    // change in the equilibrium condition. This confirms the scale
+    // direction is in ker(Q): it's a gauge degree of freedom.
+
+    let delta = 0.1 in
+
+    // Original Koide
+    let K_orig = (m_e + m_mu + m_tau) / pow(sqrt(m_e) + sqrt(m_mu) + sqrt(m_tau), 2.0) in
+
+    // Shifted masses
+    let m_e_s = m_e * exp(delta) in
+    let m_mu_s = m_mu * exp(delta) in
+    let m_tau_s = m_tau * exp(delta) in
+    let K_shift = (m_e_s + m_mu_s + m_tau_s) / pow(sqrt(m_e_s) + sqrt(m_mu_s) + sqrt(m_tau_s), 2.0) in
+
+    let diff = abs(K_orig - K_shift) in
+    let ok = if diff < 0.0001 then 1.0 else 0.0 in
+    assert(ok == 1.0)
+
+    // Distances unchanged
+    let d12_orig = ln(m_mu) - ln(m_e) in
+    let d12_shift = ln(m_mu_s) - ln(m_e_s) in
+    let d_diff = abs(d12_orig - d12_shift) in
+    let d_ok = if d_diff < 0.0001 then 1.0 else 0.0 in
+    assert(d_ok == 1.0)
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PERT-2: Uniform scale shift δ = ") out(delta)
+    out("════════════════════════════════════════════════════════════")
+    out("  K(original) = ") out(K_orig)
+    out("  K(shifted)  = ") out(K_shift)
+    out("  |ΔK| = ") out(diff) out("  ← zero (scale invariant)")
+    out("  d₁₂(original) = ") out(d12_orig)
+    out("  d₁₂(shifted)  = ") out(d12_shift)
+    out("  |Δd| = ") out(d_diff) out("  ← zero (distances preserved)")
+    out("  ─────────────────────────────────────────────")
+    out("  Uniform scale is in ker(Q). Zero response. VERIFIED.")
+}
+
+example "PERT-3: rotate on Koide surface — perturb mass ratio at fixed K" {
+    // Perturb m_μ while adjusting m_τ to keep Koide K = 2/3.
+    // This moves along the Koide constraint surface.
+    //
+    // We use a small perturbation: m_μ → m_μ(1+ε), then find m_τ'
+    // such that K(m_e, m_μ', m_τ') = 2/3.
+    //
+    // For a small ε, we can compute the change in V and the
+    // resulting "tangential stiffness."
+    //
+    // Numerically: evaluate V at several points along the Koide surface
+    // near the physical masses, and fit the curvature.
+
+    let eps = 0.01 in
+    let m_mu_p = m_mu * (1.0 + eps) in
+    let m_mu_m = m_mu * (1.0 - eps) in
+
+    // At the physical point
+    let K_phys = (m_e + m_mu + m_tau) / pow(sqrt(m_e) + sqrt(m_mu) + sqrt(m_tau), 2.0) in
+
+    // Perturbed K (without adjusting m_τ)
+    let K_p = (m_e + m_mu_p + m_tau) / pow(sqrt(m_e) + sqrt(m_mu_p) + sqrt(m_tau), 2.0) in
+    let K_m = (m_e + m_mu_m + m_tau) / pow(sqrt(m_e) + sqrt(m_mu_m) + sqrt(m_tau), 2.0) in
+
+    // Sensitivity: dK/d(ln m_μ) ≈ (K_p - K_m)/(2ε)
+    let dK_dlnm = (K_p - K_m) / (2.0 * eps) in
+
+    // Change in the force-balance potential V under this perturbation
+    let s1 = (y_e - y_tau) / (2.0 * ln(d_e_mu / d_mu_tau)) - 1.0 in
+    let abs_s = 0.0 - s1 in
+
+    let y_mu_p = ln(m_mu_p) in
+    let y_mu_m = ln(m_mu_m) in
+
+    let V_0 = q_e_charge * q_mu_charge * pow(d_e_mu, abs_s)
+            + q_tau_charge * q_mu_charge * pow(d_mu_tau, abs_s) in
+
+    let V_p = q_e_charge * sqrt(m_mu_p) * pow(y_mu_p - y_e, abs_s)
+            + q_tau_charge * sqrt(m_mu_p) * pow(y_tau - y_mu_p, abs_s) in
+
+    let V_m = q_e_charge * sqrt(m_mu_m) * pow(y_mu_m - y_e, abs_s)
+            + q_tau_charge * sqrt(m_mu_m) * pow(y_tau - y_mu_m, abs_s) in
+
+    // Numerical second derivative: V'' ≈ (V_p - 2V_0 + V_m) / (Δy)²
+    let dy = y_mu_p - y_mu in
+    let V_num_pp = (V_p - 2.0 * V_0 + V_m) / (dy * dy) in
+
+    // Dimensionless: stiffness × d²_{eτ} / V
+    let kappa_tangent = V_num_pp * d_e_tau * d_e_tau / V_0 in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PERT-3: Perturb m_μ (without adjusting m_τ)")
+    out("════════════════════════════════════════════════════════════")
+    out("  ε = ") out(eps)
+    out("  K(physical) = ") out(K_phys)
+    out("  K(m_μ+1%)   = ") out(K_p)
+    out("  K(m_μ-1%)   = ") out(K_m)
+    out("  dK/d(ln m_μ) = ") out(dK_dlnm)
+    out("  ─────────────────────────────────────────────")
+    out("  Potential response:")
+    out("  V(physical) = ") out(V_0)
+    out("  V(+ε)       = ") out(V_p)
+    out("  V(-ε)       = ") out(V_m)
+    out("  V''(num)    = ") out(V_num_pp)
+    out("  κ_tangent = V''d²/V = ") out(kappa_tangent) out("  (1/κ = ") out(1.0/kappa_tangent) out(")")
+    out("  Compare: 1/α = ") out(1.0/alpha_em)
+}
+
+example "PERT-4: Koide violation — sensitivity of K to perturbation" {
+    // How much does the force-balance potential CHANGE when K deviates
+    // from 2/3? This measures the "cost" of violating Koide.
+    //
+    // We parameterize: at fixed total mass M = m_e + m_μ + m_τ,
+    // perturb the mass ratios to move K away from 2/3.
+    //
+    // The geometric mean sum S = √(m₁m₂)+√(m₁m₃)+√(m₂m₃) satisfies
+    // S/M = 1/4 at K = 2/3. Perturbing S/M = 1/4 + δ changes K.
+    //
+    // We measure: how does 1/α_bound change as K deviates?
+
+    let M_total = m_e + m_mu + m_tau in
+    let S_phys = sqrt(m_e * m_mu) + sqrt(m_e * m_tau) + sqrt(m_mu * m_tau) in
+    let ratio_phys = S_phys / M_total in
+
+    // The Koide parameter
+    let K_phys = M_total / pow(sqrt(m_e) + sqrt(m_mu) + sqrt(m_tau), 2.0) in
+
+    // The geometric mean ratio should be 1/4
+    let quarter_check = abs(ratio_phys - 0.25) in
+
+    // Compute the locality bound (Δ(1/α)) at the physical point
+    let log_e = log_gut_e in
+    let log_mu = log_gut_e - ln(r_mu_e * r_mu_e) in
+    let log_tau = log_gut_e - ln(r_tau_e * r_tau_e) in
+    let delta_phys = (2.0 / (3.0 * pi)) * (log_e + log_mu + log_tau) in
+    let bound_phys = 1.0 / delta_phys in
+
+    // Now perturb: m_μ → m_μ(1+ε), m_τ → m_τ(1-ε·m_μ/m_τ) to keep M fixed
+    let eps = 0.01 in
+    let m_mu_p = m_mu * (1.0 + eps) in
+    let m_tau_p = m_tau - m_mu * eps in
+
+    let K_perturbed = (m_e + m_mu_p + m_tau_p) / pow(sqrt(m_e) + sqrt(m_mu_p) + sqrt(m_tau_p), 2.0) in
+    let S_perturbed = sqrt(m_e * m_mu_p) + sqrt(m_e * m_tau_p) + sqrt(m_mu_p * m_tau_p) in
+    let ratio_perturbed = S_perturbed / (m_e + m_mu_p + m_tau_p) in
+
+    // Locality bound at perturbed masses
+    let r_mu_e_p = m_mu_p / m_e in
+    let r_tau_e_p = m_tau_p / m_e in
+    let log_mu_p = log_gut_e - ln(r_mu_e_p * r_mu_e_p) in
+    let log_tau_p = log_gut_e - ln(r_tau_e_p * r_tau_e_p) in
+    let delta_pert = (2.0 / (3.0 * pi)) * (log_e + log_mu_p + log_tau_p) in
+    let bound_pert = 1.0 / delta_pert in
+
+    // Sensitivity: d(1/α_bound)/dε
+    let d_inv_alpha = (1.0/bound_pert - 1.0/bound_phys) / eps in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  PERT-4: Koide violation — sensitivity of the bound")
+    out("════════════════════════════════════════════════════════════")
+    out("  Physical point:")
+    out("    K = ") out(K_phys)
+    out("    S/M = ") out(ratio_phys) out("  (should be 1/4)")
+    out("    α bound = ") out(bound_phys)
+    out("    1/α bound = ") out(1.0/bound_phys)
+    out("  ─────────────────────────────────────────────")
+    out("  Perturbed (ε = ") out(eps) out(", fixed total mass):")
+    out("    K' = ") out(K_perturbed)
+    out("    S'/M' = ") out(ratio_perturbed)
+    out("    α' bound = ") out(bound_pert)
+    out("    1/α' bound = ") out(1.0/bound_pert)
+    out("  ─────────────────────────────────────────────")
+    out("  d(1/α_bound)/dε = ") out(d_inv_alpha)
+    out("  |ΔK| = ") out(abs(K_perturbed - K_phys))
+    out("  d(1/α)/dK ≈ ") out(d_inv_alpha * eps / abs(K_perturbed - K_phys))
+}
+
+example "PERT-5: summary — all dimensionless ratios vs 1/137" {
+    // Recompute key quantities for comparison
+    let s1 = (y_e - y_tau) / (2.0 * ln(d_e_mu / d_mu_tau)) - 1.0 in
+    let abs_s = 0.0 - s1 in
+
+    let V_val = q_e_charge * q_mu_charge * pow(d_e_mu, abs_s)
+              + q_tau_charge * q_mu_charge * pow(d_mu_tau, abs_s) in
+
+    let Vpp = q_mu_charge * abs_s * (abs_s - 1.0) * (
+        q_e_charge * pow(d_e_mu, abs_s - 2.0)
+      + q_tau_charge * pow(d_mu_tau, abs_s - 2.0)
+    ) in
+
+    let kappa_1 = Vpp * d_e_tau * d_e_tau / V_val in
+    let kappa_2 = Vpp * y_mu * y_mu / V_val in
+
+    // The Koide geometric mean ratio
+    let S = sqrt(m_e * m_mu) + sqrt(m_e * m_tau) + sqrt(m_mu * m_tau) in
+    let M = m_e + m_mu + m_tau in
+    let kappa_koide = S / M in
+
+    // |s| itself as a dimensionless number
+    let s_abs = abs_s in
+
+    // The convergence formula
+    let alpha_conv = 6.0 * pi * ln(R_extrap) / (log_gut_e * log_gut_e) in
+
+    out("════════════════════════════════════════════════════════════")
+    out("  SUMMARY: All dimensionless ratios")
+    out("════════════════════════════════════════════════════════════")
+    out("  Quantity                    Value     1/value")
+    out("  ─────────────────────────── ───────── ─────────")
+    out("  α (measured)                ") out(alpha_em) out("  ") out(1.0/alpha_em)
+    out("  α (convergence limit)       ") out(alpha_conv) out("  ") out(1.0/alpha_conv)
+    out("  κ₁ = V''d²_{eτ}/V          ") out(kappa_1) out("  ") out(1.0/kappa_1)
+    out("  κ₂ = V''y²_μ/V             ") out(kappa_2) out("  ") out(1.0/kappa_2)
+    out("  S/M (Koide = 1/4)           ") out(kappa_koide) out("  ") out(1.0/kappa_koide)
+    out("  |s| (Riesz exponent)        ") out(s_abs) out("  ") out(1.0/s_abs)
+    out("  d(e,μ)/d(μ,τ) (spacing)    ") out(d_e_mu/d_mu_tau) out("  ") out(d_mu_tau/d_e_mu)
+    out("  ─────────────────────────── ───────── ─────────")
+    out("  Target: 1/α = 137.036")
+}

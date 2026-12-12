@@ -1,5 +1,13 @@
 # Architecture Decision Records (ADRs)
 
+## Current implementation additions — 2026-12-11
+
+- [ADR-038: Deep Simplification Walker](ADR-038-Deep-Simplification-Walker.md):
+  implemented in the working tree; resource and quantifier caveats documented.
+- [ADR-039: BitVector Type System](ADR-039-BitVector-Type-System.md): partially
+  implemented; strict width enforcement remains open.
+- [Working-tree status](../development/CURRENT_STATUS.md): evidence and validation.
+
 This directory contains all Architecture Decision Records for the Kleis project.
 
 ---
@@ -14,7 +22,7 @@ This directory contains all Architecture Decision Records for the Kleis project.
 ### ADR-002: Eval vs Simplify
 **File:** `adr-002-eval-vs-simplify.md`  
 **Status:** Accepted  
-**Summary:** Symbolic evaluation strategy (simplify, not evaluate to numbers)
+**Summary:** Evaluation and optional simplification are distinct operations
 
 ### ADR-003: Self-Hosting Strategy
 **File:** `adr-003-self-hosting.md`  

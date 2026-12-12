@@ -1,0 +1,226 @@
+// =============================================================================
+// Internal Symmetry of Bundle-Valued Riesz Kernels
+// =============================================================================
+//
+// Prerequisite: pot_kernel_symmetry.kleis (scalar external symmetry, 14 Z3)
+//
+// This file lifts the scalar Riesz kernel to a trivial rank-N vector
+// bundle and studies the internal symmetry structure.
+//
+// PLAN:
+//   Step 1: Trivial bundle E = M × V, lift K_α → K_{α,E} = K_α ⊗ I_V.
+//   Step 2: Constant internal transformation U = I_M ⊗ ρ(g).
+//           Prove [U, K_{α,E}] = 0 for all constant ρ(g).
+//           → C_op(K_{α,E}) ⊇ C_op(K_α) × Aut(V)
+//   Step 3: Local transformation ρ(g) → ρ(g(x)).
+//           Compute the equivariance defect Δ_K[U] = U K_{α,E} − K_{α,E} U.
+//   Step 4: Ask what structure compensates Δ_K[U] = 0.
+//           DO NOT introduce a connection yet.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// PART 1: Tensor Product Algebra
+// =============================================================================
+//
+// We model the tensor product of spacetime operators (Op) with
+// fiber endomorphisms (Fib) as a combined type (BundleOp).
+//
+// The key algebraic fact: components in different tensor factors commute.
+//   (A ⊗ I)(I ⊗ B) = A ⊗ B = (I ⊗ B)(A ⊗ I)
+
+// Fiber endomorphisms (act on the internal space V)
+operation fib_compose : Fib → Fib → Fib
+operation fib_id : Fib
+
+// Bundle operators (act on Γ(E) = sections of E)
+operation bop_apply : BundleOp → BundleSec → BundleSec
+operation bop_compose : BundleOp → BundleOp → BundleOp
+operation bop_id : BundleOp
+
+// Tensor product construction
+operation tensor : Op → Fib → BundleOp       // A ⊗ B
+operation space_lift : Op → BundleOp          // A ⊗ I_V
+operation fiber_lift : Fib → BundleOp         // I_M ⊗ B
+
+structure TensorProductAlgebra {
+    // Lifting definitions
+    axiom space_lift_def : ∀(A : Op). space_lift(A) = tensor(A, fib_id)
+    axiom fiber_lift_def : ∀(B : Fib). fiber_lift(B) = tensor(id_op, B)
+
+    // Tensor product respects composition in each factor
+    axiom tensor_compose : ∀(A1 : Op, A2 : Op, B1 : Fib, B2 : Fib).
+        bop_compose(tensor(A1, B1), tensor(A2, B2))
+        = tensor(compose(A1, A2), fib_compose(B1, B2))
+
+    // Identity
+    axiom tensor_id : bop_id = tensor(id_op, fib_id)
+
+    // Fiber identity laws
+    axiom fib_id_l : ∀(B : Fib). fib_compose(fib_id, B) = B
+    axiom fib_id_r : ∀(B : Fib). fib_compose(B, fib_id) = B
+
+    // Application distributes
+    axiom bop_apply_compose : ∀(A : BundleOp, B : BundleOp, s : BundleSec).
+        bop_apply(bop_compose(A, B), s) = bop_apply(A, bop_apply(B, s))
+
+    axiom bop_apply_id : ∀(s : BundleSec). bop_apply(bop_id, s) = s
+}
+
+// =============================================================================
+// PART 2: The Fundamental Commutation Theorem
+// =============================================================================
+//
+// THEOREM (K-INT-1):
+//   Components in different tensor factors commute.
+//   (A ⊗ I)(I ⊗ B) = (I ⊗ B)(A ⊗ I)
+//
+// This is the baseline: for a trivial bundle with componentwise kernel,
+// ANY constant fiber automorphism commutes with the lifted kernel.
+
+example "K-INT-1: spacetime and fiber components commute" {
+    verify ∀(A : Op, B : Fib).
+        bop_compose(space_lift(A), fiber_lift(B))
+        = bop_compose(fiber_lift(B), space_lift(A))
+}
+
+// =============================================================================
+// PART 3: Lifted Riesz Kernel
+// =============================================================================
+//
+// K_{α,E} = K_α ⊗ I_V  (componentwise action on bundle sections)
+
+operation K_bundle : ℤ → BundleOp    // K_{α,E}
+
+structure LiftedRieszKernel {
+    axiom bundle_lift : ∀(alpha : ℤ).
+        K_bundle(alpha) = space_lift(K_riesz(alpha))
+}
+
+// =============================================================================
+// PART 4: Global Internal Symmetry
+// =============================================================================
+//
+// A constant internal transformation is U_int = I_M ⊗ ρ(g)
+// where ρ(g) ∈ Aut(V) is a fiber automorphism.
+//
+// THEOREM (K-INT-2):
+//   [U_int, K_{α,E}] = 0  for every constant fiber automorphism.
+//
+// Proof:
+//   U_int K_{α,E} = (I ⊗ ρ)(K_α ⊗ I)     [definitions]
+//                  = K_α ⊗ ρ                [tensor_compose]
+//                  = (K_α ⊗ I)(I ⊗ ρ)      [tensor_compose]
+//                  = K_{α,E} U_int          [definitions]
+//
+// This is TRIVIAL but IMPORTANT. It establishes the baseline:
+// on a trivial bundle with componentwise kernel, every constant
+// fiber automorphism is in the commutant.
+
+example "K-INT-2: constant fiber automorphisms commute with K_{α,E}" {
+    verify ∀(alpha : ℤ, rho : Fib).
+        bop_compose(fiber_lift(rho), K_bundle(alpha))
+        = bop_compose(K_bundle(alpha), fiber_lift(rho))
+}
+
+// Corollary: the operator commutant of K_{α,E} contains
+// the external symmetry group TIMES the full fiber automorphism group:
+//
+//   C_op(K_{α,E}) ⊇ C_op(K_α) × Aut(V)
+//
+// This means: on a trivial bundle, the kernel has NO PREFERENCE
+// for any particular subgroup of Aut(V). Every internal symmetry
+// is preserved equally.
+
+// =============================================================================
+// PART 5: External Symmetry Lifts
+// =============================================================================
+//
+// External symmetries of K_α lift to K_{α,E} as (Λ ⊗ I).
+
+example "K-INT-3: external symmetries lift to bundle" {
+    verify ∀(U_ext : Op, alpha : ℤ).
+        (compose(U_ext, K_riesz(alpha)) = compose(K_riesz(alpha), U_ext))
+        → bop_compose(space_lift(U_ext), K_bundle(alpha))
+          = bop_compose(K_bundle(alpha), space_lift(U_ext))
+}
+
+// =============================================================================
+// PART 6: Preservation on Bundle Sections
+// =============================================================================
+//
+// THEOREM (K-INT-4):
+//   If U_int s = s (U_int is a symmetry of the section s)
+//   and U_int commutes with K_{α,E} (which it does for constant ρ),
+//   then U_int (K_{α,E} s) = K_{α,E} s.
+//
+// This is K-SYM-1 lifted to the bundle level.
+
+example "K-INT-4: bundle symmetry preservation" {
+    verify ∀(U : BundleOp, K : BundleOp, s : BundleSec).
+        (bop_apply(U, s) = s ∧ bop_compose(U, K) = bop_compose(K, U))
+        → bop_apply(U, bop_apply(K, s)) = bop_apply(K, s)
+}
+
+// =============================================================================
+// PART 7: The Localization Question (STATED, NOT SOLVED)
+// =============================================================================
+//
+// Everything above used CONSTANT fiber automorphisms: ρ(g) independent of x.
+//
+// The dangerous step: make g = g(x) position-dependent.
+//
+// A local fiber automorphism U(x) = I_M ⊗ ρ(g(x)) is no longer a
+// simple tensor product.  It is a FIELD of endomorphisms.
+//
+// For a DIFFERENTIAL operator D, the commutator [U(x), D] picks up
+// a term involving ∂_μ g(x) — the familiar "derivative of the gauge
+// parameter."  This is the source of Utiyama's defect.
+//
+// For a CONVOLUTION operator K, the non-commutativity arises because
+// K_α f(x) = ∫ R_α(x-y) f(y) dy  involves evaluation at DIFFERENT
+// points x and y, so ρ(g(x)) ≠ ρ(g(y)) unless g is constant.
+//
+// The equivariance defect is:
+//
+//   Δ_K[U](x) = U(x)(K_{α,E} f)(x) − (K_{α,E}(U f))(x)
+//              = ∫ R_α(x-y) [ρ(g(x)) − ρ(g(y))] f(y) dy
+//
+// The integrand is proportional to the DIFFERENCE ρ(g(x)) − ρ(g(y)),
+// which vanishes when g is constant and is first-order in ∂g when
+// g varies slowly.
+//
+// IMPORTANT: We have NOT introduced a connection, a gauge potential,
+// or a covariant derivative.  The defect arises from the kernel's
+// nonlocal (integral) nature meeting position-dependent transformations.
+//
+// The NEXT QUESTION (not answered in this file):
+//
+//   What mathematical structure must be added to K_{α,E} — or to U —
+//   so that the defect vanishes for local transformations?
+//
+//   Δ_K[U] = 0   ⟹   ???
+//
+// Utiyama (1956) answered this at the Lagrangian level: the answer
+// is a connection A_μ with the gauge transformation law.
+//
+// We leave the kernel-level answer as the OPEN QUESTION for the
+// next theory file.
+//
+// =============================================================================
+//
+// SUMMARY:
+//
+//   Constant internal symmetry:   TRIVIALLY PRESERVED (K-INT-1, K-INT-2)
+//   Any ρ(g) ∈ Aut(V) commutes with K_{α,E} = K_α ⊗ I_V.
+//
+//   Local internal transformation: BREAKS EQUIVARIANCE
+//   Δ_K[U] = ∫ R_α(x-y)[ρ(g(x))−ρ(g(y))]f(y) dy ≠ 0 for g = g(x).
+//
+//   The defect is proportional to the "parallel transport gap"
+//   ρ(g(x)) − ρ(g(y)), which is a kernel-level analogue of
+//   Utiyama's Lagrangian-level invariance defect.
+//
+// =============================================================================

@@ -1,0 +1,337 @@
+// =============================================================================
+// Infinitesimal Transport: Connection from the First Jet of W
+// =============================================================================
+//
+// Prerequisites:
+//   pot_kernel_symmetry.kleis               (scalar, 14 Z3)
+//   pot_kernel_internal_symmetry.kleis      (bundle baseline, 4 Z3)
+//   pot_kernel_local_equivariance.kleis     (two-point transporter, 6 Z3)
+//
+// This file takes the infinitesimal limit of the transporter W(x,y)
+// and derives the connection transformation law from the first jet.
+//
+// NOTATION:
+//   B_μ(x) — first-order coefficient of W(x, x+ε).
+//   Named B, not A, to avoid prejudicing identification with a gauge field.
+//   The identification B_μ = −A_μ (or whatever sign convention) is a
+//   CONSEQUENCE of matching to standard gauge theory, not an input.
+//
+// CRITICAL DESIGN DECISION:
+//   The composition axiom W(x,z) = W(x,y)W(y,z) from the previous file
+//   holds for endpoint-only transport.  That corresponds to FLAT transport.
+//   When we later introduce path-dependent transport W_γ(x,y), the
+//   endpoint-only composition will fail, and the failure will be curvature.
+//   This file works at first order where the distinction does not yet appear.
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// PART 1: First-Order Jet Algebra
+// =============================================================================
+//
+// We work with objects expanded to first order in a displacement ε.
+// At this level:
+//
+//   W(x, x+ε) = I + ε^μ B_μ(x) + O(ε²)
+//   U(x+ε)    = U(x) + ε^μ (∂_μ U)(x) + O(ε²)
+//   U(x+ε)⁻¹  = U(x)⁻¹ − ε^μ U(x)⁻¹ (∂_μ U)(x) U(x)⁻¹ + O(ε²)
+//
+// We model first-order objects as pairs (zeroth, first) where
+// "first" is the coefficient of ε^μ for a given direction μ.
+//
+// An element of End(V) at first order:  M + ε N
+// Product:  (M₁ + εN₁)(M₂ + εN₂) = M₁M₂ + ε(N₁M₂ + M₁N₂) + O(ε²)
+
+// Fiber endomorphisms (same as previous file, but here we need
+// explicit zeroth/first-order components)
+operation fib_compose : Fib → Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+
+structure FiberAlgebra {
+    axiom fib_id_l : ∀(A : Fib). fib_compose(fib_id, A) = A
+    axiom fib_id_r : ∀(A : Fib). fib_compose(A, fib_id) = A
+    axiom fib_inv_l : ∀(A : Fib). fib_compose(fib_inv(A), A) = fib_id
+    axiom fib_inv_r : ∀(A : Fib). fib_compose(A, fib_inv(A)) = fib_id
+    axiom fib_assoc : ∀(A : Fib, B : Fib, C : Fib).
+        fib_compose(fib_compose(A, B), C)
+        = fib_compose(A, fib_compose(B, C))
+}
+
+// A Jet1 represents M + ε N  (first-order expansion in direction μ)
+// zeroth: M   first: N
+operation jet_zeroth : Jet1 → Fib
+operation jet_first : Jet1 → Fib
+operation make_jet : Fib → Fib → Jet1
+
+structure Jet1Algebra {
+    axiom jet_components : ∀(M : Fib, N : Fib).
+        jet_zeroth(make_jet(M, N)) = M
+        ∧ jet_first(make_jet(M, N)) = N
+
+    axiom jet_reconstruction : ∀(j : Jet1).
+        make_jet(jet_zeroth(j), jet_first(j)) = j
+}
+
+// First-order product: (M₁ + εN₁)(M₂ + εN₂) = M₁M₂ + ε(N₁M₂ + M₁N₂)
+operation fib_add : Fib → Fib → Fib
+operation jet_product : Jet1 → Jet1 → Jet1
+
+structure Jet1Product {
+    axiom jet_prod_def : ∀(M1 : Fib, N1 : Fib, M2 : Fib, N2 : Fib).
+        jet_product(make_jet(M1, N1), make_jet(M2, N2))
+        = make_jet(
+            fib_compose(M1, M2),
+            fib_add(fib_compose(N1, M2), fib_compose(M1, N2))
+          )
+}
+
+// Addition is commutative (needed for rearranging first-order terms)
+structure FibAddition {
+    axiom add_comm : ∀(A : Fib, B : Fib). fib_add(A, B) = fib_add(B, A)
+    axiom add_zero_l : ∀(A : Fib). fib_add(fib_zero, A) = A
+    axiom add_zero_r : ∀(A : Fib). fib_add(A, fib_zero) = A
+    axiom compose_zero_l : ∀(A : Fib). fib_compose(fib_zero, A) = fib_zero
+    axiom compose_zero_r : ∀(A : Fib). fib_compose(A, fib_zero) = fib_zero
+
+    // Distributivity
+    axiom distrib_l : ∀(A : Fib, B : Fib, C : Fib).
+        fib_compose(A, fib_add(B, C))
+        = fib_add(fib_compose(A, B), fib_compose(A, C))
+    axiom distrib_r : ∀(A : Fib, B : Fib, C : Fib).
+        fib_compose(fib_add(A, B), C)
+        = fib_add(fib_compose(A, C), fib_compose(B, C))
+}
+
+operation fib_zero : Fib
+operation fib_neg : Fib → Fib
+
+structure FibNegation {
+    axiom neg_cancel : ∀(A : Fib). fib_add(A, fib_neg(A)) = fib_zero
+    axiom neg_compose_l : ∀(A : Fib, B : Fib).
+        fib_compose(fib_neg(A), B) = fib_neg(fib_compose(A, B))
+    axiom neg_compose_r : ∀(A : Fib, B : Fib).
+        fib_compose(A, fib_neg(B)) = fib_neg(fib_compose(A, B))
+}
+
+// =============================================================================
+// PART 2: Jets of the Transporter and Local Automorphism
+// =============================================================================
+//
+// The transporter at first order (in direction μ at point x):
+//
+//   W(x, x+ε) = I + ε B_μ(x)
+//
+// So its jet is:  jet_W = (I, B)
+
+operation B_coeff : Fib                           // B_μ(x): connection coefficient
+operation B_coeff_prime : Fib                     // B'_μ(x): transformed coefficient
+
+// The local automorphism at first order:
+//
+//   U(x+ε) = U(x) + ε (∂_μ U)(x)
+//
+// So its jet is:  jet_U = (U, ∂U)
+
+operation U_local : Fib                           // U(x)
+operation dU : Fib                                // (∂_μ U)(x)
+
+// The inverse at first order:
+//
+//   U(x+ε)⁻¹ = U⁻¹ − ε U⁻¹(∂U)U⁻¹
+//
+// Derivation:  U(U⁻¹ + εX) = I + ε(∂U·U⁻¹ + UX) = I
+//              ⟹ X = −U⁻¹(∂U)U⁻¹
+//
+// So its jet is:  jet_Uinv = (U⁻¹, −U⁻¹(∂U)U⁻¹)
+
+// =============================================================================
+// PART 3: K-INF-1 — The Connection Transformation Law
+// =============================================================================
+//
+// Apply the transporter gauge law at first order:
+//
+//   W'(x, x+ε) = U(x) · W(x, x+ε) · U(x+ε)⁻¹
+//
+// In jets:
+//
+//   (I, B') = (U, 0) · (I, B) · (U⁻¹, −U⁻¹(∂U)U⁻¹)
+//
+// Step 1: (U, 0)(I, B) = (UI, 0·I + U·B) = (U, UB)
+//
+// Step 2: (U, UB)(U⁻¹, −U⁻¹(∂U)U⁻¹)
+//       = (UU⁻¹, UB·U⁻¹ + U·(−U⁻¹(∂U)U⁻¹))
+//       = (I,     UBU⁻¹ − (∂U)U⁻¹)
+//
+// Therefore:
+//
+//   B'_μ = U B_μ U⁻¹ − (∂_μ U) U⁻¹.
+//
+// This is the connection transformation law.
+
+structure InfinitesimalGaugeLaw {
+    // The transformation law for B
+    axiom connection_transform : B_coeff_prime
+        = fib_add(
+            fib_compose(U_local, fib_compose(B_coeff, fib_inv(U_local))),
+            fib_neg(fib_compose(dU, fib_inv(U_local)))
+          )
+}
+
+// We now DERIVE this from the jet expansion of W' = U W U⁻¹.
+//
+// The claim: if we define the jets as above and multiply them
+// using the first-order product rule, the first-order coefficient
+// is exactly B' = UBU⁻¹ − (∂U)U⁻¹.
+
+// Define the jets
+operation jet_W : Jet1         // (I, B)
+operation jet_U : Jet1         // (U, 0)     — U is constant w.r.t. itself at x
+operation jet_Uinv : Jet1     // (U⁻¹, −U⁻¹(∂U)U⁻¹)
+operation jet_W_prime : Jet1  // W' = U W U⁻¹ at first order
+
+structure JetDefinitions {
+    axiom jet_W_def : jet_W = make_jet(fib_id, B_coeff)
+    axiom jet_U_def : jet_U = make_jet(U_local, fib_zero)
+    axiom jet_Uinv_def : jet_Uinv = make_jet(
+        fib_inv(U_local),
+        fib_neg(fib_compose(fib_inv(U_local), fib_compose(dU, fib_inv(U_local))))
+    )
+
+    // W' is the triple product
+    axiom jet_W_prime_def : jet_W_prime
+        = jet_product(jet_U, jet_product(jet_W, jet_Uinv))
+}
+
+// K-INF-1: The first-order coefficient of W' is B' = UBU⁻¹ − (∂U)U⁻¹
+
+example "K-INF-1: first jet of transporter transforms as a connection" {
+    verify jet_first(jet_W_prime)
+        = fib_add(
+            fib_compose(U_local, fib_compose(B_coeff, fib_inv(U_local))),
+            fib_neg(fib_compose(dU, fib_inv(U_local)))
+          )
+}
+
+// K-INF-1b: Equivalently, B' = UBU⁻¹ + U(∂U⁻¹)
+// since ∂(U⁻¹) = −U⁻¹(∂U)U⁻¹, we have U·∂(U⁻¹) = −(∂U)U⁻¹.
+
+// K-INF-2: The zeroth-order coefficient of W' is I (as it should be).
+
+example "K-INF-2: zeroth-order coefficient of W' is identity" {
+    verify jet_zeroth(jet_W_prime) = fib_id
+}
+
+// =============================================================================
+// PART 4: Consistency with Previous Results
+// =============================================================================
+//
+// K-INF-3: If U is constant (∂U = 0), the transformation law reduces to
+//          B' = UBU⁻¹ (adjoint action).
+//
+// This is the global version: constant automorphisms act by conjugation
+// on the connection coefficient, consistent with K-INT-2 from the
+// bundle baseline file.
+
+example "K-INF-3: constant U ⟹ B transforms by conjugation" {
+    verify fib_add(
+        fib_compose(U_local, fib_compose(B_coeff, fib_inv(U_local))),
+        fib_neg(fib_compose(fib_zero, fib_inv(U_local)))
+    ) = fib_compose(U_local, fib_compose(B_coeff, fib_inv(U_local)))
+}
+
+// K-INF-4: If B = 0 (bare/flat transporter), then
+//          B' = −(∂U)U⁻¹  (pure gauge).
+//
+// This is the analogue of K-LOC-5: the bare kernel's transporter W=I
+// acquires a nontrivial first-order term under localization.
+// That term is entirely determined by the variation of U.
+
+example "K-INF-4: flat transporter ⟹ B' is pure gauge" {
+    verify fib_add(
+        fib_compose(U_local, fib_compose(fib_zero, fib_inv(U_local))),
+        fib_neg(fib_compose(dU, fib_inv(U_local)))
+    ) = fib_neg(fib_compose(dU, fib_inv(U_local)))
+}
+
+// =============================================================================
+// PART 5: The Identification
+// =============================================================================
+//
+// The transformation law
+//
+//   B'_μ = U B_μ U⁻¹ − (∂_μ U) U⁻¹
+//
+// is EXACTLY the transformation law of a connection one-form (gauge
+// potential) in the physics convention where B_μ = −A_μ, or
+// equivalently in the convention A_μ → U A_μ U⁻¹ + (∂_μ U) U⁻¹
+// with a sign flip.
+//
+// We do NOT make this identification here.  We record only:
+//
+//   THEOREM (K-INF-1):
+//     The first jet of a locally equivariant kernel transporter
+//     transforms as a connection one-form.
+//
+// The derivation assumed:
+//   (1) The transporter gauge law W' = U W U⁻¹  (from K-LOC-1)
+//   (2) First-order Taylor expansion
+//   (3) The Leibniz rule for products  (jet algebra)
+//
+// It did NOT assume:
+//   - Yang–Mills theory
+//   - A Lagrangian
+//   - A specific gauge group
+//   - Parallel transport along paths
+//   - A covariant derivative
+//
+// =============================================================================
+
+// =============================================================================
+// PART 6: Path Dependence — Preview for Next File
+// =============================================================================
+//
+// The composition axiom from pot_kernel_local_equivariance.kleis:
+//
+//   W(x,z) = W(x,y) W(y,z)
+//
+// is an ENDPOINT-ONLY condition.  It corresponds to FLAT transport:
+// the result depends only on endpoints, not on the path taken.
+//
+// For a genuine curved connection, transport is path-labelled:
+//
+//   W_γ(x,y)  depends on the path γ from y to x.
+//
+// Composition holds for path concatenation:
+//
+//   W_{γ₂∘γ₁} = W_{γ₂} · W_{γ₁}
+//
+// but generally
+//
+//   W_{γ₁}(x,y) ≠ W_{γ₂}(x,y)   for different paths γ₁, γ₂.
+//
+// The discrepancy around an infinitesimal loop at x gives the curvature:
+//
+//   W_□ = I + ε^μ ε^ν F_{μν}(x) + O(ε³)
+//
+// where F_{μν} is the curvature/field strength tensor.
+//
+// The FLAT case (endpoint composition holds) corresponds to F = 0.
+//
+// This distinction is deferred to the next file:
+//   pot_kernel_curvature.kleis
+//
+// =============================================================================
+//
+// DERIVATION CHAIN SO FAR:
+//
+//   K_{α,E} = K_α ⊗ I_V              global commutant (K-INT-2)
+//   U → U(x)                          equivariance defect (K-LOC-5)
+//   Δ_K ≠ 0                           two-point transporter W(x,y) (K-LOC-1)
+//   W' = U(x) W U(y)⁻¹               gauge law of transporter
+//   first jet of W                     connection transformation (K-INF-1)
+//   ...                                curvature (next file)
+//
+// =============================================================================

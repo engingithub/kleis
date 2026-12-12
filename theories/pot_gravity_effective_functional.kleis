@@ -1,0 +1,229 @@
+// =============================================================================
+// Effective Functional Definition Audit
+// =============================================================================
+//
+// Before reducing the four-integral stationarity equation to radial form,
+// three structural choices must be locked. Each materially changes the
+// equation's coefficients and even its term count.
+//
+// This file audits all three and records the chosen conventions.
+//
+// PREREQUISITES:
+//   pot_gravity_functional_variation.kleis (FV-2 through FV-8)
+//   pot_gravity_riesz_normalization.kleis  (C₁, C₂)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// -------------------------------------------------------
+// EF-1: WHICH KERNEL ENTERS THE FUNCTIONAL?
+// -------------------------------------------------------
+//
+// Three candidates:
+//
+// (a) Retarded causal kernel G⁺_POT = C₁A R₂⁺ + C₂B R₃⁺
+//
+//     R_α⁺ is NOT symmetric: R_α⁺(x,y) ≠ R_α⁺(y,x).
+//     A bilinear form ∬ G⁺(x,y) dμ(x) dμ(y) is not self-adjoint.
+//     This is the propagator for initial-value problems, not
+//     for equilibrium / stationarity.
+//
+// (b) Causal commutator (Pauli-Jordan function):
+//     G_PJ = G⁺ - G⁻ (retarded minus advanced).
+//     Antisymmetric: G_PJ(x,y) = -G_PJ(y,x).
+//     Its bilinear form vanishes identically for symmetric sources.
+//     Not suitable for an action principle.
+//
+// (c) Static Euclidean Green function (radial shadow):
+//     G_stat(r,r') with 1/max(r,r') and K₃(r,r').
+//     SYMMETRIC: G_stat(r,r') = G_stat(r',r).
+//     This is the kernel appropriate for the static, radially
+//     symmetric metric-representative problem.
+//
+// ┌───────────────────────────────────────────────────────────┐
+// │  CHOICE (c): The effective functional uses the STATIC     │
+// │  Euclidean Green function, not the retarded propagator.   │
+// │                                                           │
+// │  The conformal weights w_s, w_f come from the GJMS        │
+// │  covariance law, which applies to the Euclidean operator  │
+// │  (conformal Laplacian, fractional GJMS). These operators  │
+// │  have symmetric Green functions.                          │
+// │                                                           │
+// │  Consequence: the x ↔ y symmetrization (FV-8) is valid.  │
+// └───────────────────────────────────────────────────────────┘
+//
+// The causal/retarded structure was essential for:
+//   - establishing that 1/r and ln r are static shadows of
+//     adjacent Riesz orders (pot_gravity_lorentzian_riesz.kleis)
+//   - proving strict causal support via the spectral lift
+//     (pot_gravity_causal_spectral_lift.kleis)
+//
+// But the scale-selection problem is a STATIC variational problem:
+// given the conformal class [g], find the representative g = F² g_N.
+// The relevant kernel is the static one.
+
+// -------------------------------------------------------
+// EF-2: WHICH INTEGRATION MEASURE?
+// -------------------------------------------------------
+//
+// Two candidates:
+//
+// (a) Fixed background measure dV_{g₀} (coordinate volume):
+//     Does not vary under δφ. The functional derivative has
+//     only the Green-function endpoint contributions:
+//       coefficients (-w_s, -w_f) = (-1, -3) for R₂
+//                                  = (-1/2, -7/2) for R₃
+//
+// (b) Metric volume dV_g = Ω^n dV_{g₀} = F^n dV_{g₀}:
+//     Varies under δφ, adding +n at each endpoint.
+//     Net coefficients: (w_f, w_s) — i.e., swapped.
+//
+// Physical argument for (a):
+//
+//   The POT framework constructs geometry FROM the kernel family.
+//   The metric g = F² g_N is the OUTPUT, not a pre-existing
+//   structure. Before F is determined, there is no canonical
+//   metric volume. The background measure dV_{g₀} (Euclidean
+//   coordinate volume of the Newtonian reference) is the natural
+//   integration measure for a variational problem that PRODUCES g.
+//
+//   This is analogous to the conformal anomaly effective action
+//   (Riegert action), which is expressed as a functional on a
+//   fixed background with conformal-weight dressing on the fields,
+//   not as a diffeomorphism-invariant integral.
+//
+// ┌───────────────────────────────────────────────────────────┐
+// │  CHOICE (a): Fixed background measure dV_{g₀}.            │
+// │                                                           │
+// │  The endpoint coefficients are:                           │
+// │    R₂: -w_s = -1 (source),  -w_f = -3 (field)           │
+// │    R₃: -w_s = -1/2 (source), -w_f = -7/2 (field)        │
+// │                                                           │
+// │  If this choice is later found inconsistent, the metric-  │
+// │  volume alternative swaps coefficients (see FV-6).        │
+// └───────────────────────────────────────────────────────────┘
+
+// -------------------------------------------------------
+// EF-3: WHAT IS u AND WHAT WEYL WEIGHT DOES IT CARRY?
+// -------------------------------------------------------
+//
+// The bilocal functional is:
+//
+//   Γ_α[φ] = ∬ u(x) · G_{α,φ}(x,y) · u(y) · dV_{g₀}(x) dV_{g₀}(y)
+//
+// Candidates for u:
+//
+// (a) u = 1 (no source weight):
+//     The functional measures the total "self-energy" of the
+//     conformally dressed Green function. No additional φ terms.
+//
+// (b) u = ρ (matter source, φ-independent):
+//     u does not contribute to δΓ/δφ. Structurally equivalent
+//     to (a) for the variation.
+//
+// (c) u = Ω^{w_u} ρ = F^{w_u} ρ (conformally weighted source):
+//     The variation δ/δφ(z) of u(x) = F(x)^{w_u} ρ(x) produces
+//     additional terms w_u · δ(x-z) · u(x), shifting each
+//     endpoint weight by w_u.
+//
+//     With w_u at both endpoints, the net coefficients become:
+//       Term A: -(w_s - w_u)
+//       Term B: -(w_f - w_u)
+//     and the total is -(w_s + w_f - 2w_u) = -(n - 2w_u).
+//
+// Physical argument for (a) or (b):
+//
+//   The scale-selection problem asks: for a given conformal class
+//   [g] and a given kernel K, what conformal factor F minimizes
+//   the kernel's conformal energy? The matter source ρ is external
+//   and does not participate in the conformal variation.
+//
+//   If u carries a conformal weight, that weight must be derived
+//   from the field content (e.g., a scalar field's conformal
+//   coupling). In the pure gravity-kernel problem, no such field
+//   exists. The functional is a pure kernel self-energy.
+//
+// ┌───────────────────────────────────────────────────────────┐
+// │  CHOICE (a): u = 1 (or φ-independent ρ). No w_u shift.   │
+// │                                                           │
+// │  The variation is exactly as derived in FV-2.             │
+// └───────────────────────────────────────────────────────────┘
+
+// -------------------------------------------------------
+// EF-4: THE LOCKED STATIONARITY EQUATION
+// -------------------------------------------------------
+//
+// With EF-1 (static kernel), EF-2 (fixed measure), EF-3 (u = 1),
+// and F = e^φ (established convention):
+//
+// ┌──────────────────────────────────────────────────────────────┐
+// │                                                              │
+// │   C₁A { F^{-1} [G₂ * F^{-3}] + 3 F^{-3} [G₂ * F^{-1}] }  │
+// │ + C₂B { (1/2) F^{-1/2} [G₃ * F^{-7/2}]                    │
+// │        + (7/2) F^{-7/2} [G₃ * F^{-1/2}] } = 0              │
+// │                                                              │
+// │   C₁ = -4π,  C₂ = -2π                                      │
+// │   F = e^φ,   g_POT = F² g_N                                 │
+// │   G₂ = static Green function of -Δ in ℝ³                    │
+// │   G₃ = static Euclidean R₃ shadow (symmetric K₃ kernel)     │
+// │   Domain: x ∈ [0, X_max],  x = Br/A                        │
+// │                                                              │
+// │   Four convolution integrals:                                │
+// │     N₃(x) = [G₂ * F^{-3}](x)   (Newtonian, heavy source)   │
+// │     N₁(x) = [G₂ * F^{-1}](x)   (Newtonian, light source)   │
+// │     L_{7/2}(x) = [G₃ * F^{-7/2}](x)  (log, heavy source)   │
+// │     L_{1/2}(x) = [G₃ * F^{-1/2}](x)  (log, light source)   │
+// │                                                              │
+// │   The equation is UNSQUARED. Do not square until the sign    │
+// │   structure has been verified for the four-integral system.  │
+// │                                                              │
+// └──────────────────────────────────────────────────────────────┘
+
+// -------------------------------------------------------
+// Z3 VERIFICATION: weight identities
+// -------------------------------------------------------
+
+operation n_dim : ℝ
+structure Dim { axiom n4 : n_dim = 4 }
+
+define ws(a) = (n_dim - a) / 2
+define wf(a) = (n_dim + a) / 2
+
+example "EF-v1: R₂ coefficients sum to 1 + 3 = 4 = n" {
+    verify ws(2) + wf(2) = n_dim
+}
+
+example "EF-v2: R₃ coefficients sum to 1/2 + 7/2 = 4 = n" {
+    verify ws(3) + wf(3) = n_dim
+}
+
+example "EF-v3: R₂ source-field coefficient ratio is 1:3" {
+    verify ws(2) = 1
+    verify wf(2) = 3
+}
+
+example "EF-v4: R₃ source-field coefficient ratio is 1:7" {
+    verify ws(3) / wf(3) = 1 / 7
+}
+
+// =============================================================================
+// SUMMARY
+// =============================================================================
+//
+//   Three choices locked:
+//
+//   EF-1: Static symmetric Euclidean Green function (not R⁺).
+//   EF-2: Fixed background measure dV_{g₀} (not dV_g).
+//   EF-3: u = 1, no conformal weight on the source.
+//
+//   Resulting four-integral stationarity equation:
+//
+//     C₁A [F⁻¹ N₃ + 3F⁻³ N₁] + C₂B [(1/2) F⁻¹/² L_{7/2}
+//                                     + (7/2) F⁻⁷/² L_{1/2}] = 0
+//
+//   Convention: F = e^φ, g_POT = F² g_N.
+//
+//   NEXT: Reduce N_p and L_p to radial form in x = Br/A on [0, X_max].
+//
+// =============================================================================

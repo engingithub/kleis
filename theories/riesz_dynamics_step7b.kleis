@@ -1,0 +1,420 @@
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// RIESZ DYNAMICS STEP 7B — RIESZ-FAMILY COHERENCE PRINCIPLE
+// =============================================================================
+// AUTHOR: Engin Atik
+//
+// PURPOSE:
+//   Determine the logical status of H5 (Riesz-family coherence).
+//   This file does NOT add new Z3 verifications beyond what Steps 2–7A
+//   already established.  Its purpose is to make the LOGICAL STRUCTURE
+//   of the complete argument transparent, identify where the foundational
+//   content lives, and record the corpus audit of Claim A against
+//   prior POT work.
+//
+//   AUDIT RESULT (2026-09-05): Claim A is strongly precedented in
+//   prior POT work (K-LOC-4, LiftHomomorphism, TransferStructure)
+//   but the categorical generalization is explicitly new.
+//
+// =============================================================================
+// THE COMPLETE ARGUMENT IN THREE CLAIMS
+// =============================================================================
+//
+// ┌─────────────────────────────────────────────────────────────────────┐
+// │ CLAIM A (foundational — STRONGLY PRECEDENTED; GEN. EXPLICITLY NEW) │
+// │                                                                     │
+// │   Admissible local equivalences preserve the defining relations    │
+// │   of the kernel family, not merely its individual members.         │
+// │                                                                     │
+// │   Formally: if 𝒦 = {K_α, I_α(𝒦) = 0} is a kernel family         │
+// │   with defining relations I_α, and T is an admissible local       │
+// │   equivalence, then I_α(T𝒦) = 0 in the relevant quotient.        │
+// │                                                                     │
+// │   This is a statement about the CATEGORY of admissible kernel     │
+// │   representations: morphisms preserve module structure,            │
+// │   not just the underlying set.                                     │
+// │                                                                     │
+// │   STATUS: STRONGLY PRECEDENTED; GENERALIZATION EXPLICITLY NEW.    │
+// │   Prior POT work instantiated this principle repeatedly:          │
+// │     K-LOC-4: gauge transform preserves transporter composition   │
+// │     LiftHomomorphism: fiber lift preserves group composition      │
+// │     TransferStructure: physical equiv preserves pipeline props    │
+// │   Claim A codifies the operational principle at categorical level.│
+// │   The Riesz recursion is the first new relation type it covers.  │
+// ├─────────────────────────────────────────────────────────────────────┤
+// │ CLAIM B (mathematical — established)                               │
+// │                                                                     │
+// │   For the Riesz family 𝒭 = {R_α, □R_{α+2} = R_α}, the           │
+// │   defining relation is  I_α = □R_{α+2} − R_α.                    │
+// │                                                                     │
+// │   Under local transport T_W: R_α ↦ K_α = R_α · W,               │
+// │   the transported relation defect is                               │
+// │     E_α := D²K_{α+2} − K_α.                                      │
+// │                                                                     │
+// │   Claim A applied to the Riesz family requires E_α = 0 in the    │
+// │   relevant quotient.                                               │
+// ├─────────────────────────────────────────────────────────────────────┤
+// │ CLAIM C (analytic — established by Step 7A + BGP07)                │
+// │                                                                     │
+// │   The relevant quotient is the canonical local coefficient         │
+// │   projection π_n from the Riesz/Hadamard expansion.               │
+// │                                                                     │
+// │   At first jet (n = 1):                                            │
+// │     π_1(E_α) = 0  ⟺  Q_Δ(E_α) = 0  and  Q_Δ(D_ν E_α) = 0.    │
+// │                                                                     │
+// │   This is NOT a claim about "observables" or "measurements."       │
+// │   It is the canonical local coefficient quotient relevant to the   │
+// │   Riesz/Hadamard expansion framework (BGP07), with coefficient    │
+// │   extraction Q_Δ defined by Step 7A.                               │
+// └─────────────────────────────────────────────────────────────────────┘
+//
+// =============================================================================
+// THE DERIVATION CHAIN
+// =============================================================================
+//
+//   A. Structure preservation (strongly precedented; gen. explicitly new)
+//      T_W admissible ⟹ T_W preserves defining kernel-family relations
+//                      ↓
+//   B. Riesz specialization (mathematical — given)
+//      I_α(𝒭) := □R_{α+2} − R_α = 0
+//      ⟹ I_α(T_W 𝒭) = D²(R_{α+2}W) − R_α W = E_α
+//                      ↓
+//   C. First-jet quotient (analytic — Step 7A + BGP07)
+//      π_1(E_α) = 0  ⟺  Q_Δ(E_α) = 0,  Q_Δ(D_ν E_α) = 0
+//                      ↓
+//   Steps 2–7A (algebraic — 61 Z3 ✅)
+//      Q_Δ(D_ν E_α) = (1/3) D^μ C_{νμ}
+//                      ↓
+//      ┌─────────────────────────┐
+//      │  D^μ C_{νμ} = 0        │
+//      └─────────────────────────┘
+//
+// =============================================================================
+// WHY H5 IS NOT A MYSTERIOUS ASSUMPTION
+// =============================================================================
+//
+// In the Step 6 formulation, H5 appeared as:
+//
+//   "The transported kernel family preserves the Riesz recursion
+//    through first coincidence order."
+//
+// This looked like an independent physical postulate chosen to get
+// the answer we wanted.  Step 7B reframes it:
+//
+// H5 is the FIRST-JET INSTANCE of a general structure-preservation
+// requirement for admissible local equivalences.  The content is:
+//
+//   The Riesz family is an algebraic object (a module with relations),
+//   not a bag of distributions.  Local transport must act as a
+//   MODULE MORPHISM, not merely as a set map.
+//
+// The commutative diagram:
+//
+//     𝒭  ───── □/shift ─────→  𝒭
+//     │                         │
+//     T_W                      T_W
+//     │                         │
+//     ↓                         ↓
+//     π_1 𝒦 ── D²/shift ──→ π_1 𝒦
+//
+// Commutativity says:
+//   π_1(D²·T_W(R_{α+2}) − T_W(R_α)) = 0
+//
+// which is exactly:
+//   Q_Δ(E_α) = 0,   Q_Δ(D_ν E_α) = 0.
+//
+// =============================================================================
+// CORPUS AUDIT: CLAIM A IN PRIOR POT WORK
+// =============================================================================
+//
+// Audit conducted: 2026-09-05.  Searched all pot_kernel_*, pot_projection_*,
+// pot_*_paper.kleis files for structure-preservation principles.
+//
+// ─────────────────────────────────────────────────────────────────────────
+// HIT 1: K-LOC-4  (pot_kernel_local_equivariance.kleis, Z3 ✅)
+// ─────────────────────────────────────────────────────────────────────────
+//
+//   "K-LOC-4: gauge transform preserves W(x,z) = W(x,y) W(y,z)"
+//
+//   The transporter composition relation is a DEFINING RELATION of the
+//   parallel transport structure.  K-LOC-4 proves that gauge
+//   transformation preserves it:
+//
+//     W'(x,z) = U(x)W(x,z)U(z)⁻¹
+//             = U(x)W(x,y)U(y)⁻¹ · U(y)W(y,z)U(z)⁻¹
+//             = W'(x,y) · W'(y,z).
+//
+//   This is an EXPLICIT INSTANCE of Claim A: the defining relation
+//   W(x,z) = W(x,y)W(y,z) survives admissible (gauge) transformation.
+//
+// ─────────────────────────────────────────────────────────────────────────
+// HIT 2: LiftHomomorphism  (pot_projection_kernel_gauge_bridge_bundle.kleis)
+// ─────────────────────────────────────────────────────────────────────────
+//
+//   structure LiftHomomorphism {
+//       axiom lift_compose : ∀(U V : Fib).
+//           fiber_lift(fib_compose(U, V))
+//           = bop_compose(fiber_lift(U), fiber_lift(V))
+//       axiom lift_id : fiber_lift(fib_id) = bop_id
+//   }
+//
+//   The fiber lift is AXIOMATIZED AS A HOMOMORPHISM: it preserves
+//   composition and identity.  The map between representations
+//   preserves algebraic structure — the same pattern as Claim A.
+//
+// ─────────────────────────────────────────────────────────────────────────
+// HIT 3: TransferStructure  (pot_kernel_factorization.kleis)
+// ─────────────────────────────────────────────────────────────────────────
+//
+//   axiom transfer_preserves_atom : ∀(f1 f2 : FormulationTag).
+//       implies(physically_equiv(f1, f2),
+//           pipeline_nonadmissible(f1) = pipeline_nonadmissible(f2))
+//
+//   Physical equivalence preserves the structural property
+//   (non-admissibility of the pipeline).  Structural invariants
+//   survive representation change.
+//
+// ─────────────────────────────────────────────────────────────────────────
+// AUDIT VERDICT
+// ─────────────────────────────────────────────────────────────────────────
+//
+// Prior POT work did not state a universal structure-preservation axiom,
+// but repeatedly instantiated it:
+//
+//   - Gauge transformations preserve transporter composition  (K-LOC-4)
+//   - Fiber lifts preserve algebraic composition and identity (LiftHom)
+//   - Physical equivalence preserves structural pipeline properties
+//
+// Claim A therefore CODIFIES an existing operational principle at
+// categorical level.  The Riesz-family coherence condition is the
+// first application of that principle to the recursion relation of
+// a kernel family.
+//
+// Three-level decomposition:
+//
+//   PREVIOUSLY ESTABLISHED INSTANCES:
+//     composition, identity, transporter composition,
+//     structural pipeline invariants
+//
+//   NEW CATEGORICAL SYNTHESIS (Claim A):
+//     admissible equivalences preserve defining relations generally
+//
+//   NEW RIESZ APPLICATION (H5):
+//     □R_{α+2} = R_α must survive in the first-jet quotient
+//
+// This makes H5 much less ad hoc.  It is not "invent a condition
+// that gives Yang–Mills."  It is: apply an already-used POT pattern
+// to a new defining relation.
+//
+// =============================================================================
+// THE ONTOLOGICAL ARGUMENT FOR CLAIM A
+// =============================================================================
+//
+// Why must admissible transport preserve defining relations?
+//
+// Consider what happens if it does not.  Let observer O use the free
+// Riesz description:
+//
+//   O sees: {R_α}_α  with  □R_{α+2} = R_α.
+//
+// A locally equivalent observer O' uses the transported description:
+//
+//   O' sees: {K_α}_α  where K_α = R_α · W.
+//
+// If T_W does NOT preserve the Riesz relation, then O' sees:
+//
+//   D²K_{α+2} ≠ K_α.
+//
+// The two observers disagree not about coordinates, fiber bases, or
+// gauge choices — they disagree about WHETHER THE KERNEL FORMS A
+// RECURSIVE FAMILY AT ALL.
+//
+// O says: "the kernels satisfy a recursion — they're one family."
+// O' says: "the kernels are unrelated distributions."
+//
+// This is worse than a gauge ambiguity.  Gauge freedom changes the
+// DESCRIPTION of an object; it does not change WHETHER THE OBJECT
+// HAS INTERNAL STRUCTURE.
+//
+// In POT language: the Riesz recursion □R_{α+2} = R_α is part of
+// the kernel's ONTOLOGY, not its REPRESENTATION.  An admissible
+// representation change may modify coordinates, fiber frames, and
+// connection components.  It may NOT destroy the algebraic relations
+// that define the kernel as a structured object.
+//
+// This is analogous to a fundamental principle in algebra:
+//   A ring homomorphism preserves the ring operations.
+//   If a map preserves elements but not multiplication, it is not
+//   a ring homomorphism — it is just a set function.
+//
+// Claim A says: admissible local equivalences are kernel-family
+// MORPHISMS, not merely kernel-family SET MAPS.
+//
+// =============================================================================
+// THE FULL THEOREM
+// =============================================================================
+//
+// THEOREM (Riesz Gauge Dynamics — complete form).
+//
+// Let R_α^+ be the causal Riesz family on ℝ^{1,3} with
+// □R_{α+2} = R_α.  Let W(x,y) be a geodesic equivariant
+// transporter with connection B_μ and curvature C_{μν}.
+// Define K_α(x,y) = R_α(x−y) · W(x,y).
+//
+// HYPOTHESES:
+//   H1. (Riesz recursion) □R_{α+2} = R_α                  [Riesz 1949]
+//   H2. (Geodesic transporter) [W]=I, [D_μW]=0,
+//       J2 = ½C, 3·J3_tr + 2·divC = 0                     [De Witt 1965]
+//   H3. (Lorentz covariance) R_α^+ is SO⁺(1,3)-invariant   [Riesz 1949]
+//   H4. (Canonical extraction) N(α) ≡ 1                     [Step 7A]
+//   H5. (Structure preservation — Claim A) T_W preserves
+//       the Riesz-family relation in the first-jet quotient  [This step]
+//
+// CONCLUSION:
+//   D^μ C_{νμ} = 0    (source-free Yang–Mills equation)
+//
+// PROOF CHAIN:
+//   H5  ⟹  Q_Δ(D_ν E_α) = 0                    [by definition of π_1]
+//       ⟹  V^μ·C(ν,μ) + J3_tr(ν) + divC(ν) = 0 [Steps 2–4, H1+H2]
+//       ⟹  V^μ·C(ν,μ) = 0                       [Step 5, H3: RCL]
+//       ⟹  J3_tr(ν) + divC(ν) = 0
+//       ⟹  divC(ν) = 0                           [Step 3 + Step 7A]
+//                                                                     □
+//
+// =============================================================================
+// WHAT Z3 DOES AND DOES NOT VERIFY
+// =============================================================================
+//
+// Z3 verifies:
+//   ✅ H1 + H2 + H3 + H5 ⟹ divC(ν) = 0    (61 theorems, Steps 2–7A)
+//   ✅ The algebraic chain: residual reduction, RCL, J3 relations,
+//      fraction-free nondeg, master assembly, simplified assembly
+//
+// Z3 does NOT verify:
+//   ✗ Claim A (foundational — requires ontological argument)
+//   ✗ BGP07 Prop. 2.3.1 (external analytic theorem)
+//   ✗ De Witt coincidence identities H2 (Riemannian geometry)
+//   ✗ Riesz recursion H1 (distribution theory)
+//   ✗ Lorentz invariance H3 (representation theory)
+//
+// The foundational content — WHY admissible transport must preserve
+// the kernel-family algebra — is philosophical, not computational.
+// Encoding it as a Z3 axiom and printing ✅ would hide the only
+// genuinely new conceptual step.
+//
+// =============================================================================
+// FINAL LEDGER
+// =============================================================================
+//
+// ┌─────────────────────────────────────────────────────────────────────┐
+// │ Riesz/Hadamard mathematics (H1, H2, H3, H4)      ESTABLISHED     │
+// │   Riesz 1949, De Witt 1965, BGP07                                │
+// ├─────────────────────────────────────────────────────────────────────┤
+// │ Algebraic consequences                             61 Z3 ✅        │
+// │   Steps 2, 3, 4, 5, 6, 7A                                        │
+// ├─────────────────────────────────────────────────────────────────────┤
+// │ Claim A (structure preservation)                                   │
+// │   STRONGLY PRECEDENTED; GENERALIZATION EXPLICITLY NEW             │
+// │   Prior POT instances:                                            │
+// │     K-LOC-4: gauge preserves transporter composition  (Z3 ✅)     │
+// │     LiftHomomorphism: fiber lift preserves composition (axiom)    │
+// │     TransferStructure: phys equiv preserves pipeline   (Z3 ✅)    │
+// │   Claim A codifies the operational principle categorically.       │
+// │   The Riesz recursion is the first new relation type covered.    │
+// ├─────────────────────────────────────────────────────────────────────┤
+// │ Claim A ⟹ Yang–Mills                              DERIVED         │
+// │   H5 = first-jet instance of Claim A                              │
+// │   61 Z3 ✅ prove H5 ⟹ D^μ C_{νμ} = 0                            │
+// └─────────────────────────────────────────────────────────────────────┘
+//
+// =============================================================================
+// PHYSICAL INTERPRETATION
+// =============================================================================
+//
+// Yang–Mills dynamics is the PRICE of allowing local gauge freedom
+// without destroying the Riesz family.
+//
+//   - The connection B_μ lets local frames vary.
+//   - The curvature C_{μν} measures their non-integrability.
+//   - The Yang–Mills equation D^μ C_{νμ} = 0 says which curvature
+//     configurations are compatible with maintaining the underlying
+//     kernel-family algebra through first jet at coincidence.
+//
+// Dynamics is not postulated. It is a CONSISTENCY CONDITION:
+// the family structure of the kernel must survive local transport.
+//
+// =============================================================================
+// THEOREM STATUS AFTER CORPUS AUDIT
+// =============================================================================
+//
+// The theorem is no longer conditional on a wholly new foundational
+// postulate.  It is conditional on promoting an already operational
+// POT principle to its natural general form.
+//
+// Three-level status:
+//
+//   PREVIOUSLY ESTABLISHED INSTANCES:
+//     K-LOC-4: gauge transformation preserves W(x,z) = W(x,y)W(y,z)
+//       — the strongest precedent: a genuine DEFINING RELATION of the
+//         transporter structure survives admissible transformation.
+//     LiftHomomorphism: fiber lift preserves group composition + identity
+//       — the same pattern abstracted for algebraic composition.
+//     TransferStructure: physical equivalence preserves pipeline structure
+//       — structural invariants survive representation change.
+//
+//   NEW CATEGORICAL SYNTHESIS (Claim A):
+//     Admissible equivalences preserve defining relations generally.
+//     This is the natural categorical generalization of the instances
+//     above.  It was not previously stated as a universal principle.
+//
+//   NEW RIESZ APPLICATION (H5):
+//     □R_{α+2} = R_α must survive in the first-jet quotient under
+//     local transport T_W.  This is the first application of
+//     Claim A to a recursion relation of a kernel family.
+//
+// The remaining foundational question is very narrow:
+//
+//   ┌─────────────────────────────────────────────────────────────┐
+//   │ Is the categorical generalization itself accepted as POT?  │
+//   └─────────────────────────────────────────────────────────────┘
+//
+//   If yes → Yang–Mills theorem is effectively closed within POT.
+//   If one insists on only previously formalized statements and
+//   refuses the generalization → Claim A remains a new axiom, but
+//   one with clear prior precedent rather than an isolated patch.
+//
+// Either way, the status is dramatically better than a wholly new
+// postulate.  The principle that admissible equivalences preserve
+// defining relations was already doing structural work in POT;
+// it simply had not been elevated to a universal categorical statement.
+//
+// =============================================================================
+// NO Z3 CONTENT IN THIS FILE
+// =============================================================================
+//
+// This file contains no example blocks.  The algebraic consequences of
+// Claim A are already verified in Steps 2–7A (61 Z3 ✅).
+//
+// Adding an axiom "Claim A holds" and proving divC = 0 from it would
+// produce a tautology: Z3 would verify A ⟹ H5 ⟹ YM, which is exactly
+// what it already verified (with H5 stated directly as axioms).
+//
+// The intellectual work of Step 7B is identifying Claim A as the
+// foundational content, not computing another algebraic consequence.
+//
+// =============================================================================
+// COMPLETE Z3 CENSUS (for reference)
+// =============================================================================
+//
+// Step 2:   18 theorems  (coincidence hierarchy, gold theorem)
+// Step 3:   20 theorems  (J3 symmetry, J2=½C, 3J3_tr+2divC=0, Bianchi)
+// Step 4:    7 theorems  (residual reduction, Yang–Mills)
+// Step 5:    4 theorems  (Riesz Coincidence Lemma)
+// Step 6:    8 theorems  (vector channel death, master assembly)
+// Step 7A:   4 theorems  (simplified master, N ≡ 1)
+// Step 7B:   0 theorems  (foundational analysis — no Z3 content)
+// ─────────────────────────────────────────────────────────────────
+// TOTAL:    61 permanent Z3-verified theorems
+//
+// =============================================================================

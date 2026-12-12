@@ -1,0 +1,42 @@
+// =============================================================================
+// TENSOR-FACTOR DISCHARGE — AUDIT (1 of 2): Commutation without tensor_compose
+// =============================================================================
+//
+// FILE:    theories/tfd_audit.kleis
+// PURPOSE: Verify that TFD-1 (commutation) depends on tensor_compose.
+//          This file has ONLY TensorAlgebraNoCompose — no tensor_compose axiom.
+//
+// Z3 RESULTS: (filled after first run)
+//
+//   TAUD-1: TFD-1 without tensor_compose     expect ❌    result ❌ disproved (A=0, B=0)
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_id : Fib
+operation compose : Op → Op → Op
+operation id_op : Op
+operation bop_compose : BundleOp → BundleOp → BundleOp
+operation bop_id : BundleOp
+operation tensor : Op → Fib → BundleOp
+operation space_lift : Op → BundleOp
+operation fiber_lift : Fib → BundleOp
+
+structure TensorAlgebraNoCompose {
+    axiom space_lift_def : ∀(A : Op). space_lift(A) = tensor(A, fib_id)
+    axiom fiber_lift_def : ∀(B : Fib). fiber_lift(B) = tensor(id_op, B)
+    axiom tensor_id : bop_id = tensor(id_op, fib_id)
+    axiom fib_id_l : ∀(B : Fib). fib_compose(fib_id, B) = B
+    axiom fib_id_r : ∀(B : Fib). fib_compose(B, fib_id) = B
+    axiom op_id_l : ∀(A : Op). compose(id_op, A) = A
+    axiom op_id_r : ∀(A : Op). compose(A, id_op) = A
+    // DELIBERATELY OMIT tensor_compose.
+}
+
+example "TAUD-1: commutation WITHOUT tensor_compose (expect FAIL)" {
+    assert(∀(A : Op, B : Fib).
+        bop_compose(space_lift(A), fiber_lift(B))
+        = bop_compose(fiber_lift(B), space_lift(A)))
+}

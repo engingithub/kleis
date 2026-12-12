@@ -1545,8 +1545,18 @@ impl TypeInference {
             });
         }
 
+        // BitVec constructor: bvconst(value, width) → BitVec(width)
+        if name == "bvconst" && args.len() == 2 {
+            let width = Self::extract_nat_value(&args[1]);
+            return Ok(Type::Data {
+                type_name: "Type".to_string(),
+                constructor: "BitVec".to_string(),
+                args: vec![width],
+            });
+        }
+
         // BitVec binary operations: bvand, bvor, bvxor, bvadd, bvsub, bvmul, bvshl, bvlshr, bvashr
-        // These preserve the BitVec type
+        // Both args must have same width; result preserves that width
         if matches!(
             name,
             "bvand"
@@ -1563,20 +1573,23 @@ impl TypeInference {
                 | "bvashr"
         ) && args.len() == 2
         {
-            // Return BitVec type (width preserved from first argument)
+            let w1 = Self::extract_bv_width(&args[0]);
+            let w2 = Self::extract_bv_width(&args[1]);
+            let width = Self::unify_bv_widths(name, &w1, &w2);
             return Ok(Type::Data {
                 type_name: "Type".to_string(),
                 constructor: "BitVec".to_string(),
-                args: vec![], // Width would be a type parameter in full dependent type system
+                args: vec![width],
             });
         }
 
-        // BitVec unary operations: bvnot, bvneg
+        // BitVec unary operations: bvnot, bvneg — preserve width
         if matches!(name, "bvnot" | "bvneg") && args.len() == 1 {
+            let width = Self::extract_bv_width(&args[0]);
             return Ok(Type::Data {
                 type_name: "Type".to_string(),
                 constructor: "BitVec".to_string(),
-                args: vec![],
+                args: vec![width],
             });
         }
 
@@ -1601,10 +1614,11 @@ impl TypeInference {
 
         // Zero/ones constructors: bvzero(n), bvones(n), bvone(n) return BitVec(n)
         if matches!(name, "bvzero" | "bvones" | "bvone") && args.len() == 1 {
+            let width = Self::extract_nat_value(&args[0]);
             return Ok(Type::Data {
                 type_name: "Type".to_string(),
                 constructor: "BitVec".to_string(),
-                args: vec![],
+                args: vec![width],
             });
         }
 
@@ -1800,6 +1814,77 @@ impl TypeInference {
             // No context builder - return fresh variable (for backwards compatibility)
             // This allows tests without context_builder to still run
             Ok(self.context.fresh_var())
+        }
+    }
+
+    /// Extract a NatValue from an expression (for BV width from literal arguments).
+    /// Returns Type::Nat if the expression is not a recognizable constant.
+    fn extract_nat_value(expr: &Expression) -> Type {
+        match expr {
+            Expression::Const(s) => {
+                if let Ok(n) = s.parse::<usize>() {
+                    Type::NatValue(n)
+                } else {
+                    Type::Nat
+                }
+            }
+            _ => Type::Nat,
+        }
+    }
+
+    /// Extract BitVec width from a sub-expression's inferred type.
+    /// If the expression is bvconst(v, w), we can directly extract w.
+    /// Otherwise returns Type::Nat (unknown width).
+    fn extract_bv_width(expr: &Expression) -> Type {
+        match expr {
+            Expression::Operation { name, args, .. } if name == "bvconst" && args.len() == 2 => {
+                Self::extract_nat_value(&args[1])
+            }
+            Expression::Operation { name, args, .. }
+                if matches!(name.as_str(), "bvzero" | "bvones" | "bvone") && args.len() == 1 =>
+            {
+                Self::extract_nat_value(&args[0])
+            }
+            Expression::Operation { name, args, .. }
+                if matches!(
+                    name.as_str(),
+                    "bvand"
+                        | "bvor"
+                        | "bvxor"
+                        | "bvadd"
+                        | "bvsub"
+                        | "bvmul"
+                        | "bvnot"
+                        | "bvneg"
+                        | "bvshl"
+                        | "bvlshr"
+                        | "bvashr"
+                        | "bvudiv"
+                        | "bvsdiv"
+                        | "bvurem"
+                ) && !args.is_empty() =>
+            {
+                Self::extract_bv_width(&args[0])
+            }
+            _ => Type::Nat,
+        }
+    }
+
+    /// Unify two BV widths. If both are concrete NatValues, they must match.
+    /// If either is unknown (Nat), take the other. If both unknown, return Nat.
+    fn unify_bv_widths(_op: &str, w1: &Type, w2: &Type) -> Type {
+        match (w1, w2) {
+            (Type::NatValue(a), Type::NatValue(b)) if a == b => Type::NatValue(*a),
+            (Type::NatValue(_a), Type::NatValue(_b)) => {
+                // Width mismatch — for now, propagate the first width.
+                // Full enforcement (type error) comes when we integrate with
+                // the main unification engine. Log for debugging.
+                eprintln!("[type] BV width mismatch in {}: {} vs {}", _op, _a, _b);
+                w1.clone()
+            }
+            (Type::NatValue(_), Type::Nat) => w1.clone(),
+            (Type::Nat, Type::NatValue(_)) => w2.clone(),
+            _ => Type::Nat,
         }
     }
 

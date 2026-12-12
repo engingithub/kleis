@@ -1,0 +1,535 @@
+// =============================================================================
+// KDP Trade Book Template
+// =============================================================================
+//
+// A 6x9 trade book template for Amazon Kindle Direct Publishing.
+// Supports two output formats from a single manuscript:
+//
+//   Print6x9  — 6x9 paperback PDF with KDP-compliant margins, running
+//               headers, page numbers, and full front/back matter
+//   KindlePDF — 6x9 Print Replica PDF for Kindle eBook (no headers,
+//               no page numbers, minimal front matter)
+//
+// Typography:
+//   - Libertinus Serif 11pt body text
+//   - No section numbers (popular science style)
+//   - Part divider pages with ornamental spacing
+//   - VERIFIED boxes for formal results
+//   - "What exactly have we shown?" summary boxes
+//   - Pull quotes and epigraphs
+//
+// KDP Paperback Specs (6x9, 301-500 pages):
+//   - Page size: exactly 6in x 9in (432 x 648 pt)
+//   - Inside (gutter) margin: min 0.625in (we use 0.75in)
+//   - Outside margin: min 0.25in (we use 0.65in)
+//   - Top margin: min 0.25in (we use 0.75in)
+//   - Bottom margin: min 0.25in (we use 0.85in)
+//   - Fonts embedded, images 300 DPI, even page count
+//   - Black ink on cream paper
+//
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// =============================================================================
+// Template Metadata
+// =============================================================================
+
+define template_name = "KDP Trade Book"
+define template_version = "1.0"
+define template_source = "https://kdp.amazon.com"
+define template_type = "book"
+
+// =============================================================================
+// Format ADT
+// =============================================================================
+
+data BookFormat = Print6x9 | KindlePDF
+
+// =============================================================================
+// Document Element Types
+// =============================================================================
+
+data BookElement =
+    PartDivider(String, String)              // part_number, part_title
+  | BookChapter(String, String)              // title, body_text
+  | BookConclusion(String, String)           // title, body_text
+  | BookVerifiedBox(String, String)          // kleis_code, result_label
+  | BookShownBox(String)                     // summary_text
+  | BookEpigraph(String, String)             // quote_text, attribution
+  | BookPullQuote(String)                    // text
+  | BookFigure(String, String, String)       // label, caption, typst_code
+
+data TradeBook = TradeBook(
+    String,      // title
+    String,      // subtitle
+    String,      // author
+    String,      // year
+    String,      // dedication (empty if none)
+    String,      // epigraph_text (empty if none)
+    String,      // epigraph_attribution (empty if none)
+    List         // elements (List of BookElement)
+)
+
+// =============================================================================
+// Document Construction
+// =============================================================================
+
+define trade_book(title, subtitle, author, year, dedication, epigraph, epigraph_attr, elements) =
+    TradeBook(title, subtitle, author, year, dedication, epigraph, epigraph_attr, elements)
+
+define trade_book_simple(title, subtitle, author, year, elements) =
+    TradeBook(title, subtitle, author, year, "", "", "", elements)
+
+// =============================================================================
+// Validation
+// =============================================================================
+
+define valid_trade_book(book) = match book {
+    TradeBook(title, subtitle, author, year, ded, ep, ep_attr, elements) =>
+        if eq(strlen(title), 0) then false
+        else if eq(strlen(author), 0) then false
+        else if eq(length(elements), 0) then false
+        else true
+}
+
+// =============================================================================
+// Typst Page Setup — Print 6x9 (KDP Paperback)
+// =============================================================================
+//
+// Margins for 301-500 page range. Running headers show chapter title
+// on verso (left) pages and book title on recto (right) pages.
+// Page numbers at bottom outside corner.
+
+define typst_print_page_setup(book_title) =
+    concat(
+    concat(
+"#set page(
+  width: 6in,
+  height: 9in,
+  margin: (
+    inside: 0.75in,
+    outside: 0.65in,
+    top: 0.75in,
+    bottom: 0.85in,
+  ),
+  numbering: \"1\",
+  number-align: bottom + end,
+  header: context {
+    let pg = counter(page).get().first()
+    if pg > 6 [
+      #set text(size: 8pt, style: \"italic\", fill: luma(120))
+      #if calc.odd(pg) [
+        #h(1fr) ",
+    book_title),
+"
+      ] else [
+        #{ let hdgs = query(heading.where(level: 1).before(here()))
+           if hdgs.len() > 0 { hdgs.last().body } } #h(1fr)
+      ]
+      #v(-3pt)
+      #line(length: 100%, stroke: 0.3pt + luma(180))
+    ]
+  },
+)
+")
+
+// =============================================================================
+// Typst Page Setup — Kindle PDF (Print Replica)
+// =============================================================================
+//
+// Same 6x9 page for Print Replica display. No running headers or page
+// numbers — Kindle handles navigation. Relaxed margins.
+
+define typst_kindle_page_setup =
+"#set page(
+  width: 6in,
+  height: 9in,
+  margin: (
+    top: 0.5in,
+    bottom: 0.5in,
+    left: 0.5in,
+    right: 0.5in,
+  ),
+)
+"
+
+// =============================================================================
+// Shared Typst Styling
+// =============================================================================
+
+define typst_book_text_setup =
+"#set text(
+  font: \"Libertinus Serif\",
+  size: 11pt,
+  lang: \"en\",
+  ligatures: true,
+)
+"
+
+define typst_book_paragraph_setup =
+"#set par(
+  justify: true,
+  leading: 0.72em,
+  first-line-indent: 1.5em,
+)
+"
+
+define typst_book_heading_setup =
+"#set heading(numbering: none)
+
+#show heading.where(level: 1): it => {
+  pagebreak(weak: true)
+  v(2.5in)
+  align(center)[
+    #text(size: 18pt, weight: \"regular\", tracking: 0.05em)[#upper(it.body)]
+  ]
+  v(1.5em)
+  par(text(size: 0pt, \"\"))
+}
+
+#show heading.where(level: 2): it => {
+  v(1.8em)
+  text(size: 12pt, weight: \"bold\")[#it.body]
+  v(0.8em)
+  par(text(size: 0pt, \"\"))
+}
+
+#show heading.where(level: 3): it => {
+  v(1.2em)
+  text(size: 11pt, weight: \"bold\", style: \"italic\")[#it.body]
+  v(0.6em)
+  par(text(size: 0pt, \"\"))
+}
+"
+
+define typst_book_link_setup =
+"#show link: it => text(fill: luma(40))[#underline(offset: 2pt)[#it]]
+"
+
+// =============================================================================
+// Special Element Functions (VERIFIED box, Shown box, etc.)
+// =============================================================================
+
+define typst_book_verified_box =
+"#let verified-box(code, result) = {
+  v(1em)
+  rect(
+    width: 100%,
+    inset: 12pt,
+    radius: 2pt,
+    stroke: 0.5pt + luma(140),
+    fill: luma(248),
+  )[
+    #set text(size: 9pt, font: \"Fira Code\")
+    #set par(first-line-indent: 0em, leading: 0.55em)
+    #code
+    #v(4pt)
+    #line(length: 100%, stroke: 0.3pt + luma(200))
+    #v(4pt)
+    #set text(size: 9pt, font: \"Libertinus Serif\", weight: \"bold\")
+    #smallcaps[#result]
+  ]
+  v(1em)
+}
+"
+
+define typst_book_shown_box =
+"#let shown-box(body) = {
+  v(1em)
+  rect(
+    width: 100%,
+    inset: 14pt,
+    radius: 2pt,
+    stroke: 0.8pt + luma(100),
+  )[
+    #set par(first-line-indent: 0em)
+    #text(size: 10pt, weight: \"bold\", tracking: 0.05em)[WHAT EXACTLY HAVE WE SHOWN?]
+    #v(6pt)
+    #text(size: 10pt)[#body]
+  ]
+  v(1em)
+}
+"
+
+define typst_book_epigraph_fn =
+"#let book-epigraph(body, attribution) = {
+  v(0.5em)
+  pad(left: 2em, right: 2em)[
+    #set par(first-line-indent: 0em)
+    #text(size: 10pt, style: \"italic\")[#body]
+    #v(0.3em)
+    #align(right)[#text(size: 9pt)[\u{2014} #attribution]]
+  ]
+  v(1.5em)
+}
+"
+
+define typst_book_pullquote_fn =
+"#let book-pullquote(body) = {
+  v(1.2em)
+  pad(left: 1.5em, right: 1.5em)[
+    #align(center)[
+      #text(size: 13pt, style: \"italic\")[#body]
+    ]
+  ]
+  v(1.2em)
+}
+"
+
+define typst_book_section_break =
+"#let section-break() = {
+  v(1.5em)
+  align(center)[
+    #text(size: 10pt, tracking: 0.5em)[\\*\\ \\ \\ \\*\\ \\ \\ \\*]
+  ]
+  v(1.5em)
+  par(text(size: 0pt, \"\"))
+}
+"
+
+define typst_book_part_divider_fn =
+"#let part-divider(number, title) = {
+  pagebreak()
+  v(3in)
+  align(center)[
+    #text(size: 12pt, tracking: 0.2em, fill: luma(100))[#upper(number)]
+    #v(0.8em)
+    #text(size: 18pt, weight: \"regular\", tracking: 0.1em)[#upper(title)]
+  ]
+  pagebreak()
+}
+"
+
+// =============================================================================
+// Preamble Assembly
+// =============================================================================
+
+define typst_book_shared_preamble =
+    concat(typst_book_text_setup,
+    concat(typst_book_paragraph_setup,
+    concat(typst_book_heading_setup,
+    concat(typst_book_link_setup,
+    concat(typst_book_verified_box,
+    concat(typst_book_shown_box,
+    concat(typst_book_epigraph_fn,
+    concat(typst_book_pullquote_fn,
+    concat(typst_book_section_break,
+    typst_book_part_divider_fn)))))))))
+
+define typst_book_preamble(fmt, title) = match fmt {
+    Print6x9 =>
+        concat(typst_print_page_setup(title), typst_book_shared_preamble)
+  | KindlePDF =>
+        concat(typst_kindle_page_setup, typst_book_shared_preamble)
+}
+
+// =============================================================================
+// Front Matter — Print Edition
+// =============================================================================
+
+define typst_half_title(title) =
+    concat(concat(
+    "#v(3.5in)\n#align(center)[\n  #text(size: 16pt, tracking: 0.05em)[",
+    title),
+    "]\n]\n#pagebreak()\n#pagebreak()\n")
+
+define typst_title_page(title, subtitle, author) =
+    concat(
+    concat(
+    concat(
+    concat(
+    concat(
+    "#v(2.5in)\n#align(center)[\n  #text(size: 22pt, weight: \"bold\", tracking: 0.04em)[",
+    title),
+    "]\n  #v(0.6em)\n  #text(size: 13pt, style: \"italic\")["),
+    subtitle),
+    "]\n  #v(2em)\n  #text(size: 12pt, tracking: 0.1em)[#upper["),
+    concat(author, "]]\n]\n#pagebreak()\n"))
+
+define typst_copyright_page(author, year) =
+    concat(
+    concat(
+    concat(
+    concat(
+    "#v(1fr)\n#set text(size: 9pt)\n#set par(first-line-indent: 0em)\nCopyright \\u{00A9} ",
+    year),
+    " "),
+    author),
+    "\n\nAll rights reserved.\n\n#pagebreak()\n")
+
+define typst_dedication_page(text) =
+    if eq(strlen(text), 0) then ""
+    else concat(
+    concat(
+    "#v(3in)\n#align(center)[\n  #text(size: 11pt, style: \"italic\")[",
+    text),
+    "]\n]\n#pagebreak()\n")
+
+define typst_book_epigraph_page(text, attribution) =
+    if eq(strlen(text), 0) then ""
+    else concat(
+    concat(
+    concat(
+    "#v(3in)\n#pad(left: 1.5in, right: 1in)[\n  #set par(first-line-indent: 0em)\n  #text(size: 10.5pt, style: \"italic\")[",
+    text),
+    "]\n  #v(0.4em)\n  #align(right)[#text(size: 9pt)[\\u{2014} "),
+    concat(attribution, "]]\n]\n#pagebreak()\n"))
+
+define typst_toc =
+"#v(2in)
+#align(center)[
+  #text(size: 14pt, tracking: 0.15em)[CONTENTS]
+]
+#v(1.5em)
+#outline(title: none, indent: 1.5em, depth: 1)
+#pagebreak()
+"
+
+// =============================================================================
+// Front Matter — Kindle Edition (minimal)
+// =============================================================================
+
+define typst_kindle_title_page(title, subtitle, author) =
+    concat(
+    concat(
+    concat(
+    concat(
+    "#v(2in)\n#align(center)[\n  #text(size: 20pt, weight: \"bold\")[",
+    title),
+    "]\n  #v(0.5em)\n  #text(size: 12pt, style: \"italic\")["),
+    subtitle),
+    concat("]\n  #v(1.5em)\n  #text(size: 11pt)[", concat(author, "]\n]\n#pagebreak()\n")))
+
+define typst_kindle_copyright(author, year) =
+    concat(
+    concat(
+    concat(
+    concat(
+    "#set text(size: 9pt)\n#set par(first-line-indent: 0em)\nCopyright \\u{00A9} ",
+    year),
+    " "),
+    author),
+    "\n\nAll rights reserved.\n\n#pagebreak()\n")
+
+define typst_kindle_toc =
+"#outline(title: [Contents], indent: 1.5em, depth: 1)
+#pagebreak()
+"
+
+// =============================================================================
+// Front Matter Assembly
+// =============================================================================
+
+define compile_front_matter(book, fmt) = match book {
+    TradeBook(title, subtitle, author, year, ded, ep, ep_attr, elements) =>
+        match fmt {
+            Print6x9 =>
+                concat(typst_half_title(title),
+                concat(typst_title_page(title, subtitle, author),
+                concat(typst_copyright_page(author, year),
+                concat(typst_dedication_page(ded),
+                concat(typst_book_epigraph_page(ep, ep_attr),
+                typst_toc)))))
+          | KindlePDF =>
+                concat(typst_kindle_title_page(title, subtitle, author),
+                concat(typst_kindle_copyright(author, year),
+                typst_kindle_toc))
+        }
+}
+
+// =============================================================================
+// Element Compilation
+// =============================================================================
+
+define compile_book_element(elem) = match elem {
+    PartDivider(number, title) =>
+        concat(concat(concat("#part-divider[", number), concat("][", title)), "]")
+  | BookChapter(title, body) =>
+        concat(concat(concat("= ", title), "\n\n"), body)
+  | BookConclusion(title, body) =>
+        concat(concat(concat("= ", title), "\n\n"), body)
+  | BookVerifiedBox(code, result) =>
+        concat(concat(concat("#verified-box[\n", code), concat("\n][\n", result)), "\n]")
+  | BookShownBox(summary) =>
+        concat(concat("#shown-box[\n", summary), "\n]")
+  | BookEpigraph(text, attribution) =>
+        concat(concat(concat(concat("#book-epigraph[", text), "]["), attribution), "]")
+  | BookPullQuote(text) =>
+        concat(concat("#book-pullquote[", text), "]")
+  | BookFigure(label, caption, code) =>
+        concat(concat(concat("#figure(\n  ", code), ",\n  caption: ["),
+        concat(concat(caption, "]\n) <"), concat(label, ">")))
+}
+
+define compile_book_elements_acc(xs, acc) =
+    if eq(length(xs), 0) then acc
+    else
+        let elem_typst = compile_book_element(head(xs)) in
+        let new_acc = if eq(strlen(acc), 0) then elem_typst
+                      else concat(concat(acc, "\n\n"), elem_typst) in
+        compile_book_elements_acc(tail(xs), new_acc)
+
+define compile_book_elements(xs) = compile_book_elements_acc(xs, "")
+
+// =============================================================================
+// Main Compilation Function
+// =============================================================================
+
+define compile_trade_book(book, fmt) = match book {
+    TradeBook(title, subtitle, author, year, ded, ep, ep_attr, elements) =>
+        let preamble = typst_book_preamble(fmt, title) in
+        let front = compile_front_matter(book, fmt) in
+        let body = compile_book_elements(elements) in
+        concat(preamble,
+        concat("\n\n",
+        concat(front,
+        concat("\n\n", body))))
+}
+
+// =============================================================================
+// Examples
+// =============================================================================
+
+example "test_trade_book_validation" {
+    let book = trade_book_simple(
+        "Sample Book",
+        "A Subtitle",
+        "Jane Doe",
+        "2026",
+        Cons(BookChapter("Introduction", "This is the introduction."), Nil)
+    ) in
+    assert(valid_trade_book(book) = true)
+    out("Trade book validation works")
+}
+
+example "test_trade_book_print_compile" {
+    let book = trade_book(
+        "Sample Book",
+        "A Subtitle",
+        "Jane Doe",
+        "2026",
+        "For my family",
+        "The universe is made of stories, not atoms.",
+        "Muriel Rukeyser",
+        Cons(PartDivider("Part I", "The Beginning"),
+        Cons(BookChapter("First Steps", "The journey begins here."),
+        Cons(BookVerifiedBox("assert(1 + 1 = 2)", "VERIFIED"),
+        Cons(BookShownBox("We showed that one plus one equals two."),
+        Nil))))
+    ) in
+    let typst = compile_trade_book(book, Print6x9) in
+    out(typst)
+}
+
+example "test_trade_book_kindle_compile" {
+    let book = trade_book_simple(
+        "Sample Book",
+        "A Subtitle",
+        "Jane Doe",
+        "2026",
+        Cons(BookChapter("Introduction", "This is the introduction."), Nil)
+    ) in
+    let typst = compile_trade_book(book, KindlePDF) in
+    out(typst)
+}

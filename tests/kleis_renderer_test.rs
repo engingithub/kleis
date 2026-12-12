@@ -1,7 +1,7 @@
 //! Tests for the Kleis syntax renderer
 //!
 //! Verifies that RenderTarget::Kleis produces valid Kleis syntax
-//! conforming to the grammar in docs/grammar/kleis_grammar_v05.ebnf
+//! conforming to the grammar in docs/grammar/kleis_grammar_v100.ebnf
 
 use kleis::ast::Expression;
 use kleis::render::{RenderTarget, build_default_context, render_expression};

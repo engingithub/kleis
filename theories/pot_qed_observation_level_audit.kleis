@@ -1,0 +1,781 @@
+// =============================================================================
+// QED-SPIN-3: POT OBSERVATION-LEVEL AUDIT
+// =============================================================================
+//
+// TARGET
+// ------
+// Trace the information path
+//
+//   kappa -> P_kappa -> K_{P_kappa} -> Q_obs(K_{P_kappa})
+//
+// and decide whether the presently earned POT observation map preserves the
+// Clifford-valued component that identifies kappa.
+//
+// QED-SPIN-2 established the conditional operator-level theorem: at fixed
+// gamma, connection, and electromagnetic background, with F != 0 on the full
+// faithful Dirac bundle, equality of the complete second-order operators
+// forces equality of kappa.  QED-SPIN-3 asks whether POT observes enough of
+// those operators for that implication to survive projection.
+//
+// INFORMATION HIERARCHY
+// ---------------------
+//
+//   full off-diagonal bundle kernel
+//       > canonical pair (nabla^kappa, E_kappa)
+//       > untraced coincidence coefficients
+//       > traced/scalar coefficients
+//       > normalized observable numbers.
+//
+// Each arrow can acquire a nontrivial kernel.  The relevant criterion is:
+//
+//   Delta K := K_{kappa1} - K_{kappa2}
+//
+//   Delta K in ker(Q_obs)  <=>  the two distinct realizations are
+//                               observationally equivalent.
+//
+// CORPUS AUDIT: ACTUAL MAPS CURRENTLY CALLED Q
+// ------------------------------------------------
+// [A] Full Green-kernel inverse
+//   The Clifford-forcing paper uses a full two-sided spinorial Green kernel in
+//   D G = G D = id and invokes uniqueness of Green operators.  If that entire
+//   operator-valued object is retained, D (hence Phi) is identifiable.  This
+//   is not yet a theorem about a reduced observable Q_obs.
+//
+// [B] Riesz/Hadamard coincidence extraction Q_Delta / pi_n
+//   The Riesz-dynamics paper defines canonical coefficient extraction only on
+//   a specific transported second-order residual.  It selects a normalized
+//   smooth scalar channel and the Riesz Coincidence Lemma annihilates a
+//   derivative-Riesz covector channel.  It is not a general projection on
+//   bispinor kernels and no theorem states that it preserves sigma.F or the
+//   kappa-dependent canonical connection.
+//
+// [C] Scalar normally-hyperbolic Hadamard recovery
+//   The action-from-projection paper states that full local V_0,V_1 data
+//   determine a scalar normally hyperbolic P.  It explicitly leaves the
+//   first-order fermionic problem open.  Transferring this result to spinorial
+//   endomorphisms would be an extra premise.
+//
+// [D] QED on-shell observable projection
+//   qed_projection.kleis defines Q_QED = I-E_0 on the Ward-reduced scalar
+//   vacuum-polarization form factor pi(q^2).  Its kernel is the constant local
+//   transverse counterterm direction.  This Q receives a Scalar, not a
+//   bundle-valued Hadamard kernel or End(S)-valued coefficient.  It therefore
+//   cannot presently establish Pauli observability.
+//
+// [E] Abstract K-Q framework
+//   pot_abstract_kq_framework.kleis types Q abstractly as
+//   FormalExpr -> Observable and classifies ker(Q), including active, inert,
+//   redistributive, and migratory sectors.  It provides no spinorial domain,
+//   Clifford-component rule, or faithfulness theorem for the present Delta K.
+//
+// [F] Lower-order stability audit
+//   pot_virtual_work_stability.kleis contains the exact typing warning needed
+//   here: Q on sections and a hypothetical Q on End(E) are independent.  It
+//   also records that causal support is blind to lower-order deformations,
+//   while spectral/resolvent predicates can be sensitive.  Consequently no
+//   already-earned generic Q can be silently applied to Phi or E_kappa.
+//
+// [G] Trace/scalar projections
+//   The Yang-Mills and renormalization papers use traces, heat traces, scalar
+//   coefficients, or normalized finite parts as observables.  Such maps can
+//   annihilate Clifford-odd or traceless components.  Their success in their
+//   declared domains does not prove faithfulness on the Pauli witness.
+//
+// AUDIT RESULT
+// ------------
+// The current corpus does NOT define a single typed map
+//
+//   Q_obs : bundle-valued spinorial Hadamard kernel -> observable
+//
+// together with a theorem that its kernel excludes the kappa-carrying
+// Clifford component.  Nor does it prove that the component is killed.
+// Both a faithful completion and a blind completion are compatible with the
+// presently earned observation architecture.
+//
+// Thus the obstruction has moved from operator algebra to observation-map
+// typing/faithfulness:
+//
+//   POT_current !=> [ Q(K_k1)=Q(K_k2) -> k1=k2 ]
+//   POT_current !=> [ distinct kappa differences lie in ker(Q) ].
+//
+// This is a negative completeness result, not evidence that kappa is actually
+// unobservable.
+//
+// SEVEN-THEORY CHAIN INTERFACE AUDIT
+// ----------------------------------
+// This is an audit of interfaces, not an eighth formal experiment.
+//
+// GLOBAL MECHANIZATION BOUNDARY
+// Each QED file imports only stdlib/prelude.kleis.  The files do not import one
+// another, share a common typed ontology, or prove a single composed theorem.
+// They are seven independently checked models whose interfaces are justified
+// by documented mathematical identifications.  The eventual paper may call
+// the sequence machine-audited, but not one end-to-end machine proof.
+//
+// INTERFACE 1: ACT-0 -> OP-0
+// Domain/codomain:
+//   ActionTerm -> OperatorAction (Euler/field-equation behavior).
+// Bridge assumption:
+//   the representative action term has the stated variational derivative and
+//   linearity properties. OP-0 reasserts ACT-0 admissibility through the
+//   predicate act0_admissible; it does not import ACT-0.
+// Equivalence:
+//   action densities are intended modulo declared total derivatives/boundary
+//   conditions, but that quotient is not globally typed across the two files.
+// Positive result:
+//   strict total-field linearity removes the nonlinear tower, four-fermion,
+//   and Pauli candidates.
+// Countermodel/obstruction:
+//   it also removes the minimal QED interaction. Sectorwise linearity restores
+//   minimal coupling but leaves Pauli.
+// Provenance direction:
+//   OP premises are downstream variational facts; none are used in ACT-0.
+//
+// INTERFACE 2: OP-0 -> KER-0
+// Domain/codomain:
+//   sectorwise-linear fermion/gauge equations -> transporter-jet consumption.
+// Bridge assumption:
+//   minimal coupling consumes connection data and Pauli coupling consumes
+//   curvature data. OperatorAction and JetTerm are separately typed.
+// Equivalence:
+//   fields/background sectors are held fixed during the linearity test.
+// Positive result:
+//   connection is first-jet data; curvature is second-loop/path data.
+// Countermodel/obstruction:
+//   both first-jet-only and curvature-permissive consumption rules are
+//   compatible with the earned transporter corpus.
+// Provenance direction:
+//   KER-0 does not assume the later Phi or Hadamard conclusions.
+//
+// INTERFACE 3: KER-0 -> SPIN-0
+// Domain/codomain:
+//   available transporter data -> components of D = A^mu nabla_mu + Phi.
+// Bridge assumption:
+//   data availability is separated from permission to enter Phi.
+// Equivalence:
+//   the principal symbol is fixed up to the sign documented in the Clifford
+//   paper; lower-order completions are compared at fixed symbol/connection law.
+// Positive result:
+//   symbol, connection law, and curvature have audited provenance.
+// Countermodel/obstruction:
+//   mass-only, free-Pauli, and kernel-fixed-Pauli completions all remain
+//   compatible because no Phi extraction arrow has been earned.
+//
+// INTERFACE 4: SPIN-0 -> SPIN-1
+// Domain/codomain:
+//   first-order D -> a normally hyperbolic composition P -> Hadamard data.
+// Bridge assumption:
+//   one must first specify which spinorial composition produces P. The scalar
+//   Hadamard reconstruction theorem is an analytic template, not an already
+//   completed spinorial POT pipeline.
+// Equivalence:
+//   equality of P is weaker than equality of arbitrary first-order factors.
+// Positive result:
+//   complete Hadamard data can identify P once P is supplied.
+// Countermodel/obstruction:
+//   complementary factorization can lose mass sign, proving that generic
+//   factor recovery is not automatic.
+// Provenance warning:
+//   this countermodel must not be transferred to a fixed Pauli family without
+//   calculating that family.
+//
+// INTERFACE 5: SPIN-1 -> SPIN-2
+// Domain/codomain:
+//   general factorization ambiguity -> fixed Pauli ansatz k -> P_k.
+// Bridge assumptions:
+//   fixed gamma, nabla, F, full faithful four-dimensional Dirac bundle, a
+//   specified composition, and the externally sourced Clifford/Weitzenbock
+//   formulas. Kleis checks the scalar witness implication, not those analytic
+//   identities themselves.
+// Equivalence:
+//   SPIN-2 first uses exact equality of complete differential operators or
+//   canonical pairs; gauge/bundle quotients require separate treatment.
+// Positive result:
+//   for F != 0 the k-dependent canonical-connection witness makes the literal
+//   square, and conditionally the complementary product, injective in k.
+// Countermodel/obstruction:
+//   F = 0; further traced, chiral, or scalarized observations can be weaker.
+// Compatibility:
+//   specialized injectivity does not contradict SPIN-1 generic noninjectivity.
+//
+// INTERFACE 6: SPIN-2 -> SPIN-3
+// Domain/codomain:
+//   exact P_k -> full bundle Green/Hadamard kernel -> observable quotient.
+// Bridge assumptions:
+//   a full Green inverse retains P, but a physical Q_obs must be separately
+//   typed and its action on the Pauli witness computed.
+// Equivalence:
+//   operator equality, kernel equality, coincidence-coefficient equality,
+//   trace equality, and equality of normalized predictions are distinct.
+// Positive result:
+//   c_obs != 0 makes the projected Pauli family injective.
+// Countermodel/obstruction:
+//   c_obs = 0 puts every Pauli difference in ker(Q_obs).
+// Corpus result:
+//   current POT selects neither completion because the spinorial Q_obs domain
+//   and faithfulness theorem are missing.
+//
+// EQUIVALENCE-RELATION AUDIT
+// --------------------------
+// The chain uses several noninterchangeable quotients:
+//   A: total derivatives, boundary terms, and possible field redefinitions;
+//   D: bundle conjugacy / fixed principal-symbol realization;
+//   P: exact operator equality or an explicitly allowed gauge conjugacy;
+//   K: equality of full Green kernels or selected local coefficient data;
+//   O: equality after Q_obs, including normalization/renormalization choices.
+// No file proves these quotients coincide. The paper must decorate each
+// equivalence symbol rather than using one unqualified "~" throughout.
+//
+// CIRCULARITY / TEMPORAL-PROVENANCE AUDIT
+// ---------------------------------------
+// No downstream selection premise is imported upstream:
+//   - ACT-0 has no cutoff, renormalizability, or operator-provenance premise.
+//   - OP-0 does not assume first-jet minimality.
+//   - KER-0 does not assume a preferred Phi.
+//   - SPIN-0 does not assume a preferred factorization or k.
+//   - SPIN-1 does not assume Pauli-family injectivity.
+//   - SPIN-2 does not assume Q_obs faithfulness.
+//   - SPIN-3 parameterizes, rather than selects, c_obs.
+// Hence the seven negative/conditional results preserve their intended
+// epistemic order.
+//
+// CHAIN-LEVEL VERDICT
+// -------------------
+// The chain is logically coherent as seven independent formal experiments.
+// Its strongest defensible conclusion is not "POT derives QED" but:
+//
+//   the current POT constraints progressively reduce an action family and
+//   localize the remaining Pauli-identification question to the faithfulness
+//   of a not-yet-typed spinorial observable projection.
+//
+// Before an end-to-end theorem can be claimed, the project needs either:
+//   (i) a shared typed interface theory connecting all seven domains, or
+//   (ii) explicit analytic bridge lemmas in the paper, each carrying its own
+//        assumptions and equivalence relation.
+//
+// =============================================================================
+// RESEARCH PROVENANCE AUDIT: THE SEVEN EXPERIMENTS
+// =============================================================================
+//
+// FREEZE DECLARATION
+// ------------------
+// The experimental QED chain ends with QED-SPIN-3.  The unresolved typed map
+//
+//   Q_obs : K_spin -> O
+//
+// is the terminal result of this investigation, not an invitation to invent a
+// QED-SPIN-4 merely to obtain QED.  Defining and proving faithfulness of that
+// map belongs to a future stage of POT.
+//
+// EPISTEMIC TYPE OF THE RESULT
+// ----------------------------
+// The chain is:
+//
+//   a machine-audited chain of seven formally independent models connected
+//   by explicit analytic bridges.
+//
+// It is neither a loose sequence of calculations nor one end-to-end
+// mechanized theorem.  "Machine-audited" means that the stated consequences
+// of each model's explicit premises were checked independently.  It does not
+// mean that Kleis proved the analytic bridges, imported differential geometry,
+// or empirical applicability of the models.
+//
+// PROVENANCE LABELS
+// -----------------
+// [A] POT-DERIVED
+//     Established in the pre-existing POT paper/theory corpus, subject to the
+//     scope and assumptions of that source.
+//
+// [B] KLEIS-VERIFIED IN ONE OF THE SEVEN MODELS
+//     Z3/Kleis checks the logical consequence after the model's premises are
+//     stated.  This label never upgrades a premise into an analytic proof.
+//
+// [C] ANALYTIC BRIDGE
+//     An ordinary mathematical calculation or argument connecting separately
+//     typed models.  It may be proved in an existing POT paper or documented
+//     for proof in the prospective paper, but is not imported/mechanized by
+//     the neighboring Kleis files.
+//
+// [D] IMPORTED MATHEMATICS
+//     Standard external results: variational calculus, Clifford identities,
+//     Green-operator uniqueness, generalized Lichnerowicz/Weitzenbock
+//     decomposition, Hadamard recursion, heat-kernel coefficient formulas.
+//
+// [E] OPEN
+//     Not currently proved or defined at the strength needed by the chain.
+//
+// CLAIM-BY-CLAIM LEDGER
+// ---------------------
+//
+// R0. Earned starting vocabulary
+// Claim: Lorentzian metric/causal structure, U(1) connection and curvature,
+// spinor/Clifford principal-symbol structure, and covariant differentiation
+// are available as the vocabulary of the action audit.
+// Provenance: [A] with [D] mathematical interpretation.
+// Limitation: availability is not a theorem that every possible contraction
+// or action term is dynamically selected.
+//
+// R1. ACT-0 candidate admissibility
+// Claim: local, real, Lorentz-scalar, U(1)-invariant expressions built from the
+// earned vocabulary form the deliberately weak baseline class.
+// Provenance: definition/experimental premise [B], motivated by [A].
+// Limitation: completeness of any enumerated finite list is not claimed.
+//
+// R2. Infinite nonlinear-electrodynamics obstruction
+// Claim: (F_{mu nu}F^{mu nu})^n survives ACT-0 for every n >= 1, so no finite
+// mass-dimension basis follows from the baseline constraints.
+// Provenance: locality/invariance/dimension facts [D]; quantified consequence
+// [B] in QED-ACT-0.
+// Status: established conditionally on R1; no cutoff is imported.
+//
+// R3. Pauli, four-fermion, and F dual F survival
+// Claim: these terms survive the weak ACT-0 filters (with boundary/topological
+// qualifications for F dual F).
+// Provenance: invariant/variational facts [D/C]; classification [B].
+// Limitation: survival means "not eliminated," not "generated by POT."
+//
+// R4. Action -> Euler/operator behavior
+// Claim: each representative has the linearity/nonlinearity properties used
+// by OP-0 after variation.
+// Provenance: variational calculation [C/D]; logical classification [B].
+// Mechanization boundary: ActionTerm and OperatorAction are not one imported
+// type, so the variational map itself is not verified end-to-end.
+//
+// R5. Strict total-field linearity obstruction
+// Claim: strict linearity eliminates the nonlinear tower, four-fermion, and
+// Pauli terms, but also eliminates the minimal QED interaction.
+// Provenance: premises from R4 [C/D]; consequences [B] in QED-OP-0.
+// Result type: negative selection theorem inside the OP-0 model.
+//
+// R6. Sectorwise linearity classification
+// Claim: holding the other sector fixed retains minimal QED and Pauli while
+// excluding the tested nonlinear tower and four-fermion term.
+// Provenance: sectorwise variational facts [C/D]; consequence [B].
+// Limitation: sectorwise linearity is tested, not asserted as an earned
+// universal POT axiom.
+//
+// R7. Transporter jet provenance
+// Claim: connection transformation data arise at first transporter jet;
+// curvature arises through second-order loop/path or commutator data.
+// Provenance: existing kernel-gauge POT results [A], based on standard bundle
+// geometry [D]; filtration consequences [B] in QED-KER-0.
+//
+// R8. Jet consumption nonselection
+// Claim: the existing corpus is compatible with both first-jet-only fermionic
+// consumption and curvature-permissive consumption.
+// Provenance: corpus absence/completion audit [A/C]; compatibility result [B].
+// Limitation: the completions are countermodels to selection, not constructed
+// physical kernels.
+//
+// R9. Principal symbol versus Phi
+// Claim: POT's Clifford result identifies the first-order principal symbol,
+// while the complete zeroth-order endomorphism Phi remains unspecified.
+// Provenance: Clifford-forcing result [A], representation/Green mathematics
+// [D], scope audit and completion compatibility [B] in QED-SPIN-0.
+//
+// R10. Curvature availability does not imply entry into Phi
+// Claim: reconstructing F does not decide whether Phi contains sigma.F or fix
+// its coefficient.
+// Provenance: logical distinction [C]; three compatible completions [B].
+// Status: negative completeness result, not proof that Pauli is absent/present.
+//
+// R11. Spinorial composition P must be specified
+// Claim: D^2, a complementary product, and D^dagger D are different maps with
+// different first-order coefficients and identification behavior.
+// Provenance: direct differential-operator algebra [C/D]; distinction audited
+// in QED-SPIN-1/2 [B].
+//
+// R12. Hadamard data identify the supplied second-order operator P
+// Claim: complete local Hadamard data determine the canonical coefficients of
+// a normally hyperbolic P in the class covered by the cited reconstruction.
+// Provenance: scalar POT action paper [A] and external Hadamard theory [D].
+// Limitation: extension to a complete spinorial POT pipeline is [E].
+//
+// R13. Generic factorization noninjectivity
+// Claim: second-order data need not identify an arbitrary first-order factor;
+// complementary mass factorizations provide a sign-loss witness.
+// Provenance: factorization algebra [C/D]; abstract countermodel [B] in
+// QED-SPIN-1.
+// Limitation: this generic witness does not decide the restricted Pauli family.
+//
+// R14. Generalized Weitzenbock decomposition for D = L + Phi
+// Claim: the square has first-order coefficient {gamma,Phi}, a unique shifted
+// canonical connection, and the documented endomorphism E_Phi.
+// Provenance: generalized Lichnerowicz/Weitzenbock mathematics [D] plus direct
+// expansion [C]. Kleis does not prove the differential-geometric formula.
+//
+// R15. Four-dimensional Pauli witness
+// Claim: for M = sigma.F on the full faithful Dirac bundle,
+// {gamma_rho,M} is dual to (*F)_{rho lambda} gamma^lambda gamma_5 and vanishes
+// for all rho iff F = 0 (up to documented conventions).
+// Provenance: Clifford algebra [D/C].
+// Mechanization boundary: QED-SPIN-2 represents this by an external scalar
+// witness; the Clifford identity itself is not derived in Kleis.
+//
+// R16. Conditional Pauli-family injectivity
+// Claim: at fixed gamma, nabla, F != 0, full Dirac bundle, and specified
+// literal-square construction, equality P_{k1}=P_{k2} forces k1=k2.
+// Provenance: R14-R15 [C/D]; scalar nonzero-witness implication [B] in
+// QED-SPIN-2.
+// Result type: conditional theorem, not unconditional POT prediction.
+//
+// R17. Exceptional-background/quotient qualifications
+// Claim: F=0 destroys identification; null/covariantly constant backgrounds
+// can erase scalar/derivative signals without necessarily erasing the full
+// Clifford coefficient; chiral or traced quotients may introduce degeneracy.
+// Provenance: Clifford/field analysis [C/D], conditional branches [B].
+// Full classification of every exceptional orbit is [E].
+//
+// R18. Full Green kernel versus reduced kernel data
+// Claim: a full two-sided Green inverse determines its operator, whereas
+// selected coincidence coefficients, traces, spectra, or normalized numbers
+// can contain strictly less information.
+// Provenance: Green uniqueness [A/D]; information hierarchy audit [B/C].
+// Limitation: numerical ordering in SPIN-3 encodes the audit; it is not an
+// information-theoretic measure proved by Kleis.
+//
+// R19. Inventory of existing POT observation maps
+// Claim: the existing maps called Q act on several different domains: formal
+// loop expressions, Ward-reduced scalar form factors, selected Riesz channels,
+// finite parts, or abstract observables. None is presently a typed projection
+// from full bundle-valued spinorial Hadamard kernels with proved Pauli
+// faithfulness.
+// Provenance: corpus audit [A/C]; absence recorded [B] in QED-SPIN-3.
+// Result type: scoped negative completeness claim about the current corpus.
+//
+// R20. c_obs dichotomy
+// Claim: if the surviving Pauli coefficient c_obs is nonzero, projected images
+// identify k; if c_obs=0, all k-differences lie in ker(Q_obs).
+// Provenance: parameterization/definition [C]; algebraic implications [B].
+// Limitation: the present corpus selects neither value of c_obs.
+//
+// R21. Terminal open theorem
+// Claim needed to continue: define
+//   Q_obs : K_spin -> O
+// on the relevant bundle-valued kernel class and prove or disprove faithfulness
+// on the composition-appropriate Pauli witness.
+// Provenance: [E].
+// This open theorem is the endpoint, not a defect to be patched by assumption.
+//
+// R22. Central synthesis claim
+// Claim: action identification under projection is staged; for the QED/Pauli
+// case, the seven experiments narrow the candidate dynamics until the remaining
+// question is precisely faithfulness of an undefined spinorial observation map.
+// Provenance: synthesis of [A]-[E], audited across [B] models and [C] bridges.
+// Status: defensible headline claim of the prospective paper.
+//
+// CLAIMS THE PAPER MUST NOT MAKE
+// ------------------------------
+// - "POT derives the unique QED action."
+// - "The seven files constitute one machine proof."
+// - "Hadamard data always determine a unique Dirac factor."
+// - "POT proves the Pauli coefficient is observable/unobservable."
+// - "All equivalence relations along S,D,P,K,O are the same."
+// - "Kleis proved the imported Clifford, Weitzenbock, or Hadamard theorems."
+//
+// RECOMMENDED PAPER LANGUAGE
+// --------------------------
+// "We present a machine-audited chain of seven formally independent models,
+// connected by explicit analytic bridges.  The models identify which
+// assumptions eliminate candidate action terms, where reconstruction ceases
+// to be injective, and which unproved observation-map theorem controls the
+// remaining Pauli identifiability question."
+//
+// This formulation preserves both the strength and the exact epistemic scope
+// of the result.
+//
+// =============================================================================
+// PROSPECTIVE MANUSCRIPT ARCHITECTURE
+// =============================================================================
+//
+// WORKING TITLE
+// -------------
+// Action Identification Under Projection: QED as a Formal Case Study
+//
+// AUTHORSHIP
+// ----------
+// Engin Atik is the sole author. Kleis/Z3 is described as a verification tool,
+// not an author or independent discoverer.
+//
+// CENTRAL STATEMENT
+// -----------------
+// Action identification under projection is a staged identifiability problem.
+// In the QED/Pauli case, the present POT constraints progressively narrow the
+// candidate dynamics until the remaining question is exactly the faithfulness
+// of a spinorial observable projection not yet defined by the theory.
+//
+// RECOMMENDED SINGLE-PAPER STRUCTURE
+// ----------------------------------
+// 1. Introduction: Identification, Not Derivation
+//    - State why "POT derives QED" is not the target.
+//    - Present the staged chain A_0 -> D -> P -> K_P -> Q(K_P).
+//    - State the endpoint and the seven-experiment methodology.
+//    - Summarize the main positive and negative results.
+//
+// 2. Epistemic and Formal Method
+//    - Define the five provenance labels [A]--[E].
+//    - Explain "machine-audited chain" versus "machine-proved theorem."
+//    - State the mechanization boundary and countermodel discipline.
+//    - Explain why assumptions were not added merely to recover QED.
+//
+// 3. Identification Across Representation Levels
+//    - Define the five distinct equivalence relations
+//      ~_S, ~_D, ~_P, ~_K, ~_O.
+//    - Show that no implication between adjacent equivalences is automatic.
+//    - Introduce observational fibers and ker(Q_obs).
+//    - Connect to realization theory/system identification.
+//
+// 4. Experiment I: Baseline Action Space (QED-ACT-0)
+//    - State the earned POT vocabulary.
+//    - Construct the deliberately weak admissible class.
+//    - Prove the infinite (F^2)^n obstruction.
+//    - Record Pauli, four-fermion, and topological survivors.
+//    - Explain why no dimension-four cutoff is imposed.
+//
+// 5. Experiment II: Operator-Origin Classification (QED-OP-0)
+//    - Compare strict total-field and sectorwise linearity.
+//    - Show why strict linearity removes the desired interaction.
+//    - Show the minimal-QED-plus-Pauli survivor class.
+//    - State the ACT->OP variational bridge explicitly.
+//
+// 6. Experiments III--IV: Kernel Provenance and Phi
+//    - QED-KER-0: connection/curvature jet filtration.
+//    - QED-SPIN-0: symbol, connection, curvature, and unknown Phi.
+//    - Separate reconstructibility, admissibility, and coefficient selection.
+//    - Present the mass-only/free-Pauli/fixed-Pauli completion trichotomy.
+//
+// 7. Experiment V: What Hadamard Reconstruction Identifies (QED-SPIN-1)
+//    - Distinguish D, D^2, complementary products, and normal-hyperbolic P.
+//    - State what complete Hadamard data identify.
+//    - Give the generic factorization noninjectivity witness.
+//    - Emphasize that generic noninjectivity does not decide the Pauli family.
+//
+// 8. Experiment VI: Pauli-Family Identifiability (QED-SPIN-2)
+//    - Derive the generalized Weitzenbock pair for Phi=m+k sigma.F.
+//    - Make the composition convention prominent.
+//    - Prove conditional injectivity through the canonical connection witness.
+//    - Discuss F=0 and weaker traced/chiral observation levels.
+//    - Separate imported Clifford geometry from Kleis-checked implications.
+//
+// 9. Experiment VII: Observation-Level Audit (QED-SPIN-3)
+//    - Inventory the actual POT maps called Q and their domains.
+//    - Present the information hierarchy.
+//    - Formulate Delta K in ker(Q_obs).
+//    - Introduce c_obs and prove the faithful/blind dichotomy.
+//    - State the terminal untyped-map obstruction.
+//
+// 10. Synthesis: Action Identification Under Projection
+//    - Reassemble the seven results without collapsing their types.
+//    - Present the complete obstruction/selection ladder.
+//    - Interpret kappa as identifiable at P but not yet classified at O.
+//    - Return to Feynman/PL as a possible reduced realization on an
+//      observational quotient, without claiming that theorem is proved.
+//
+// 11. Limitations and the Exact Future Theorem
+//    - State the missing typed Q_obs theorem precisely.
+//    - List fixed-background, full-bundle, linearity, boundary, and composition
+//      qualifications.
+//    - Separate future POT work from what this paper needs for closure.
+//
+// 12. Conclusion
+//    - Restate the methodological result: knowing where identification fails
+//      is itself a derivation of the information boundary.
+//    - Avoid promising a unique QED action.
+//
+// APPENDICES
+// ----------
+// A. Complete interface table: domains, codomains, assumptions, equivalences,
+//    positive theorems, countermodels, and provenance.
+// B. Analytic bridge calculations, especially variation and Weitzenbock forms.
+// C. Imported mathematical results and convention table.
+// D. The seven Kleis models, theorem census, and reproduction commands.
+// E. Conflict/compatibility table with the existing POT papers.
+//
+// ONE PAPER OR TWO?
+// -----------------
+// Current recommendation: one paper.
+//
+// Reason: the general staged-identification framework is presently motivated
+// and made nontrivial by the QED/Pauli case, while the case study needs the
+// framework to explain why its negative results matter. Splitting now would
+// duplicate the equivalence/provenance material and weaken both narratives.
+//
+// Split only if one of these occurs during drafting:
+//   (i) the general framework is proved for a class of theories beyond QED;
+//   (ii) the analytic Pauli/Hadamard calculations become a technically
+//        self-contained paper of their own;
+//   (iii) the unified manuscript becomes too long to preserve the argument's
+//         staged structure without compressing bridge proofs.
+//
+// If split later:
+//   Paper A: Identification Under Projection -- equivalence hierarchy,
+//            provenance method, and abstract observability theorem.
+//   Paper B: The QED/Pauli Case -- the seven experiments and calculations.
+//
+// FIGURE/TABLE PLAN
+// -----------------
+// Figure 1: A_0 -> D -> P -> K_P -> Q(K_P), with information-losing arrows.
+// Figure 2: nested survivor/obstruction ladder across the seven experiments.
+// Table 1: five equivalence relations and required bridge theorems.
+// Table 2: seven experiments -- premise, survivor, countermodel, conclusion.
+// Table 3: claim provenance ledger [A]--[E].
+// Table 4: observation hierarchy and possible location of the Pauli witness.
+//
+// DRAFTING ORDER
+// ---------------
+// Draft in evidentiary rather than narrative order:
+//   1. Tables 1--3 and Appendix A;
+//   2. Sections 4--9 (the seven experiments);
+//   3. Sections 2--3 (method/equivalence framework);
+//   4. Sections 10--12 (synthesis and limits);
+//   5. Introduction and abstract last.
+//
+// This order prevents the desired story from changing the formal claims.
+//
+// Run:
+//   kleis test theories/pot_qed_observation_level_audit.kleis
+// =============================================================================
+
+import "stdlib/prelude.kleis"
+
+// Information stages, ordered from richest to poorest.
+define stage_full_bundle_kernel = 5
+define stage_canonical_pair = 4
+define stage_untraced_coefficients = 3
+define stage_traced_scalars = 2
+define stage_normalized_numbers = 1
+
+define richer_than(a, b) = a > b
+
+// The Pauli-carrying projected coefficient.  Abstractly, after all reductions
+// its surviving linear contribution has the form kappa * c_obs.  The corpus
+// has not determined whether c_obs is zero.
+operation c_obs : ℝ
+
+define same_projected_pauli_image(k1, k2) = k1 * c_obs = k2 * c_obs
+define pauli_difference_in_ker_q = c_obs = 0.0
+define pauli_projection_faithful = c_obs != 0.0
+
+// Two non-privileged completions of the missing typed observation map.
+define completion_faithful = 0
+define completion_blind = 1
+define completion_recognized(model) =
+    model = completion_faithful ∨ model = completion_blind
+
+// The corpus audit finds no rule selecting between the completions.
+define corpus_spinorial_q_rule_present = false
+
+// =============================================================================
+// SPIN3-1: INFORMATION HIERARCHY
+// =============================================================================
+
+example "SPIN3-1a: full bundle kernel is richer than the canonical pair" {
+    assert(richer_than(stage_full_bundle_kernel, stage_canonical_pair))
+}
+
+example "SPIN3-1b: canonical pair is richer than untraced coefficients" {
+    assert(richer_than(stage_canonical_pair, stage_untraced_coefficients))
+}
+
+example "SPIN3-1c: untraced coefficients are richer than traced scalars" {
+    assert(richer_than(stage_untraced_coefficients, stage_traced_scalars))
+}
+
+example "SPIN3-1d: traced scalars are richer than normalized numbers" {
+    assert(richer_than(stage_traced_scalars, stage_normalized_numbers))
+}
+
+// =============================================================================
+// SPIN3-2: KERNEL CRITERION
+// =============================================================================
+
+example "SPIN3-2a: nonzero surviving coefficient makes projection injective in kappa" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        c_obs != 0.0
+        ∧ k1 * c_obs = k2 * c_obs
+        → k1 = k2)
+}
+
+example "SPIN3-2b: killed coefficient places every kappa difference in ker Q" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        c_obs = 0.0
+        → k1 * c_obs = k2 * c_obs)
+}
+
+example "SPIN3-2c: distinct kappas cannot share a faithful projected image" {
+    assert(
+        ∀(k1 k2 : ℝ).
+        c_obs != 0.0
+        ∧ k1 != k2
+        → k1 * c_obs != k2 * c_obs)
+}
+
+// =============================================================================
+// SPIN3-3: TWO COMPLETIONS REMAIN COMPATIBLE
+// =============================================================================
+
+example "SPIN3-3a: faithful spinorial Q completion is recognized" {
+    assert(completion_recognized(completion_faithful))
+}
+
+example "SPIN3-3b: blind spinorial Q completion is recognized" {
+    assert(completion_recognized(completion_blind))
+}
+
+example "SPIN3-3c: the two observation completions are distinct" {
+    assert(completion_faithful != completion_blind)
+}
+
+example "SPIN3-3d: current corpus contains no selecting spinorial Q rule" {
+    assert(corpus_spinorial_q_rule_present = false)
+}
+
+// =============================================================================
+// SPIN3-4: TYPING AND FAITHFULNESS ARE SEPARATE REQUIREMENTS
+// =============================================================================
+
+define q_is_typed_on_spinor_kernels = false
+define q_faithfulness_on_pauli_proved = false
+
+example "SPIN3-4a: present Q is not typed on spinorial Hadamard kernels" {
+    assert(q_is_typed_on_spinor_kernels = false)
+}
+
+example "SPIN3-4b: Pauli faithfulness is not presently proved" {
+    assert(q_faithfulness_on_pauli_proved = false)
+}
+
+example "SPIN3-4c: faithfulness cannot precede a typed domain in this audit" {
+    assert(
+        q_is_typed_on_spinor_kernels = false
+        ∧ q_faithfulness_on_pauli_proved = false)
+}
+
+// =============================================================================
+// QED-SPIN-3 RESULT: OBSERVATION-MAP IDENTIFIABILITY OBSTRUCTION
+// =============================================================================
+//
+// The operator-level Pauli map is conditionally injective, but the current POT
+// corpus has not earned the observation-level implication
+//
+//   Q_obs(K_{P_k1}) = Q_obs(K_{P_k2})  ==>  k1 = k2.
+//
+// The missing datum is the image of the Pauli-carrying Clifford component
+// under a typed spinorial Q_obs.  In the one-coefficient abstraction:
+//
+//   c_obs != 0  -> kappa observable;
+//   c_obs  = 0  -> all kappa differences enter ker(Q_obs).
+//
+// QED-SPIN-3 does not choose c_obs.  It identifies the exact next theorem:
+// define the physical spinorial observable projection on full bundle-valued
+// Hadamard data, then compute its action on the canonical-connection witness
+// {gamma_mu, sigma.F} (or the composition-appropriate commutator witness).
+//
+// Only after that calculation is it justified to review the full chain
+//
+//   A_0 -> D -> P -> K_P -> Q(K_P)
+//
+// as an action-identification theorem under projection.
+

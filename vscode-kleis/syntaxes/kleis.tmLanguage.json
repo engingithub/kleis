@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "Kleis",
   "scopeName": "source.kleis",
-  "version": "0.98.0",
+  "version": "1.0.0",
   "fileTypes": ["kleis"],
   "patterns": [
     { "include": "#comments" },
@@ -105,7 +105,7 @@
       "patterns": [
         {
           "name": "storage.type.primitive.kleis",
-          "match": "ℝ|ℂ|ℤ|ℕ|ℚ|𝔹|\\b(Real|Complex|Integer|Nat|Rational|Bool|String|Unit|Scalar)\\b"
+          "match": "ℝ|ℂ|ℤ|ℕ|ℚ|𝔹|\\b(Real|Complex|Int|Integer|Nat|Natural|Rational|Bool|String|Unit|Scalar)\\b"
         },
         {
           "name": "entity.name.type.constructor.kleis",
@@ -136,7 +136,7 @@
       "patterns": [
         {
           "name": "keyword.control.kleis",
-          "match": "\\b(data|structure|implements|operation|element|axiom|supports|notation|define|let|in|if|then|else|match|type|object|const|narrow|over|extends|verify|where|import|example|assert)\\b"
+          "match": "\\b(data|structure|implements|operation|element|axiom|define|let|in|if|then|else|match|type|over|extends|verify|where|import|example|assert|as)\\b"
         },
         {
           "name": "keyword.other.math.kleis",
@@ -174,12 +174,12 @@
       "patterns": [
         {
           "name": "keyword.operator.kleis",
-          "match": "(==|!=|<=|>=|->|=>|→|⇒|⟹|⊗|∘|∗|×|·|\\+|-|\\*|/|\\^|=|≠|<|>|≤|≥|≈|≡|~|∈|∉|⊂|⊆|∧|∨|¬|∇|∫|√|!|†|ᵀ|\\^T)"
+          "match": "(==|!=|<=|>=|->|=>|→|⇒|⟹|↔|⇔|⟺|⊗|∘|∗|×|·|\\+|-|\\*|/|\\^|=|≠|<|>|≤|≥|∈|∉|⊂|⊆|⊃|⊇|∧|∨|¬|∇|∫|∬|∭|∮|∯|!|†|ᵀ|\\^T|\\^†)"
         }
         ,
         {
           "name": "keyword.operator.unicode.kleis",
-          "match": "(⊕|⊙|⊛|⨂|⨁|⋆|•|∪|∩|⊖|⊘|⨀|⨄|⊚|⊝|⊞|⊟|⊠|⊡|⊻|⊼|⊽|⊓|⊔|⩒|⩓|⨂|⋅|◦)"
+          "match": "(⊕|⊙|⊛|⨂|⨁|⨃|⨄|⋆|•|∪|∩|⋃|⋂|⊘|⨀|⊚|⊝|⊞|⊟|⊠|⊡|⊓|⊔|⊎|⊍|△|▽)"
         }
       ]
     },

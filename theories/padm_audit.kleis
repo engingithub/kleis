@@ -1,0 +1,193 @@
+// =============================================================================
+// Admissibility Sieve — Encoding Audit
+// =============================================================================
+//
+// Run: KLEIS_Z3_SKIP_CONSISTENCY=1 kleis test theories/padm_audit.kleis
+//
+// This file is a PERMANENT companion to pot_projection_admissibility.kleis.
+// It establishes the semantic boundary of the current Kleis encoding by
+// classifying which results are robust (hold in any two-sorted model
+// G, V) versus encoding-dependent (rely on Fib and states sharing the
+// integer carrier).
+//
+// The audit isolates the same shared-sort artifact identified in G-REAL-4
+// (pot_projection_gauge_realizability.kleis): Z3 proves the reverse
+// inclusion obs_trivial_H(g) → in_H(g) without an explicit freeness
+// hypothesis because sort-sharing injects faithfulness-like constraints.
+//
+// RESULTS:
+//
+//   AUDIT-1  bundle_ot → in_H (no freeness)      ENCODING-DEPENDENT
+//   AUDIT-2  obs_trivial_H → in_H (no freeness)  ENCODING-DEPENDENT (= G-REAL-4)
+//   AUDIT-3  fiber_ot → in_H (no freeness)        ENCODING-DEPENDENT
+//   AUDIT-4  in_H → bundle_ot                     ROBUST
+//   AUDIT-5a bundle_ot → fiber_ot                  ROBUST (pure fiberwise)
+//   AUDIT-5b fiber_ot → bundle_ot                  ROBUST (pure fiberwise)
+//   AUDIT-6a fiber_ot → obs_trivial_H              ROBUST (orbit compat)
+//   AUDIT-6b obs_trivial_H → fiber_ot              ROBUST (orbit compat)
+//
+// The contamination enters at exactly one step: obs_trivial_H → in_H
+// without freeness (AUDIT-2). AUDIT-1 and AUDIT-3 inherit this through
+// the robust locality/compat chain.
+//
+// The mathematical negative result (locality doesn't select) is valid
+// because the witness is the regular action G ⤳ G, which IS free.
+//
+// METHODOLOGICAL RULE: Any theorem using both group elements and state
+// elements must be audited for sort separation before being interpreted
+// as a general mathematical result.
+//
+// =============================================================================
+//
+// Specifically: does Z3 prove bundle_ot(g) → in_H(g) WITHOUT the freeness
+// premise? If so, the same sort-sharing artifact from G-REAL-4 is present.
+
+import "stdlib/prelude.kleis"
+
+// Identical structures to pot_projection_admissibility.kleis
+
+operation fib_compose : Fib → Fib → Fib
+operation fib_inv : Fib → Fib
+operation fib_id : Fib
+
+structure FibGroup {
+    axiom id_l : ∀(A : Fib). fib_compose(fib_id, A) = A
+    axiom id_r : ∀(A : Fib). fib_compose(A, fib_id) = A
+    axiom inv_l : ∀(A : Fib). fib_compose(fib_inv(A), A) = fib_id
+    axiom inv_r : ∀(A : Fib). fib_compose(A, fib_inv(A)) = fib_id
+}
+
+operation fib_act : Fib → ℤ → ℤ
+
+structure GroupAction {
+    axiom act_id : ∀(x : ℤ). fib_act(fib_id, x) = x
+    axiom act_compose : ∀(U : Fib, V : Fib, x : ℤ).
+        fib_act(fib_compose(U, V), x) = fib_act(U, fib_act(V, x))
+}
+
+operation in_H : Fib → Bool
+
+structure Subgroup_H {
+    axiom H_id : in_H(fib_id)
+    axiom H_inv : ∀(g : Fib). in_H(g) → in_H(fib_inv(g))
+    axiom H_compose : ∀(g : Fib, h : Fib).
+        in_H(g) → in_H(h) → in_H(fib_compose(g, h))
+}
+
+operation orbit_equiv : ℤ → ℤ → Bool
+operation orbit_witness : ℤ → ℤ → Fib
+
+structure OrbitEquivalence {
+    axiom orbit_fwd : ∀(h : Fib, x : ℤ, y : ℤ).
+        in_H(h) → fib_act(h, x) = y → orbit_equiv(x, y)
+    axiom orbit_bwd_mem : ∀(x : ℤ, y : ℤ).
+        orbit_equiv(x, y) → in_H(orbit_witness(x, y))
+    axiom orbit_bwd_act : ∀(x : ℤ, y : ℤ).
+        orbit_equiv(x, y) → fib_act(orbit_witness(x, y), x) = y
+}
+
+operation obs_trivial_H : Fib → Bool
+
+structure ObsTrivialH {
+    axiom ot_fwd : ∀(g : Fib, x : ℤ).
+        obs_trivial_H(g) → orbit_equiv(x, fib_act(g, x))
+    axiom ot_bwd : ∀(g : Fib).
+        (∀(x : ℤ). orbit_equiv(x, fib_act(g, x))) → obs_trivial_H(g)
+}
+
+operation project_bundle : ℤ → ℤ → ℤ
+operation project_fiber : ℤ → ℤ
+operation bundle_ot : Fib → Bool
+operation fiber_ot : Fib → Bool
+
+structure Fiberwise {
+    axiom fw : ∀(x : ℤ, v : ℤ). project_bundle(x, v) = project_fiber(v)
+}
+
+structure BundleObsTrivial {
+    axiom bot_fwd : ∀(g : Fib, x : ℤ, v : ℤ).
+        bundle_ot(g) → project_bundle(x, fib_act(g, v)) = project_bundle(x, v)
+    axiom bot_bwd : ∀(g : Fib).
+        (∀(x : ℤ, v : ℤ). project_bundle(x, fib_act(g, v)) = project_bundle(x, v))
+        → bundle_ot(g)
+}
+
+structure FiberObsTrivial {
+    axiom fot_fwd : ∀(g : Fib, v : ℤ).
+        fiber_ot(g) → project_fiber(fib_act(g, v)) = project_fiber(v)
+    axiom fot_bwd : ∀(g : Fib).
+        (∀(v : ℤ). project_fiber(fib_act(g, v)) = project_fiber(v))
+        → fiber_ot(g)
+}
+
+structure FiberOrbitCompat {
+    axiom pf_compat_fwd : ∀(v : ℤ, w : ℤ).
+        project_fiber(v) = project_fiber(w) → orbit_equiv(v, w)
+    axiom pf_compat_bwd : ∀(v : ℤ, w : ℤ).
+        orbit_equiv(v, w) → project_fiber(v) = project_fiber(w)
+}
+
+// =====================================================================
+// AUDIT TEST 1: Does Z3 prove bundle_ot → in_H WITHOUT freeness?
+// =====================================================================
+// If this PASSES, the freeness premise in P-ADM-1d is vacuous
+// in the encoding (same G-REAL-4 sort-sharing artifact).
+// If this FAILS (assertion unknown/failed), freeness is genuinely needed.
+
+example "AUDIT-1: bundle_ot → in_H without freeness?" {
+    assert(∀(g : Fib). bundle_ot(g) → in_H(g))
+}
+
+// =====================================================================
+// AUDIT TEST 2: Does Z3 prove obs_trivial_H → in_H WITHOUT freeness?
+// =====================================================================
+// This is the G-REAL-4 test reproduced. Expected: PASSES (encoding artifact).
+
+example "AUDIT-2: obs_trivial_H → in_H without freeness?" {
+    assert(∀(g : Fib). obs_trivial_H(g) → in_H(g))
+}
+
+// =====================================================================
+// AUDIT TEST 3: Does Z3 prove fiber_ot → in_H WITHOUT freeness?
+// =====================================================================
+// Intermediate step: does fiber_ot alone force in_H?
+
+example "AUDIT-3: fiber_ot → in_H without freeness?" {
+    assert(∀(g : Fib). fiber_ot(g) → in_H(g))
+}
+
+// =====================================================================
+// AUDIT TEST 4: Backward direction in_H → bundle_ot (no freeness needed)
+// =====================================================================
+// This direction should be robust: h ∈ H → orbit_fwd → obs_trivial → fiber_ot → bundle_ot.
+// No freeness is mathematically required here.
+
+example "AUDIT-4: in_H → bundle_ot (no encoding concern)" {
+    assert(∀(g : Fib). in_H(g) → bundle_ot(g))
+}
+
+// =====================================================================
+// AUDIT TEST 5: P-ADM-1a/b standalone — locality reduction
+// =====================================================================
+// These should be robust: they only use the fiberwise axiom.
+
+example "AUDIT-5a: bundle_ot → fiber_ot (pure locality)" {
+    assert(∀(g : Fib). bundle_ot(g) → fiber_ot(g))
+}
+
+example "AUDIT-5b: fiber_ot → bundle_ot (pure locality)" {
+    assert(∀(g : Fib). fiber_ot(g) → bundle_ot(g))
+}
+
+// =====================================================================
+// AUDIT TEST 6: fiber_ot ↔ obs_trivial_H (orbit compat)
+// =====================================================================
+// These should be robust: they use FiberOrbitCompat axioms.
+
+example "AUDIT-6a: fiber_ot → obs_trivial_H" {
+    assert(∀(g : Fib). fiber_ot(g) → obs_trivial_H(g))
+}
+
+example "AUDIT-6b: obs_trivial_H → fiber_ot" {
+    assert(∀(g : Fib). obs_trivial_H(g) → fiber_ot(g))
+}

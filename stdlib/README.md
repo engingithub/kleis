@@ -1,7 +1,17 @@
 # Kleis Standard Library
 
+## Working-tree additions — 2026-12-11
+
+- `bitvector.kleis`: multiplexer identities and extension/extraction round trips;
+  native backend coverage is described in the [manual](../docs/manual/src/chapters/16-bit-vectors.md).
+- `templates/kdp_trade_book.kleis`: 6×9 print and digital book layouts.
+- `templates/arxiv_paper.kleis`: unnumbered headings omit their numeric counter.
+
+These sources are present; this documentation review did not execute library or
+publication acceptance. Earlier line counts and completion labels are historical.
+
 **Location:** `stdlib/`  
-**Language:** Kleis v0.8 (Advanced pattern matching)  
+**Language:** Kleis; current grammar reference is v1.00
 **Purpose:** Bootstrap the type system with fundamental mathematical structures
 
 ---
