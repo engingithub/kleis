@@ -560,6 +560,9 @@ impl Evaluator {
                     // Pattern variables are bound in the case body
                     let mut new_bound = bound.clone();
                     self.collect_pattern_vars_from_pattern(&case.pattern, &mut new_bound);
+                    if let Some(guard) = &case.guard {
+                        self.collect_free_variables(guard, &mut new_bound, free);
+                    }
                     self.collect_free_variables(&case.body, &mut new_bound, free);
                 }
             }
