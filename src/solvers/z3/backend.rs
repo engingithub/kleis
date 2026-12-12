@@ -29,6 +29,7 @@ use crate::solvers::z3::type_mapping::{
 use crate::structure_registry::StructureRegistry;
 use crate::type_inference::Type;
 use std::collections::{HashMap, HashSet};
+use std::str::FromStr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use z3::ast::{Ast, Bool, Dynamic, Int, Real};
@@ -323,32 +324,22 @@ impl<'r> Z3Backend<'r> {
 
     /// Coerce a pair of Dynamic args to BV, auto-converting Int literals to BV
     /// when the other argument is already a BV (infers width from BV peer).
-    /// Width mismatches trigger a warning — if this fires, the type system missed
-    /// a constraint.
-    fn coerce_bv_pair(a: &Dynamic, b: &Dynamic) -> Option<(z3::ast::BV, z3::ast::BV)> {
+    /// Reject width mismatches even when callers bypass type inference.
+    fn coerce_bv_pair(
+        a: &Dynamic,
+        b: &Dynamic,
+    ) -> Result<Option<(z3::ast::BV, z3::ast::BV)>, String> {
         let bv_a = Self::dynamic_to_bv(a);
         let bv_b = Self::dynamic_to_bv(b);
 
-        match (bv_a, bv_b) {
+        Ok(match (bv_a, bv_b) {
             (Some(av), Some(bv)) => {
                 let wa = av.get_size();
                 let wb = bv.get_size();
                 if wa == wb {
                     Some((av, bv))
                 } else {
-                    eprintln!(
-                        "[ADR-039] BV width mismatch in coerce_bv_pair: {} vs {}",
-                        wa, wb
-                    );
-                    debug_assert_eq!(
-                        wa, wb,
-                        "BV width mismatch should be caught by type inference"
-                    );
-                    if wa < wb {
-                        Some((av.zero_ext(wb - wa), bv))
-                    } else {
-                        Some((av, bv.zero_ext(wa - wb)))
-                    }
+                    return Err(format!("BV width mismatch: {wa} vs {wb}"));
                 }
             }
             (Some(av), None) => {
@@ -364,7 +355,7 @@ impl<'r> Z3Backend<'r> {
                     .map(|int_val| (z3::ast::BV::from_i64(int_val, width), bv))
             }
             (None, None) => None,
-        }
+        })
     }
 
     /// Helper function to convert a Dynamic to a Regexp.
@@ -2596,9 +2587,21 @@ impl<'r> Z3Backend<'r> {
             }
 
             Expression::Const(s) => {
+                // The result converter represents concrete Booleans as Const too.
+                if s == "true" || s == "false" {
+                    return Ok(Bool::from_bool(s == "true").into());
+                }
                 // Try to parse as integer first, then as real
                 if let Ok(n) = s.parse::<i64>() {
                     Ok(Int::from_i64(n).into())
+                } else if !s.trim_start_matches(['-', '+']).is_empty()
+                    && s.trim_start_matches(['-', '+'])
+                        .bytes()
+                        .all(|b| b.is_ascii_digit())
+                {
+                    Int::from_str(s)
+                        .map(Into::into)
+                        .map_err(|_| format!("Cannot convert integer to Z3: {s}"))
                 } else if s.parse::<f64>().is_ok() {
                     // Use from_rational_str to avoid i32 truncation in Z3_mk_real.
                     // Strategy: build exact numerator/denominator strings.
@@ -4394,12 +4397,33 @@ impl<'r> Z3Backend<'r> {
                 }
                 let val = args[0]
                     .as_int()
-                    .and_then(|i| i.as_i64())
-                    .ok_or_else(|| "bvconst: first arg must be an integer literal".to_string())?;
-                let width = args[1].as_int().and_then(|i| i.as_i64()).ok_or_else(|| {
-                    "bvconst: second arg must be an integer literal (width)".to_string()
-                })?;
-                Ok(z3::ast::BV::from_i64(val, width as u32).into())
+                    .ok_or_else(|| "bvconst: first arg must be an integer literal".to_string())?
+                    .simplify()
+                    .to_string();
+                let width = args[1]
+                    .as_int()
+                    .and_then(|i| i.as_u64())
+                    .and_then(|n| u32::try_from(n).ok())
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| "bvconst: width must be a positive u32 integer".to_string())?;
+                // Z3 formats negative integers as (- n), but numeral parsing
+                // expects -n. No machine-integer conversion is involved.
+                let val = val
+                    .strip_prefix("(- ")
+                    .and_then(|s| s.strip_suffix(')'))
+                    .map(|n| format!("-{n}"))
+                    .unwrap_or(val);
+                if val.trim_start_matches('-').is_empty()
+                    || !val
+                        .trim_start_matches('-')
+                        .bytes()
+                        .all(|b| b.is_ascii_digit())
+                {
+                    return Err("bvconst: first arg must be an integer literal".into());
+                }
+                z3::ast::BV::from_str(width, &val)
+                    .map(Into::into)
+                    .ok_or_else(|| "bvconst: invalid bit-vector numeral".to_string())
             }
 
             // Bitwise AND
@@ -4407,7 +4431,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvand requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvand(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvand", 2);
@@ -4421,7 +4445,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvor requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvor(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvor", 2);
@@ -4435,7 +4459,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvxor requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvxor(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvxor", 2);
@@ -4463,7 +4487,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvadd requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvadd(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvadd", 2);
@@ -4477,7 +4501,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvsub requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvsub(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvsub", 2);
@@ -4491,7 +4515,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvmul requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvmul(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvmul", 2);
@@ -4519,7 +4543,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvudiv requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvudiv(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvudiv", 2);
@@ -4533,7 +4557,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvsdiv requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvsdiv(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvsdiv", 2);
@@ -4547,7 +4571,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvurem requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvurem(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvurem", 2);
@@ -4561,7 +4585,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvshl requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvshl(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvshl", 2);
@@ -4575,7 +4599,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvlshr requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvlshr(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvlshr", 2);
@@ -4589,7 +4613,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvashr requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvashr(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvashr", 2);
@@ -4603,7 +4627,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvult requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvult(&b).into())
                 } else {
                     Err("bvult: BV sort mismatch (args have incompatible sorts)".to_string())
@@ -4615,7 +4639,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvule requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvule(&b).into())
                 } else {
                     Err("bvule: BV sort mismatch (args have incompatible sorts)".to_string())
@@ -4627,7 +4651,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvslt requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvslt(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvslt", 2);
@@ -4641,7 +4665,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvsle requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvsle(&b).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvsle", 2);
@@ -4654,7 +4678,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvuge requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(b.bvule(&a).into())
                 } else {
                     Err("bvuge: BV sort mismatch (args have incompatible sorts)".to_string())
@@ -4665,7 +4689,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvugt requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(b.bvult(&a).into())
                 } else {
                     Err("bvugt: BV sort mismatch (args have incompatible sorts)".to_string())
@@ -4676,7 +4700,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvsge requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(b.bvsle(&a).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvsge", 2);
@@ -4689,7 +4713,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("bvsgt requires 2 arguments".to_string());
                 }
-                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1]) {
+                if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(b.bvslt(&a).into())
                 } else {
                     let func_decl = self.declare_uninterpreted("bvsgt", 2);
