@@ -1059,6 +1059,7 @@ mod plotting;
 
 mod substitute;
 mod verification;
+mod verification_bindings;
 
 #[cfg(feature = "numerical")]
 mod lapack;

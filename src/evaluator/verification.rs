@@ -407,6 +407,8 @@ impl Evaluator {
             return Some(AssertResult::InconsistentAxioms);
         }
 
+        let condition = self.bind_verification_expression(condition);
+
         let registry = self.build_registry_internal();
 
         if z3_debug {
@@ -432,7 +434,7 @@ impl Evaluator {
 
                 verifier.load_adt_constructors(self.adt_constructors.iter());
 
-                let result = verifier.verify_axiom(condition);
+                let result = verifier.verify_axiom(&condition);
 
                 // Capture the verifier's consistency result for future assertions
                 if let Some(consistency) = verifier.get_consistency_result() {
