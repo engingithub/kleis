@@ -24,7 +24,7 @@
 
 use crate::ast::Expression;
 use crate::solvers::result_converter::ResultConverter;
-use z3::ast::Dynamic;
+use z3::ast::{Ast, Dynamic};
 
 /// Converter for Z3 Dynamic values to Kleis expressions
 pub struct Z3ResultConverter;
@@ -49,6 +49,22 @@ impl ResultConverter<Dynamic> for Z3ResultConverter {
     /// assert_eq!(expr, Expression::Const("42".to_string()));
     /// ```
     fn to_expression(&self, value: &Dynamic) -> Result<Expression, String> {
+        // Preserve both the value and width of a concrete bit-vector. Converting
+        // through an unsigned Z3 integer gives an exact decimal at any width.
+        if let Some(bits) = value.as_bv() {
+            let numeral = bits.to_int(false).simplify().to_string();
+            if !numeral.is_empty() && numeral.bytes().all(|b| b.is_ascii_digit()) {
+                return Ok(Expression::operation(
+                    "bvconst",
+                    vec![
+                        Expression::Const(numeral),
+                        Expression::Const(bits.get_size().to_string()),
+                    ],
+                ));
+            }
+            return Err("Cannot convert a symbolic bit-vector to a concrete Kleis value".into());
+        }
+
         // Try Int first (most common for arithmetic)
         if let Some(int_val) = value.as_int() {
             // Get the integer value as i64

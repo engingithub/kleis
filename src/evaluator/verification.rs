@@ -91,9 +91,16 @@ impl Evaluator {
                     // eval_internal returns substituted-but-unevaluated bodies for
                     // user-defined functions; without the second step, let bindings
                     // would hold intermediate expressions that break pattern matching.
-                    match self.eval(value) {
-                        Ok(partial) => {
-                            let evaluated = self.eval_concrete(&partial).unwrap_or(partial);
+                    let evaluated = self.eval(value).and_then(|partial| {
+                        match self.eval_concrete(&partial) {
+                            Ok(value) => Ok(value),
+                            // Symbolic expressions may legitimately remain unreduced.
+                            Err(_) if !self.free_variables(&partial).is_empty() => Ok(partial),
+                            Err(error) => Err(error),
+                        }
+                    });
+                    match evaluated {
+                        Ok(evaluated) => {
                             {
                                 let mut hook_ref = self.debug_hook.borrow_mut();
                                 if let Some(ref mut hook) = *hook_ref {
@@ -848,5 +855,112 @@ impl Evaluator {
         }
 
         results
+    }
+}
+
+#[cfg(all(test, feature = "axiom-verification"))]
+mod state_evaluation_regressions {
+    use super::*;
+
+    fn assert_examples_pass(source: &str) {
+        let program = crate::kleis_parser::parse_kleis_program(source).expect("parse reproducer");
+        let mut evaluator = Evaluator::new();
+        evaluator.load_program(&program).expect("load reproducer");
+        let results = evaluator.run_all_examples(&program);
+        assert!(!results.is_empty());
+        for result in results {
+            assert!(result.passed, "{}: {:?}", result.name, result.error);
+        }
+    }
+
+    #[test]
+    fn bitvector_state_four_transitions() {
+        assert_examples_pass(
+            r#"data ProbeState = ProbeState(v : BitVec64)
+define get(s : ProbeState) : BitVec64 = match s { ProbeState(v) => v }
+define step(s : ProbeState) : ProbeState = if bvult(get(s),bvconst(128,64)) then ProbeState(bvconst(0,64)) else ProbeState(bvconst(1,64))
+example "minimal" {
+let s0 = ProbeState(bvconst(0,64))
+let s1 = step(s0)
+let s2 = step(s1)
+let s3 = step(s2)
+let s4 = step(s3)
+assert(get(s4) = bvconst(0,64))
+}"#,
+        );
+    }
+
+    #[test]
+    fn utf8_example_let_six_bytes() {
+        assert_examples_pass(
+            r#"// Standalone diagnostic for the supplied Kleis binary (2026-12-12).
+// Decoder definitions copied unchanged from Anka TC134. No imports or axioms.
+define st_u(n : ℕ) = bvconst(n,64)
+define st_yes() = st_u(0)=st_u(0)
+define st_no() = st_u(0)≠st_u(0)
+data SLUtf = SLUtf(remaining : BitVec64, low : BitVec64, high : BitVec64, bad : Bool)
+define sl_remaining(s : SLUtf) : BitVec64 = match s { SLUtf(r,l,h,b) => r }
+define sl_low(s : SLUtf) : BitVec64 = match s { SLUtf(r,l,h,b) => l }
+define sl_high(s : SLUtf) : BitVec64 = match s { SLUtf(r,l,h,b) => h }
+define sl_utf_bad(s : SLUtf) : Bool = match s { SLUtf(r,l,h,b) => b }
+define sl_utf_initial() : SLUtf = SLUtf(st_u(0),st_u(128),st_u(191),st_no())
+define sl_utf_error() : SLUtf = SLUtf(st_u(0),st_u(128),st_u(191),st_yes())
+define sl_utf_valid(s : SLUtf) : Bool =
+    bvule(sl_remaining(s),st_u(3)) ∧
+    ((sl_low(s)=st_u(128) ∧ sl_high(s)=st_u(191)) ∨
+     (sl_remaining(s)=st_u(2) ∧ ((sl_low(s)=st_u(160) ∧ sl_high(s)=st_u(191)) ∨ (sl_low(s)=st_u(128) ∧ sl_high(s)=st_u(159)))) ∨
+     (sl_remaining(s)=st_u(3) ∧ ((sl_low(s)=st_u(144) ∧ sl_high(s)=st_u(191)) ∨ (sl_low(s)=st_u(128) ∧ sl_high(s)=st_u(143)))))
+define sl_raw_utf(s : SLUtf, c : BitVec64) : SLUtf =
+    if ¬sl_utf_valid(s) ∨ sl_utf_bad(s) ∨ bvugt(c,st_u(255)) then sl_utf_error()
+    else if sl_remaining(s)≠st_u(0) then
+        (if bvuge(c,sl_low(s)) ∧ bvule(c,sl_high(s))
+         then SLUtf(bvsub(sl_remaining(s),st_u(1)),st_u(128),st_u(191),st_no()) else sl_utf_error())
+    else if bvult(c,st_u(128)) then sl_utf_initial()
+    else if bvuge(c,st_u(194)) ∧ bvule(c,st_u(223)) then SLUtf(st_u(1),st_u(128),st_u(191),st_no())
+    else if c=st_u(224) then SLUtf(st_u(2),st_u(160),st_u(191),st_no())
+    else if bvuge(c,st_u(225)) ∧ bvule(c,st_u(239)) then
+        SLUtf(st_u(2),st_u(128),if c=st_u(237) then st_u(159) else st_u(191),st_no())
+    else if c=st_u(240) then SLUtf(st_u(3),st_u(144),st_u(191),st_no())
+    else if bvuge(c,st_u(241)) ∧ bvule(c,st_u(244)) then
+        SLUtf(st_u(3),st_u(128),if c=st_u(244) then st_u(143) else st_u(191),st_no())
+    else sl_utf_error()
+define sl_source_complete(s : SLUtf) : Bool = sl_utf_valid(s) ∧ ¬sl_utf_bad(s) ∧ sl_remaining(s)=st_u(0)
+
+example "two-byte example-let control" {
+    let s0 = sl_utf_initial()
+    let s1 = sl_raw_utf(s0,st_u(196))
+    let s2 = sl_raw_utf(s1,st_u(176))
+    assert(sl_source_complete(s2))
+}
+
+example "six-byte example-let regression" {
+    let s0 = sl_utf_initial()
+    let s1 = sl_raw_utf(s0,st_u(196))
+    let s2 = sl_raw_utf(s1,st_u(176))
+    let s3 = sl_raw_utf(s2,st_u(122))
+    let s4 = sl_raw_utf(s3,st_u(109))
+    let s5 = sl_raw_utf(s4,st_u(105))
+    let s6 = sl_raw_utf(s5,st_u(114))
+    assert(sl_source_complete(s6))
+}
+
+example "invalid UTF8 is rejected" {
+    let s0 = sl_utf_initial()
+    let s1 = sl_raw_utf(s0,st_u(255))
+    assert(not sl_source_complete(s1))
+}
+
+example "six-byte quantified let expression control" {
+    assert(∀ seed : SLUtf . seed=sl_utf_initial() →
+        (let s1 = sl_raw_utf(seed,st_u(196)) in
+         let s2 = sl_raw_utf(s1,st_u(176)) in
+         let s3 = sl_raw_utf(s2,st_u(122)) in
+         let s4 = sl_raw_utf(s3,st_u(109)) in
+         let s5 = sl_raw_utf(s4,st_u(105)) in
+         let s6 = sl_raw_utf(s5,st_u(114)) in
+         sl_source_complete(s6)))
+}
+"#,
+        );
     }
 }

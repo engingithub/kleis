@@ -8,6 +8,10 @@ impl Evaluator {
         name: &str,
         args: &[Expression],
     ) -> Result<Option<Expression>, String> {
+        #[cfg(feature = "axiom-verification")]
+        if let Some(result) = self.eval_ground_bitvector_builtin(name, args)? {
+            return Ok(Some(result));
+        }
         match name {
             "out" | "show" | "print" => {
                 // out(expr) - pretty-prints the expression and returns it
@@ -3501,6 +3505,63 @@ impl Evaluator {
         }
     }
 
+    /// Reduce only primitive ground bit-vector operations. Symbolic calls stay
+    /// in the AST for verification; records never pass through the converter.
+    #[cfg(feature = "axiom-verification")]
+    fn eval_ground_bitvector_builtin(
+        &self,
+        name: &str,
+        args: &[Expression],
+    ) -> Result<Option<Expression>, String> {
+        fn bits(expr: &Expression) -> bool {
+            matches!(expr, Expression::Operation { name, args, .. }
+                if name == "bvconst" && args.len() == 2
+                    && args.iter().all(|a| matches!(a, Expression::Const(_))))
+        }
+        let supported = matches!(
+            name,
+            "bvand"
+                | "bvor"
+                | "bvxor"
+                | "bvnot"
+                | "bvadd"
+                | "bvsub"
+                | "bvmul"
+                | "bvneg"
+                | "bvudiv"
+                | "bvsdiv"
+                | "bvurem"
+                | "bvshl"
+                | "bvlshr"
+                | "bvashr"
+                | "bvult"
+                | "bvule"
+                | "bvslt"
+                | "bvsle"
+                | "bvuge"
+                | "bvugt"
+                | "bvsge"
+                | "bvsgt"
+                | "zext"
+                | "sext"
+                | "extract"
+                | "bvconcat"
+                | "bvmux"
+        ) || (matches!(name, "eq" | "equals" | "=" | "neq" | "ne" | "≠")
+            && args.iter().any(bits));
+        if !supported
+            || !args.iter().all(|arg| {
+                bits(arg)
+                    || matches!(arg, Expression::Const(_))
+                    || matches!(arg, Expression::Object(s) if s == "true" || s == "false")
+            })
+        {
+            return Ok(None);
+        }
+        self.eval_ground_term(&Expression::operation(name, args.to_vec()))
+            .map(Some)
+    }
+
     /// Check if a name looks like a constructor (starts with uppercase)
     pub(crate) fn is_constructor_name(&self, name: &str) -> bool {
         name.chars()
@@ -3724,5 +3785,108 @@ impl Evaluator {
             .collect();
 
         Ok(Some(Expression::List(trajectory)))
+    }
+}
+
+#[cfg(all(test, feature = "axiom-verification"))]
+mod ground_bitvector_tests {
+    use super::*;
+
+    fn bits(value: &str, width: u32) -> Expression {
+        Expression::operation(
+            "bvconst",
+            vec![
+                Expression::Const(value.into()),
+                Expression::Const(width.to_string()),
+            ],
+        )
+    }
+
+    #[test]
+    fn exact_values_and_widths_survive_repeated_simplification() {
+        let evaluator = Evaluator::new();
+        for (width, maximum) in [
+            (1, "1"),
+            (5, "31"),
+            (8, "255"),
+            (64, "18446744073709551615"),
+            (128, "340282366920938463463374607431768211455"),
+        ] {
+            let value = evaluator
+                .eval_concrete(&Expression::operation(
+                    "bvsub",
+                    vec![bits("0", width), bits("1", width)],
+                ))
+                .unwrap();
+            assert_eq!(value, bits(maximum, width));
+            let zero = evaluator
+                .eval_concrete(&Expression::operation(
+                    "bvadd",
+                    vec![value, bits("1", width)],
+                ))
+                .unwrap();
+            assert_eq!(zero, bits("0", width));
+            assert_eq!(
+                evaluator.eval_ground_term(&bits(maximum, width)).unwrap(),
+                bits(maximum, width)
+            );
+        }
+        assert_eq!(
+            evaluator.eval_ground_term(&bits("-1", 8)).unwrap(),
+            bits("255", 8)
+        );
+    }
+
+    #[test]
+    fn signed_and_unsigned_comparisons_and_booleans_roundtrip() {
+        let evaluator = Evaluator::new();
+        for (name, expected) in [("bvult", "false"), ("bvslt", "true")] {
+            let result = evaluator
+                .eval_concrete(&Expression::operation(
+                    name,
+                    vec![bits("255", 8), bits("1", 8)],
+                ))
+                .unwrap();
+            assert_eq!(result, Expression::Const(expected.into()));
+            assert_eq!(evaluator.eval_ground_term(&result).unwrap(), result);
+        }
+    }
+
+    #[test]
+    fn width_mismatches_and_invalid_widths_return_errors() {
+        let evaluator = Evaluator::new();
+        for name in ["bvult", "bvsub", "bvadd"] {
+            let error = evaluator
+                .eval_concrete(&Expression::operation(
+                    name,
+                    vec![bits("0", 8), bits("1", 64)],
+                ))
+                .unwrap_err();
+            assert!(error.contains("width mismatch"), "{error}");
+        }
+        assert!(
+            evaluator
+                .eval_ground_term(&bits("0", 0))
+                .unwrap_err()
+                .contains("positive u32")
+        );
+        let source = r#"example "invalid let" {
+            let bad = bvadd(bvconst(0,8),bvconst(1,64))
+            assert(1 = 1)
+        }"#;
+        let program = crate::kleis_parser::parse_kleis_program(source).unwrap();
+        let mut evaluator = Evaluator::new();
+        evaluator.load_program(&program).unwrap();
+        let result = evaluator.run_all_examples(&program).remove(0);
+        assert!(!result.passed);
+        assert!(result.error.unwrap().contains("width mismatch"));
+    }
+
+    #[test]
+    fn symbolic_bitvector_operations_remain_symbolic() {
+        let evaluator = Evaluator::new();
+        let expression =
+            Expression::operation("bvsub", vec![Expression::Object("x".into()), bits("1", 64)]);
+        assert_eq!(evaluator.eval_concrete(&expression).unwrap(), expression);
     }
 }
