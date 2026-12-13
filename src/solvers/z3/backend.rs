@@ -6800,6 +6800,80 @@ fn pattern_bound_variables(pattern: &Pattern) -> Vec<String> {
     }
 }
 
+/// Enter a lexical scope for simultaneous substitution. A bound name hides a
+/// substitution key, but must not capture a free name in a replacement.
+/// Record alpha-renames in the same map: Object replacements are returned
+/// verbatim, so only original bound occurrences are renamed.
+fn scoped_substitution(
+    subst: &HashMap<String, Expression>,
+    names: Vec<String>,
+    body: &Expression,
+    guard: Option<&Expression>,
+    mut rename: impl FnMut(&str, &str),
+) -> HashMap<String, Expression> {
+    let mut scoped = subst.clone();
+    for name in &names {
+        scoped.remove(name);
+    }
+    if scoped.is_empty() || names.is_empty() {
+        return scoped;
+    }
+
+    let evaluator = Evaluator::new();
+    // Only replacements that actually enter this scope can capture a name.
+    let mut used = evaluator.free_variables(body);
+    if let Some(guard) = guard {
+        used.extend(evaluator.free_variables(guard));
+    }
+    let mut conflicts = HashSet::new();
+    for (param, arg) in &scoped {
+        if used.contains(param) {
+            evaluator.collect_free_variables(arg, &mut HashSet::new(), &mut conflicts);
+        }
+    }
+    if names.iter().all(|name| !conflicts.contains(name)) {
+        return scoped;
+    }
+    // Nested binders are checked recursively against these renames too.
+    used.extend(subst.keys().cloned());
+    used.extend(names.iter().cloned());
+    used.extend(conflicts.iter().cloned());
+    for name in names {
+        if conflicts.remove(&name) {
+            let mut index = 1;
+            let fresh = loop {
+                let candidate = format!("{name}_{index}");
+                if used.insert(candidate.clone()) {
+                    break candidate;
+                }
+                index += 1;
+            };
+            rename(&name, &fresh);
+            scoped.insert(name, Expression::Object(fresh));
+        }
+    }
+    scoped
+}
+
+fn scoped_pattern(
+    pattern: &Pattern,
+    subst: &HashMap<String, Expression>,
+    body: &Expression,
+    guard: Option<&Expression>,
+) -> (Pattern, HashMap<String, Expression>) {
+    let mut renamed = pattern.clone();
+    let scoped = scoped_substitution(
+        subst,
+        pattern_bound_variables(pattern),
+        body,
+        guard,
+        |old, new| {
+            renamed = Evaluator::new().alpha_convert_pattern(&renamed, old, new);
+        },
+    );
+    (renamed, scoped)
+}
+
 /// Substitute variables in an expression with their values
 /// This is used to expand defined functions before translating to Z3
 fn substitute_expr(expr: &Expression, subst: &HashMap<String, Expression>) -> Expression {
@@ -6824,14 +6898,23 @@ fn substitute_expr(expr: &Expression, subst: &HashMap<String, Expression>) -> Ex
             where_clause,
             body,
         } => {
-            // Don't substitute bound variables
-            let mut new_subst = subst.clone();
-            for qvar in variables {
-                new_subst.remove(&qvar.name);
-            }
+            let mut variables = variables.clone();
+            let new_subst = scoped_substitution(
+                subst,
+                variables.iter().map(|v| v.name.clone()).collect(),
+                body,
+                where_clause.as_deref(),
+                |old, new| {
+                    for v in &mut variables {
+                        if v.name == old {
+                            v.name = new.to_owned();
+                        }
+                    }
+                },
+            );
             Expression::Quantifier {
                 quantifier: quantifier.clone(),
-                variables: variables.clone(),
+                variables,
                 where_clause: where_clause
                     .as_ref()
                     .map(|w| Box::new(substitute_expr(w, &new_subst))),
@@ -6850,13 +6933,22 @@ fn substitute_expr(expr: &Expression, subst: &HashMap<String, Expression>) -> Ex
             span: span.clone(),
         },
         Expression::Lambda { params, body, span } => {
-            // Don't substitute bound lambda parameters
-            let mut new_subst = subst.clone();
-            for param in params {
-                new_subst.remove(&param.name);
-            }
+            let mut params = params.clone();
+            let new_subst = scoped_substitution(
+                subst,
+                params.iter().map(|v| v.name.clone()).collect(),
+                body,
+                None,
+                |old, new| {
+                    for v in &mut params {
+                        if v.name == old {
+                            v.name = new.to_owned();
+                        }
+                    }
+                },
+            );
             Expression::Lambda {
-                params: params.clone(),
+                params,
                 body: Box::new(substitute_expr(body, &new_subst)),
                 span: span.clone(),
             }
@@ -6869,13 +6961,9 @@ fn substitute_expr(expr: &Expression, subst: &HashMap<String, Expression>) -> Ex
             span,
         } => {
             let new_value = substitute_expr(value, subst);
-            // Don't substitute variables bound by the pattern
-            let mut new_subst = subst.clone();
-            for var_name in pattern_bound_variables(pattern) {
-                new_subst.remove(&var_name);
-            }
+            let (pattern, new_subst) = scoped_pattern(pattern, subst, body, None);
             Expression::Let {
-                pattern: pattern.clone(),
+                pattern,
                 type_annotation: type_annotation.clone(),
                 value: Box::new(new_value),
                 body: Box::new(substitute_expr(body, &new_subst)),
@@ -6891,13 +6979,10 @@ fn substitute_expr(expr: &Expression, subst: &HashMap<String, Expression>) -> Ex
             cases: cases
                 .iter()
                 .map(|case| {
-                    // Don't substitute variables bound by the pattern
-                    let mut new_subst = subst.clone();
-                    for var_name in pattern_bound_variables(&case.pattern) {
-                        new_subst.remove(&var_name);
-                    }
+                    let (pattern, new_subst) =
+                        scoped_pattern(&case.pattern, subst, &case.body, case.guard.as_ref());
                     MatchCase {
-                        pattern: case.pattern.clone(),
+                        pattern,
                         guard: case.guard.as_ref().map(|g| substitute_expr(g, &new_subst)),
                         body: substitute_expr(&case.body, &new_subst),
                     }
@@ -6921,6 +7006,111 @@ fn substitute_expr(expr: &Expression, subst: &HashMap<String, Expression>) -> Ex
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn substitution_respects_nested_scopes_and_fresh_names() {
+        use crate::ast::LambdaParam;
+        let obj = |name: &str| Expression::Object(name.into());
+        let subst = HashMap::from([("x".into(), obj("v"))]);
+        let term = |outer: &str, arg: &str| {
+            Expression::let_binding(
+                outer,
+                obj(arg),
+                Expression::List(vec![
+                    obj(outer),
+                    obj("v_1"),
+                    obj(arg),
+                    Expression::lambda(vec![LambdaParam::new("v")], obj("v")),
+                    Expression::let_binding("x", obj(outer), obj("x")),
+                ]),
+            )
+        };
+        assert_eq!(substitute_expr(&term("v", "x"), &subst), term("v_2", "v"));
+        assert_eq!(
+            substitute_expr(&term("other", "x"), &subst),
+            term("other", "v")
+        );
+    }
+
+    #[test]
+    fn substitution_renames_match_guards_and_quantifier_restrictions() {
+        let obj = |name: &str| Expression::Object(name.into());
+        let subst = HashMap::from([("x".into(), obj("v"))]);
+        let term = |binder: &str, arg: &str| {
+            let pair = Expression::List(vec![obj(binder), obj(arg)]);
+            Expression::List(vec![
+                Expression::Match {
+                    scrutinee: Box::new(obj(arg)),
+                    cases: vec![MatchCase {
+                        pattern: Pattern::As {
+                            pattern: Box::new(Pattern::Constructor {
+                                name: "Wrap".into(),
+                                args: vec![Pattern::Variable(binder.into())],
+                            }),
+                            binding: "whole".into(),
+                        },
+                        guard: Some(pair.clone()),
+                        body: obj(binder),
+                    }],
+                    span: None,
+                },
+                Expression::Quantifier {
+                    quantifier: QuantifierKind::ForAll,
+                    variables: vec![QuantifiedVar {
+                        name: binder.into(),
+                        type_annotation: None,
+                    }],
+                    where_clause: Some(Box::new(pair.clone())),
+                    body: Box::new(obj(binder)),
+                },
+                Expression::lambda(vec![crate::ast::LambdaParam::new(binder)], pair),
+            ])
+        };
+        assert_eq!(substitute_expr(&term("v", "x"), &subst), term("v_1", "v"));
+    }
+
+    #[test]
+    fn tc137_nested_match_preserves_outer_argument() {
+        let source = r#"
+            data KMExpr = KMExpr(bits : BitVec64)
+            data KMState = KMState(bits : BitVec64)
+            define km_u(n : ℕ) = bvconst(n,64)
+            define km_inner(s : KMState,x : BitVec64) : KMState = match s { KMState(v) => KMState(x) }
+            define km_outer(s : KMState,e : KMExpr) : KMState = match e { KMExpr(v) => km_inner(s,v) }
+            example "correct value" { assert(km_outer(KMState(km_u(1)),KMExpr(km_u(2)))=KMState(km_u(2))) }
+            example "opposite value must fail" { assert(¬(km_outer(KMState(km_u(1)),KMExpr(km_u(2)))=KMState(km_u(2)))) }
+            example "returns new" { assert(∀(old new : BitVec64). km_outer(KMState(old),KMExpr(new)) = KMState(new)) }
+            example "returns old" { assert(∀(old new : BitVec64). km_outer(KMState(old),KMExpr(new)) = KMState(old)) }
+        "#;
+        for input in [
+            source.to_owned(),
+            source.replace("KMState(v)", "KMState(previous)"),
+        ] {
+            let program = crate::kleis_parser::parse_kleis_program(&input).unwrap();
+            let mut evaluator = Evaluator::new();
+            evaluator.load_program(&program).unwrap();
+            let results = evaluator.run_all_examples(&program);
+            assert_eq!(results.len(), 4);
+            for (result, expected) in results.iter().zip([true, false, true, false]) {
+                assert_eq!(
+                    result.passed, expected,
+                    "{}: {:?}",
+                    result.name, result.error
+                );
+                if !expected {
+                    assert!(
+                        result
+                            .error
+                            .as_deref()
+                            .is_some_and(|e| e.contains("disproved by Z3")),
+                        "{}: {:?}",
+                        result.name,
+                        result.error
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_z3_backend_creation() {
