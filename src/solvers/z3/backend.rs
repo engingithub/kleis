@@ -2488,6 +2488,13 @@ impl<'r> Z3Backend<'r> {
                     return Ok(var.clone());
                 }
 
+                // Concrete evaluation produces Object booleans, while Z3 result
+                // conversion produces Const booleans. Both are Boolean literals;
+                // explicit lexical bindings above must still take precedence.
+                if name == "true" || name == "false" {
+                    return Ok(Bool::from_bool(name == "true").into());
+                }
+
                 // 2. Check structure-scoped identity elements (if a scope is active)
                 if let Some(scope) = &self.current_structure_scope
                     && let Some(struct_map) = self.structure_elements.get(scope)
@@ -7646,5 +7653,79 @@ mod tests {
             any_detected,
             "Z3 should detect the axiom inconsistency via at least one method"
         );
+    }
+}
+
+#[cfg(test)]
+mod boolean_object_regressions {
+    use super::*;
+
+    #[test]
+    fn boolean_objects_and_constants_translate_identically() {
+        let registry = StructureRegistry::new();
+        let mut backend = Z3Backend::new(&registry).unwrap();
+        for (name, expected) in [("true", true), ("false", false)] {
+            for expression in [
+                Expression::Object(name.into()),
+                Expression::Const(name.into()),
+            ] {
+                let result = backend.kleis_to_z3(&expression, &HashMap::new()).unwrap();
+                assert_eq!(result.as_bool().and_then(|v| v.as_bool()), Some(expected));
+            }
+        }
+    }
+
+    #[test]
+    fn explicit_bindings_take_precedence_over_boolean_literal_names() {
+        let registry = StructureRegistry::new();
+        let mut backend = Z3Backend::new(&registry).unwrap();
+        for name in ["true", "false"] {
+            let vars = HashMap::from([(name.into(), Int::from_i64(7).into())]);
+            let result = backend
+                .kleis_to_z3(&Expression::Object(name.into()), &vars)
+                .unwrap();
+            assert_eq!(result.as_int().and_then(|v| v.as_i64()), Some(7));
+        }
+    }
+
+    #[test]
+    fn partially_evaluated_publication_conditions_preserve_records() {
+        let source = r#"
+            data Policy = Policy(limit : BitVec64)
+            data Publication = Publication(bytes : BitVec(256), kinds : BitVec(256), live : Bool)
+            define yes() = bvconst(0,64) = bvconst(0,64)
+            define no() = bvconst(0,64) ≠ bvconst(0,64)
+            define publish(old : Publication, candidate : Publication, p : Policy, reserved : BitVec64) = match old {
+                Publication(b,k,live) =>
+                    if ¬live ∧ p = Policy(bvconst(1088,64)) ∧ reserved = bvconst(0,64)
+                    then candidate else old
+            }
+            example "publication accepted" {
+                assert(publish(Publication(bvconst(17,256),bvconst(19,256),no()),
+                    Publication(bvconst(23,256),bvconst(29,256),yes()),
+                    Policy(bvconst(1088,64)),bvconst(0,64)) =
+                    Publication(bvconst(23,256),bvconst(29,256),yes()))
+            }
+            example "old consumer denied" {
+                assert(publish(Publication(bvconst(17,256),bvconst(19,256),no()),
+                    Publication(bvconst(23,256),bvconst(29,256),yes()),
+                    Policy(bvconst(1024,64)),bvconst(0,64)) =
+                    Publication(bvconst(17,256),bvconst(19,256),no()))
+            }
+            example "reserved tail denied" {
+                assert(publish(Publication(bvconst(17,256),bvconst(19,256),no()),
+                    Publication(bvconst(23,256),bvconst(29,256),yes()),
+                    Policy(bvconst(1088,64)),bvconst(1,64)) =
+                    Publication(bvconst(17,256),bvconst(19,256),no()))
+            }
+        "#;
+        let program = crate::kleis_parser::parse_kleis_program(source).unwrap();
+        let mut evaluator = Evaluator::new();
+        evaluator.load_program(&program).unwrap();
+        let results = evaluator.run_all_examples(&program);
+        assert_eq!(results.len(), 3);
+        for result in results {
+            assert!(result.passed, "{}: {:?}", result.name, result.error);
+        }
     }
 }
