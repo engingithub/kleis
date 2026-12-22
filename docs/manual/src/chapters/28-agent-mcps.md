@@ -217,7 +217,7 @@ define check_no_result_string(source) =
 **Tier 2 — Structural checks** using the Rust parser:
 
 ```kleis
-import "../meta-programming/rust_parser.kleis"
+import "examples/meta-programming/rust_parser.kleis"
 
 define check_safe_structural(source) =
     let prod = production_code(source) in

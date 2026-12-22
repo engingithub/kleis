@@ -88,3 +88,14 @@ fn imports_handle_cycles_and_skip_external_examples() {
     let (ok, msg) = check("import \"no-such-width-file.kleis\"", "");
     assert!(!ok && msg.contains("import error"), "{msg}");
 }
+
+#[test]
+fn standalone_implementations_still_check_widths() {
+    let snippet = "implements Matrix(m, n, ℝ) { operation transpose = builtin_transpose }\ntype Key = BitVec(256)";
+    let (ok, msg) = check(snippet, "");
+    assert!(ok, "{msg}");
+    reject(
+        &format!("{snippet}\ndefine bad(x : Key) : BitVec8 = x"),
+        "return",
+    );
+}

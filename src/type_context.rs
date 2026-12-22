@@ -329,7 +329,7 @@ impl TypeContextBuilder {
         Self::from_program_ref(&program)
     }
 
-    pub(crate) fn from_program_ref(program: &Program) -> Result<Self, String> {
+    pub(crate) fn from_aliases(program: &Program) -> Self {
         let mut builder = Self::new();
 
         // Phase 0: Register type aliases (v0.91: with parameters)
@@ -342,6 +342,11 @@ impl TypeContextBuilder {
             }
         }
 
+        builder
+    }
+
+    pub(crate) fn from_program_ref(program: &Program) -> Result<Self, String> {
+        let mut builder = Self::from_aliases(program);
         // Phase 1: Register all structures (abstract operations)
         for item in &program.items {
             if let TopLevel::StructureDef(structure) = item {

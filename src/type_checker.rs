@@ -270,22 +270,21 @@ impl TypeChecker {
     /// Validate concrete bit-vector constraints without evaluating any example or
     /// requiring unrelated operations to have complete HM signatures.
     pub fn check_bitvec_widths(program: &crate::kleis_ast::Program) -> Result<(), String> {
-        let mut checker = Self::from_program_ref(program)?;
+        // Standalone snippets can implement structures declared elsewhere.
+        let ctx = TypeContextBuilder::from_aliases(program);
+        let mut widths = Widths::default();
+        widths.register(&ctx, program)?;
         for def in program.functions() {
-            checker.widths.definition(&checker.context_builder, def)?;
+            widths.definition(&ctx, def)?;
         }
-        checker.widths.examples(&checker.context_builder, program)
+        widths.examples(&ctx, program)
     }
 
     /// Create from parsed program
     pub fn from_program(program: crate::kleis_ast::Program) -> Result<Self, String> {
-        Self::from_program_ref(&program)
-    }
-
-    fn from_program_ref(program: &crate::kleis_ast::Program) -> Result<Self, String> {
-        let context_builder = TypeContextBuilder::from_program_ref(program)?;
+        let context_builder = TypeContextBuilder::from_program_ref(&program)?;
         let mut widths = Widths::default();
-        widths.register(&context_builder, program)?;
+        widths.register(&context_builder, &program)?;
         Ok(TypeChecker {
             context_builder,
             inference: TypeInference::new(),
