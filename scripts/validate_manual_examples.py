@@ -154,8 +154,8 @@ def validate_with_kleis_cli(code: str, line_offset: int, project_root: Path, ver
     if not should_validate_block(code):
         return []
     
-    # Create temp file with the code
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.kleis', delete=False) as f:
+    # Resolve relative imports as in a standalone example at the project root.
+    with tempfile.NamedTemporaryFile(mode='w', suffix='.kleis', dir=project_root, delete=False) as f:
         f.write(code)
         temp_path = f.name
     

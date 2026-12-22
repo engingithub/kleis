@@ -1,5 +1,38 @@
 # Next Session
 
+## Audit symbolic dimension unification — 2026-12-21
+
+Commit `3286f35d` checks concrete bit-vector widths. The
+[static checker](../src/type_checker/widths.rs) treats symbolic widths as
+unknown. Passing `kleis check` therefore leaves this question open.
+
+```kleis
+define relay(x : BitVec(n)) : BitVec(8) = x
+```
+
+**What binds `n` in a top-level definition?** A universally quantified width
+must work for every allowed value, so this body would fail. An inference
+variable could be constrained to 8, which must then constrain callers.
+If dimensions require explicit binders, report an unbound name. Compare the
+explicit structure parameters in [matrix multiplication](../stdlib/matrices.kleis)
+with the quantified widths in [bit-vector axioms](../stdlib/bitvector.kleis).
+
+1. Review [ADR-019](adr/adr-019-dimensional-type-checking.md) and
+   [ADR-028](adr/ADR-028-Dimension-Expressions.md). Trace a repeated dimension
+   through the [signature interpreter](../src/signature_interpreter.rs) and
+   [type inference](../src/type_inference.rs). The `NatExpr` branches of
+   `unify` return an empty type substitution when
+   [`unify_dims`](../src/dimension_solver.rs) succeeds. Check whether another
+   layer retains the dimension bindings before concluding that matrices are affected.
+2. Add tests that bind the same `n` to 8 and 256 in one signature and expect
+   a conflict. Check that separate calls to a generic identity can independently
+   use 8 and 256 and preserve each result width. Include matching and mismatched
+   inner dimensions for matrix multiplication and a quantified width that must
+   remain arbitrary.
+3. Record the binding and substitution rules in an ADR once decided. Evaluate
+   how to reuse the dimension solver across indexed types before implementing
+   symbolic bit-vector checks.
+
 ## Working-tree reconciliation — 2026-12-11
 
 See [current implementation status](development/CURRENT_STATUS.md) for the
