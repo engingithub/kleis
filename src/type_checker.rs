@@ -8,10 +8,12 @@
 //! - Type checking with user-defined types
 //! - Helpful error messages
 //! - Suggestions based on available operations
+mod widths;
 use crate::ast::Expression;
 use crate::kleis_ast::TypeExpr;
 use crate::type_context::TypeContextBuilder;
 use crate::type_inference::{Type, TypeInference, TypeVar};
+use widths::Widths;
 
 /// Result of type checking
 #[derive(Debug, Clone)]
@@ -39,6 +41,7 @@ pub struct TypeChecker {
 
     /// HM inference engine
     inference: TypeInference,
+    widths: Widths,
 }
 
 impl TypeChecker {
@@ -47,6 +50,7 @@ impl TypeChecker {
         TypeChecker {
             context_builder: TypeContextBuilder::new(),
             inference: TypeInference::new(),
+            widths: Widths::default(),
         }
     }
 
@@ -177,14 +181,16 @@ impl TypeChecker {
         }
 
         // PHASE 2: Build context from program (structures and operations)
-        let new_context = TypeContextBuilder::from_program(program.clone())?;
+        let new_context = TypeContextBuilder::from_program_ref(&program)?;
 
         // Merge into existing context
         self.context_builder.merge(new_context)?;
 
         // PHASE 3: Load function definitions (Wire 2: Self-hosting)
         // This happens AFTER data types are registered so functions can use them
+        self.widths.register(&self.context_builder, &program)?;
         self.load_function_definitions(&program)?;
+        self.widths.examples(&self.context_builder, &program)?;
 
         Ok(())
     }
@@ -231,46 +237,59 @@ impl TypeChecker {
         &mut self,
         func_def: &crate::kleis_ast::FunctionDef,
     ) -> Result<Type, String> {
-        // Save current context (we'll restore it after checking the function body)
+        self.widths.definition(&self.context_builder, func_def)?;
         let saved_context = self.inference.context().clone();
-
-        // Add parameters to context with fresh type variables
-        // Wire 3 TODO: Use parameter type annotations from func_def.type_annotation
-        for param in &func_def.params {
-            let param_ty = Type::Var(TypeVar::new(self.inference.next_var_id()));
-            self.inference.bind(param.clone(), param_ty);
+        for (i, param) in func_def.params.iter().enumerate() {
+            let ty = func_def
+                .param_types
+                .get(i)
+                .and_then(Option::as_ref)
+                .and_then(|ty| Widths::shape(&self.context_builder, ty).ok())
+                .and_then(|shape| shape.inferred())
+                .unwrap_or_else(|| Type::Var(TypeVar::new(self.inference.next_var_id())));
+            self.inference.bind(param.clone(), ty);
         }
-
-        // Infer the body type
-        let body_ty = self
+        let inferred = self
             .inference
-            .infer_and_solve(&func_def.body, Some(&self.context_builder))
-            .map_err(|e| format!("Type error in function '{}': {}", func_def.name, e))?;
-
-        // Build function type
-        // Wire 3 TODO: Build proper curried function type: param1 → param2 → ... → result
-        // For now, we store just the body/result type since we don't have function application yet
-        let func_ty = body_ty.clone();
-
-        // Restore context (parameters were local to function body)
+            .infer_and_solve(&func_def.body, Some(&self.context_builder));
         *self.inference.context_mut() = saved_context;
-
-        // Clear constraints (they were solved for this function, don't leak to next function)
         self.inference.clear_constraints();
+        let body =
+            inferred.map_err(|e| format!("Type error in function '{}': {e}", func_def.name))?;
+        let result = func_def
+            .type_annotation
+            .as_ref()
+            .map(|ty| Widths::shape(&self.context_builder, ty))
+            .transpose()?
+            .and_then(|shape| shape.inferred())
+            .unwrap_or(body);
+        self.inference.bind(func_def.name.clone(), result.clone());
+        Ok(result)
+    }
 
-        // Add function to context with its type
-        self.inference.bind(func_def.name.clone(), func_ty.clone());
-
-        Ok(func_ty)
+    /// Validate concrete bit-vector constraints without evaluating any example or
+    /// requiring unrelated operations to have complete HM signatures.
+    pub fn check_bitvec_widths(program: &crate::kleis_ast::Program) -> Result<(), String> {
+        let mut checker = Self::from_program_ref(program)?;
+        for def in program.functions() {
+            checker.widths.definition(&checker.context_builder, def)?;
+        }
+        checker.widths.examples(&checker.context_builder, program)
     }
 
     /// Create from parsed program
     pub fn from_program(program: crate::kleis_ast::Program) -> Result<Self, String> {
-        let context_builder = TypeContextBuilder::from_program(program)?;
+        Self::from_program_ref(&program)
+    }
 
+    fn from_program_ref(program: &crate::kleis_ast::Program) -> Result<Self, String> {
+        let context_builder = TypeContextBuilder::from_program_ref(program)?;
+        let mut widths = Widths::default();
+        widths.register(&context_builder, program)?;
         Ok(TypeChecker {
             context_builder,
             inference: TypeInference::new(),
+            widths,
         })
     }
 
@@ -281,8 +300,11 @@ impl TypeChecker {
 
     /// Bind a variable to a type
     pub fn bind(&mut self, name: &str, type_expr: &TypeExpr) {
-        // Convert TypeExpr to Type
-        let ty = self.type_expr_to_type(type_expr);
+        let shape = Widths::shape(&self.context_builder, type_expr).unwrap_or_default();
+        let ty = shape
+            .inferred()
+            .unwrap_or_else(|| self.type_expr_to_type(type_expr));
+        self.widths.bind(name, shape);
         self.inference.bind(name.to_string(), ty);
     }
 
@@ -308,6 +330,12 @@ impl TypeChecker {
 
     /// Type check an expression with helpful error messages
     pub fn check(&mut self, expr: &Expression) -> TypeCheckResult {
+        if let Err(message) = self.widths.check(&self.context_builder, expr) {
+            return TypeCheckResult::Error {
+                message,
+                suggestion: None,
+            };
+        }
         // Try HM inference with context_builder (ADR-016 compliant!)
         match self
             .inference
@@ -734,3 +762,7 @@ mod tests {
         assert!(triple_ty.is_some());
     }
 }
+
+#[cfg(test)]
+#[path = "type_checker/width_tests.rs"]
+mod width_tests;

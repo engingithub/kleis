@@ -354,6 +354,43 @@ pub enum DimExpr {
     Call(String, Vec<DimExpr>),
 }
 
+/// Parse bitvector width from type annotation strings like "BitVec(5)", "BV(32)",
+/// "BitVec5", "BV32", or common aliases (Byte, U8, U16, U32, U64, Word, etc.)
+/// Returns None if not a BV type pattern.
+pub(crate) fn parse_bitvec_width(type_name: &str) -> Option<u32> {
+    // Common aliases
+    match type_name {
+        "Byte" | "U8" | "I8" => return Some(8),
+        "U16" | "I16" => return Some(16),
+        "U32" | "I32" | "Word" => return Some(32),
+        "U64" | "I64" => return Some(64),
+        _ => {}
+    }
+    // "BitVec(N)" or "BV(N)" form
+    if let Some(rest) = type_name
+        .strip_prefix("BitVec(")
+        .or_else(|| type_name.strip_prefix("BV("))
+        && let Some(num_str) = rest.strip_suffix(')')
+    {
+        return num_str.trim().parse::<u32>().ok();
+    }
+    // "BitVecN" form (no parens, digits directly after prefix)
+    if let Some(rest) = type_name.strip_prefix("BitVec")
+        && !rest.is_empty()
+        && rest.chars().all(|c| c.is_ascii_digit())
+    {
+        return rest.parse::<u32>().ok();
+    }
+    // "BVN" form
+    if let Some(rest) = type_name.strip_prefix("BV")
+        && !rest.is_empty()
+        && rest.chars().all(|c| c.is_ascii_digit())
+    {
+        return rest.parse::<u32>().ok();
+    }
+    None
+}
+
 impl TypeExpr {
     /// Create a named type
     pub fn named(name: impl Into<String>) -> Self {

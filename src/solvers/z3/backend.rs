@@ -971,43 +971,6 @@ impl<'r> Z3Backend<'r> {
         }
     }
 
-    /// Parse bitvector width from type annotation strings like "BitVec(5)", "BV(32)",
-    /// "BitVec5", "BV32", or common aliases (Byte, U8, U16, U32, U64, Word, etc.)
-    /// Returns None if not a BV type pattern.
-    fn parse_bitvec_width(type_name: &str) -> Option<u32> {
-        // Common aliases
-        match type_name {
-            "Byte" | "U8" | "I8" => return Some(8),
-            "U16" | "I16" => return Some(16),
-            "U32" | "I32" | "Word" => return Some(32),
-            "U64" | "I64" => return Some(64),
-            _ => {}
-        }
-        // "BitVec(N)" or "BV(N)" form
-        if let Some(rest) = type_name
-            .strip_prefix("BitVec(")
-            .or_else(|| type_name.strip_prefix("BV("))
-            && let Some(num_str) = rest.strip_suffix(')')
-        {
-            return num_str.trim().parse::<u32>().ok();
-        }
-        // "BitVecN" form (no parens, digits directly after prefix)
-        if let Some(rest) = type_name.strip_prefix("BitVec")
-            && !rest.is_empty()
-            && rest.chars().all(|c| c.is_ascii_digit())
-        {
-            return rest.parse::<u32>().ok();
-        }
-        // "BVN" form
-        if let Some(rest) = type_name.strip_prefix("BV")
-            && !rest.is_empty()
-            && rest.chars().all(|c| c.is_ascii_digit())
-        {
-            return rest.parse::<u32>().ok();
-        }
-        None
-    }
-
     /// Get all collected warnings
     pub fn get_warnings(&self) -> &[String] {
         &self.warnings
@@ -1824,7 +1787,7 @@ impl<'r> Z3Backend<'r> {
         let widths = args
             .iter()
             .map(|a| {
-                Self::parse_bitvec_width(&a.to_string())
+                crate::kleis_ast::parse_bitvec_width(&a.to_string())
                     .filter(|w| *w > 0)
                     .map(|w| format!("BitVec{w}"))
             })
@@ -2022,7 +1985,7 @@ impl<'r> Z3Backend<'r> {
 
             // Check if it's a declared data type
             type_name => {
-                if let Some(width) = Self::parse_bitvec_width(type_name) {
+                if let Some(width) = crate::kleis_ast::parse_bitvec_width(type_name) {
                     DatatypeAccessor::sort(Sort::bitvector(width))
                 } else if let Some(dt_sort) = self.declared_data_types.get(type_name) {
                     // Already declared - use its Sort directly
@@ -2194,25 +2157,29 @@ impl<'r> Z3Backend<'r> {
                 Ok(self.bitvec_sort(&args[0])?.map(|sort| Sort::set(&sort)))
             }
             TypeExpr::Parametric(name, _) if name == "BV" || name == "BitVec" => {
-                let width = Self::parse_bitvec_width(&ty.to_string())
+                let width = crate::kleis_ast::parse_bitvec_width(&ty.to_string())
                     .filter(|w| *w > 0)
                     .ok_or_else(|| {
                         format!("Expected a positive concrete bit-vector width in {ty}")
                     })?;
                 Ok(Some(Sort::bitvector(width)))
             }
-            TypeExpr::Named(name) | TypeExpr::Var(name) => match Self::parse_bitvec_width(name) {
-                Some(0) => Err(format!("Invalid zero bit-vector width in {name}")),
-                Some(width) => Ok(Some(Sort::bitvector(width))),
-                None if name
-                    .strip_prefix("BitVec")
-                    .or_else(|| name.strip_prefix("BV"))
-                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) =>
-                {
-                    Err(format!("Bit-vector width out of range in {name}"))
+            TypeExpr::Named(name) | TypeExpr::Var(name) => {
+                match crate::kleis_ast::parse_bitvec_width(name) {
+                    Some(0) => Err(format!("Invalid zero bit-vector width in {name}")),
+                    Some(width) => Ok(Some(Sort::bitvector(width))),
+                    None if name
+                        .strip_prefix("BitVec")
+                        .or_else(|| name.strip_prefix("BV"))
+                        .is_some_and(|n| {
+                            !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+                        }) =>
+                    {
+                        Err(format!("Bit-vector width out of range in {name}"))
+                    }
+                    None => Ok(None),
                 }
-                None => Ok(None),
-            },
+            }
             _ => Ok(None),
         }
     }
@@ -5276,7 +5243,7 @@ impl<'r> Z3Backend<'r> {
 
             // Bitvector types + everything else
             type_name => {
-                if let Some(width) = Self::parse_bitvec_width(type_name) {
+                if let Some(width) = crate::kleis_ast::parse_bitvec_width(type_name) {
                     Sort::bitvector(width)
                 } else {
                     Sort::int()

@@ -376,6 +376,9 @@ impl TypeInference {
     /// Convert a type annotation string to a Type
     /// Used for binding quantified variables to their annotated types
     fn type_annotation_to_type(&mut self, annotation: &str) -> Type {
+        if let Some(w) = crate::kleis_ast::parse_bitvec_width(annotation) {
+            return Type::bitvec(Type::NatValue(w as usize));
+        }
         match annotation {
             // Complex types
             "ℂ" | "Complex" | "C" => Type::Data {
@@ -500,6 +503,7 @@ impl TypeInference {
             Expression::Quantifier {
                 variables, body, ..
             } => {
+                let outer = self.context.vars.clone();
                 // Bind quantified variables to their annotated types
                 for var in variables {
                     if let Some(ref type_annotation) = var.type_annotation {
@@ -507,8 +511,9 @@ impl TypeInference {
                         self.context.bind(var.name.clone(), ty);
                     }
                 }
-                // Infer the body type (the proposition)
-                self.infer(body, context_builder)
+                let result = self.infer(body, context_builder);
+                self.context.vars = outer;
+                result
             }
 
             // Conditional (if-then-else): both branches must have same type
@@ -550,11 +555,11 @@ impl TypeInference {
                     self.infer(value, context_builder)?
                 };
 
-                // Bind all variables from the pattern
+                let outer = self.context.vars.clone();
                 self.bind_pattern_variables(pattern, &binding_ty);
-
-                // Infer body type with the new bindings
-                self.infer(body, context_builder)
+                let result = self.infer(body, context_builder);
+                self.context.vars = outer;
+                result
             }
 
             // Type ascription: (expr) : Type
@@ -745,6 +750,7 @@ impl TypeInference {
             Expression::Quantifier {
                 variables, body, ..
             } => {
+                let outer = self.context.vars.clone();
                 // Bind quantified variables to their annotated types
                 for var in variables {
                     if let Some(ref type_annotation) = var.type_annotation {
@@ -752,7 +758,9 @@ impl TypeInference {
                         self.context.bind(var.name.clone(), ty);
                     }
                 }
-                let typed_body = self.infer_typed(body, context_builder)?;
+                let typed_body = self.infer_typed(body, context_builder);
+                self.context.vars = outer;
+                let typed_body = typed_body?;
                 let ty = typed_body.ty.clone();
                 Ok(TypedExpr::node(expr.clone(), ty, vec![typed_body]))
             }
@@ -1545,61 +1553,18 @@ impl TypeInference {
             });
         }
 
-        // BitVec constructor: bvconst(value, width) → BitVec(width)
-        if name == "bvconst" && args.len() == 2 {
-            let width = Self::extract_nat_value(&args[1]);
-            return Ok(Type::Data {
-                type_name: "Type".to_string(),
-                constructor: "BitVec".to_string(),
-                args: vec![width],
+        // Infer operands recursively so a mismatch cannot disappear inside another call.
+        if let Some(op) = bitvec_operation(name) {
+            let widths = args
+                .iter()
+                .map(|arg| self.infer(arg, context_builder).map(|ty| ty.bitvec_width()))
+                .collect::<Result<Vec<_>, _>>()?;
+            let width = op.width(name, args, &widths)?;
+            return Ok(if op == BitvecOperation::Compare {
+                Type::Bool
+            } else {
+                Type::bitvec(width.map_or(Type::Nat, |w| Type::NatValue(w as usize)))
             });
-        }
-
-        // BitVec binary operations: bvand, bvor, bvxor, bvadd, bvsub, bvmul, bvshl, bvlshr, bvashr
-        // Both args must have same width; result preserves that width
-        if matches!(
-            name,
-            "bvand"
-                | "bvor"
-                | "bvxor"
-                | "bvadd"
-                | "bvsub"
-                | "bvmul"
-                | "bvudiv"
-                | "bvsdiv"
-                | "bvurem"
-                | "bvshl"
-                | "bvlshr"
-                | "bvashr"
-        ) && args.len() == 2
-        {
-            let w1 = Self::extract_bv_width(&args[0]);
-            let w2 = Self::extract_bv_width(&args[1]);
-            let width = Self::unify_bv_widths(name, &w1, &w2);
-            return Ok(Type::Data {
-                type_name: "Type".to_string(),
-                constructor: "BitVec".to_string(),
-                args: vec![width],
-            });
-        }
-
-        // BitVec unary operations: bvnot, bvneg — preserve width
-        if matches!(name, "bvnot" | "bvneg") && args.len() == 1 {
-            let width = Self::extract_bv_width(&args[0]);
-            return Ok(Type::Data {
-                type_name: "Type".to_string(),
-                constructor: "BitVec".to_string(),
-                args: vec![width],
-            });
-        }
-
-        // BitVec comparison operations return Bool
-        if matches!(
-            name,
-            "bvult" | "bvule" | "bvugt" | "bvuge" | "bvslt" | "bvsle" | "bvsgt" | "bvsge"
-        ) && args.len() == 2
-        {
-            return Ok(Type::Bool);
         }
 
         // Bit extraction: bit(x, i) returns a single bit (0 or 1)
@@ -1610,16 +1575,6 @@ impl TypeInference {
         // Width accessor
         if name == "width" && args.len() == 1 {
             return Ok(Type::Nat);
-        }
-
-        // Zero/ones constructors: bvzero(n), bvones(n), bvone(n) return BitVec(n)
-        if matches!(name, "bvzero" | "bvones" | "bvone") && args.len() == 1 {
-            let width = Self::extract_nat_value(&args[0]);
-            return Ok(Type::Data {
-                type_name: "Type".to_string(),
-                constructor: "BitVec".to_string(),
-                args: vec![width],
-            });
         }
 
         // OPERATOR OVERLOADING: Rational comparison operations return Bool
@@ -1814,77 +1769,6 @@ impl TypeInference {
             // No context builder - return fresh variable (for backwards compatibility)
             // This allows tests without context_builder to still run
             Ok(self.context.fresh_var())
-        }
-    }
-
-    /// Extract a NatValue from an expression (for BV width from literal arguments).
-    /// Returns Type::Nat if the expression is not a recognizable constant.
-    fn extract_nat_value(expr: &Expression) -> Type {
-        match expr {
-            Expression::Const(s) => {
-                if let Ok(n) = s.parse::<usize>() {
-                    Type::NatValue(n)
-                } else {
-                    Type::Nat
-                }
-            }
-            _ => Type::Nat,
-        }
-    }
-
-    /// Extract BitVec width from a sub-expression's inferred type.
-    /// If the expression is bvconst(v, w), we can directly extract w.
-    /// Otherwise returns Type::Nat (unknown width).
-    fn extract_bv_width(expr: &Expression) -> Type {
-        match expr {
-            Expression::Operation { name, args, .. } if name == "bvconst" && args.len() == 2 => {
-                Self::extract_nat_value(&args[1])
-            }
-            Expression::Operation { name, args, .. }
-                if matches!(name.as_str(), "bvzero" | "bvones" | "bvone") && args.len() == 1 =>
-            {
-                Self::extract_nat_value(&args[0])
-            }
-            Expression::Operation { name, args, .. }
-                if matches!(
-                    name.as_str(),
-                    "bvand"
-                        | "bvor"
-                        | "bvxor"
-                        | "bvadd"
-                        | "bvsub"
-                        | "bvmul"
-                        | "bvnot"
-                        | "bvneg"
-                        | "bvshl"
-                        | "bvlshr"
-                        | "bvashr"
-                        | "bvudiv"
-                        | "bvsdiv"
-                        | "bvurem"
-                ) && !args.is_empty() =>
-            {
-                Self::extract_bv_width(&args[0])
-            }
-            _ => Type::Nat,
-        }
-    }
-
-    /// Unify two BV widths. If both are concrete NatValues, they must match.
-    /// If either is unknown (Nat), take the other. If both unknown, return Nat.
-    fn unify_bv_widths(_op: &str, w1: &Type, w2: &Type) -> Type {
-        match (w1, w2) {
-            (Type::NatValue(a), Type::NatValue(b)) if a == b => Type::NatValue(*a),
-            (Type::NatValue(_a), Type::NatValue(_b)) => {
-                // Width mismatch — for now, propagate the first width.
-                // Full enforcement (type error) comes when we integrate with
-                // the main unification engine. Log for debugging.
-                eprintln!("[type] BV width mismatch in {}: {} vs {}", _op, _a, _b);
-                w1.clone()
-            }
-            (Type::NatValue(_), Type::Nat) => w1.clone(),
-            (Type::Nat, Type::NatValue(_)) => w2.clone(),
-            _ => Type::Nat,
         }
     }
 
@@ -2258,7 +2142,125 @@ fn occurs(v: &TypeVar, t: &Type) -> bool {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BitvecOperation {
+    Literal,
+    Unary,
+    Binary,
+    Compare,
+    Concat,
+    Extract,
+    Extend,
+    Mux,
+}
+
+impl BitvecOperation {
+    /// Shared by HM inference and the static checker. Only concrete widths
+    /// constrain an operand. A symbolic width can be resolved later.
+    pub(crate) fn width(
+        self,
+        name: &str,
+        args: &[Expression],
+        widths: &[Option<u32>],
+    ) -> Result<Option<u32>, String> {
+        use BitvecOperation::*;
+        let arity = match self {
+            Literal if name != "bvconst" => 1,
+            Unary => 1,
+            Extract | Mux => 3,
+            _ => 2,
+        };
+        if args.len() != arity || widths.len() != arity {
+            return Err(format!(
+                "{name}: expected {arity} arguments, got {}",
+                args.len()
+            ));
+        }
+        let literal = |i: usize| match &args[i] {
+            Expression::Const(v) => v
+                .parse::<u32>()
+                .map(Some)
+                .map_err(|_| format!("{name}: invalid width or index {v}")),
+            _ => Ok(None),
+        };
+        let width = match self {
+            Literal => literal(arity - 1)?,
+            Extend => match (literal(0)?, widths[1]) {
+                (Some(target), Some(w)) if target < w => {
+                    return Err(format!(
+                        "{name}: cannot extend BitVec({w}) to BitVec({target})"
+                    ));
+                }
+                (target, _) => target,
+            },
+            Extract => match (literal(0)?, literal(1)?) {
+                (Some(hi), Some(lo)) => {
+                    if lo > hi || widths[2].is_some_and(|w| hi >= w) {
+                        return Err(format!("invalid extract range {hi}..{lo}"));
+                    }
+                    Some((hi - lo).checked_add(1).ok_or("extract width overflow")?)
+                }
+                _ => None,
+            },
+            Concat => match (widths[0], widths[1]) {
+                (Some(a), Some(b)) => Some(a.checked_add(b).ok_or("bvconcat width overflow")?),
+                _ => None,
+            },
+            Unary | Binary | Compare | Mux => {
+                let mut known = widths.iter().flatten().copied();
+                let first = known.next();
+                if let Some(a) = first
+                    && let Some(b) = known.find(|b| *b != a)
+                {
+                    return Err(format!("{name}: expected BitVec({a}), got BitVec({b})"));
+                }
+                if self == Compare { None } else { first }
+            }
+        };
+        if width == Some(0) {
+            return Err(format!("{name}: bit-vector width must be positive"));
+        }
+        Ok(width)
+    }
+}
+
+pub(crate) fn bitvec_operation(name: &str) -> Option<BitvecOperation> {
+    use BitvecOperation::*;
+    Some(match name {
+        "bvconst" | "bvzero" | "bvones" | "bvone" => Literal,
+        "bvnot" | "bvneg" => Unary,
+        "bvconcat" => Concat,
+        "extract" => Extract,
+        "zext" | "sext" => Extend,
+        "bvmux" => Mux,
+        "bvand" | "bvor" | "bvxor" | "bvadd" | "bvsub" | "bvmul" | "bvudiv" | "bvsdiv"
+        | "bvurem" | "bvshl" | "bvlshr" | "bvashr" => Binary,
+        "bvult" | "bvule" | "bvugt" | "bvuge" | "bvslt" | "bvsle" | "bvsgt" | "bvsge" => Compare,
+        _ => return None,
+    })
+}
+
 impl Type {
+    pub(crate) fn bitvec(width: Type) -> Self {
+        Type::Data {
+            type_name: "Type".into(),
+            constructor: "BitVec".into(),
+            args: vec![width],
+        }
+    }
+    fn bitvec_width(&self) -> Option<u32> {
+        if let Type::Data {
+            constructor, args, ..
+        } = self
+            && constructor == "BitVec"
+            && let [Type::NatValue(w)] = args.as_slice()
+        {
+            u32::try_from(*w).ok()
+        } else {
+            None
+        }
+    }
+
     /// Create a Scalar type (backward compatibility).
     ///
     /// Convenience constructor to ease the transition from

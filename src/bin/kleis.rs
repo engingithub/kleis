@@ -425,8 +425,28 @@ fn run_check(file: PathBuf) {
     match std::fs::read_to_string(&file) {
         Ok(source) => match parse_kleis_program(&source) {
             Ok(program) => {
-                // Try to load into evaluator (validates definitions)
                 let mut evaluator = Evaluator::new();
+                let mut declarations = kleis::kleis_ast::Program::new();
+                let canonical = file.canonicalize().unwrap_or_else(|_| file.clone());
+                let mut seen = std::collections::HashSet::from([canonical.clone()]);
+                if let Err(e) =
+                    load_imports_recursive(&program, &canonical, &mut seen, &mut |import, _| {
+                        declarations
+                            .items
+                            .extend(import.items.into_iter().filter(|item| {
+                                !matches!(item, kleis::kleis_ast::TopLevel::ExampleBlock(_))
+                            }));
+                        Ok(())
+                    })
+                {
+                    eprintln!("{}: import error: {e}", file.display());
+                    std::process::exit(1);
+                }
+                declarations.items.extend(program.items.iter().cloned());
+                if let Err(e) = TypeChecker::check_bitvec_widths(&declarations) {
+                    eprintln!("{}: type error: {e}", file.display());
+                    std::process::exit(1);
+                }
                 if let Err(e) = evaluator.load_program(&program) {
                     eprintln!("{}: error: {}", file.display(), e);
                     std::process::exit(1);
@@ -494,8 +514,12 @@ fn run_test(file: PathBuf, example_filter: Option<String>, verbose: bool, raw_ou
     let mut loaded_files: HashSet<PathBuf> = HashSet::new();
 
     // Load imports first (recursively)
-    if let Err(e) = load_imports_recursive(&program, &canonical, &mut evaluator, &mut loaded_files)
-    {
+    if let Err(e) = load_imports_recursive(
+        &program,
+        &canonical,
+        &mut loaded_files,
+        &mut |import, path| evaluator.load_program_with_file(&import, Some(path)),
+    ) {
         eprintln!("{}: import error: {}", file.display(), e);
         std::process::exit(1);
     }
@@ -618,8 +642,8 @@ fn run_test(file: PathBuf, example_filter: Option<String>, verbose: bool, raw_ou
 fn load_imports_recursive(
     program: &kleis::kleis_ast::Program,
     file_path: &Path,
-    evaluator: &mut kleis::evaluator::Evaluator,
     loaded_files: &mut std::collections::HashSet<PathBuf>,
+    visit: &mut impl FnMut(kleis::kleis_ast::Program, PathBuf) -> std::result::Result<(), String>,
 ) -> std::result::Result<(), String> {
     use kleis::kleis_ast::TopLevel;
     use kleis::kleis_parser::parse_kleis_program_with_file;
@@ -661,10 +685,8 @@ fn load_imports_recursive(
                 .map_err(|e| format!("Parse error in '{}': {}", import_path_str, e))?;
 
             // Recursively load this import's imports first
-            load_imports_recursive(&import_program, &canonical, evaluator, loaded_files)?;
-
-            // Then load the import itself
-            evaluator.load_program_with_file(&import_program, Some(canonical.clone()))?;
+            load_imports_recursive(&import_program, &canonical, loaded_files, visit)?;
+            visit(import_program, canonical)?;
         }
     }
 

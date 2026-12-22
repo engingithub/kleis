@@ -31,7 +31,7 @@ soundness questions or establish research-corpus/publication acceptance.
 | Simplification pipeline | Vacuous-quantifier elimination, Skolem witness tracking, repeated saturation, common-subexpression recovery into `let` bindings | [simplifier](../../src/theory_mcp/egg_simplify.rs) |
 | Deep simplification | Definition expansion, branch decomposition, opaque functions, cache, traversal statistics and depth limit | [theory engine](../../src/theory_mcp/engine.rs) |
 | Theory tools | `simplify` and `simplify_deep`; proposition/value routing and verification-error reporting | [server](../../src/theory_mcp/server.rs), [manual](../manual/src/chapters/27-theory-building.md) |
-| Bit-vector inference | Constructor width extraction and propagation; partial width unification | [type inference](../../src/type_inference.rs) |
+| Bit-vector inference | Static checks for concrete widths in definitions, calls and examples | [type inference](../../src/type_inference.rs) |
 | Bit-vector solver translation | Parametric quantifier types, literal coercion, signed/unsigned comparisons, extraction, extension, concatenation and multiplexer | [backend](../../src/solvers/z3/backend.rs), [manual](../manual/src/chapters/16-bit-vectors.md) |
 | Bit-vector library | Multiplexer identities and extraction/extension round-trip axioms | [library](../../stdlib/bitvector.kleis) |
 | Solver controls | Composed tactics, optional pre-simplification, timeout clamping, debug diagnostics; opt-in consistency-check bypass | [configuration](../config.md) |
@@ -58,9 +58,10 @@ include them with their dependent code when preparing commits.
 
 ## Partial implementation and unresolved questions
 
-1. **Width enforcement:** `unify_bv_widths` warns and propagates the first width
-   on a concrete mismatch. Integration with strict type-error reporting remains
-   unfinished. Backend coercion is not proof of static width safety.
+1. **Width enforcement** remains partial. [Static width checks](../../src/type_checker/widths.rs)
+   reject conflicting concrete widths in top-level definitions and example expressions.
+   Symbolic widths and expressions without inferred widths can still pass `kleis check`
+   and require further validation.
 2. **Quantifier soundness:** the implementation includes Skolemization and
    post-walk quantifier transformations. Review dependencies, scope and the
    intended equivalence/equisatisfiability contract before relying on transformed

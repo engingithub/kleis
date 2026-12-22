@@ -326,6 +326,10 @@ impl TypeContextBuilder {
 
     /// Build type context from a parsed program
     pub fn from_program(program: Program) -> Result<Self, String> {
+        Self::from_program_ref(&program)
+    }
+
+    pub(crate) fn from_program_ref(program: &Program) -> Result<Self, String> {
         let mut builder = Self::new();
 
         // Phase 0: Register type aliases (v0.91: with parameters)
@@ -579,7 +583,7 @@ impl TypeContextBuilder {
     /// - Simple alias: `type Real = ℝ` → `Real` expands to `ℝ`
     /// - Parameterized: `type ComplexMatrix(m, n) = (Matrix(m,n,ℝ), Matrix(m,n,ℝ))`
     ///   → `ComplexMatrix(2, 3)` expands to `(Matrix(2,3,ℝ), Matrix(2,3,ℝ))`
-    fn normalize_type_expr(&self, ty: &TypeExpr) -> Result<TypeExpr, String> {
+    pub(crate) fn normalize_type_expr(&self, ty: &TypeExpr) -> Result<TypeExpr, String> {
         fn substitute(
             ty: &TypeExpr,
             param_names: &[String],
