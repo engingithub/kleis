@@ -1101,7 +1101,7 @@ impl<'r> Z3Backend<'r> {
                     Self::collect_identity_elements(&structure.members);
 
                 for (name, type_expr) in elements {
-                    let sort = self.type_expr_to_sort(&type_expr);
+                    let sort = self.type_expr_to_sort(&type_expr)?;
                     let z3_const: Dynamic = Dynamic::fresh_const(&name, &sort);
 
                     // Always store in per-structure scoped map
@@ -1699,10 +1699,29 @@ impl<'r> Z3Backend<'r> {
     /// - Ok(count) - number of data types successfully declared
     /// - Err if any data type fails to translate
     pub fn declare_data_types_from_registry(&mut self) -> Result<usize, String> {
-        use crate::kleis_ast::TypeExpr;
-
         // Collect data types from registry
-        let data_types: Vec<_> = self.registry.data_types().cloned().collect();
+        let mut data_types: Vec<_> = self.registry.data_types().cloned().collect();
+        let mut instances = HashMap::new();
+        for ty in self
+            .registry
+            .toplevel_signatures()
+            .chain(
+                self.registry
+                    .functions()
+                    .flat_map(|def| def.param_types.iter().flatten().chain(&def.type_annotation)),
+            )
+            .chain(data_types.iter().flat_map(|def| {
+                def.variants
+                    .iter()
+                    .flat_map(|v| v.fields.iter().map(|f| &f.type_expr))
+            }))
+        {
+            self.collect_bitvec_wrappers(
+                &self.expand_aliases(ty, &mut Vec::new())?,
+                &mut instances,
+            );
+        }
+        data_types.extend(instances.into_values());
 
         // Build dependency graph: for each type, which other data types does it reference?
         let mut dependencies: std::collections::HashMap<String, Vec<String>> =
@@ -1718,11 +1737,10 @@ impl<'r> Z3Backend<'r> {
             for variant in &data_def.variants {
                 for field in &variant.fields {
                     // Check if field type references another data type
-                    if let TypeExpr::Named(name) = &field.type_expr
-                        && all_dt_names.contains(name)
-                        && name != &data_def.name
-                    {
-                        deps.push(name.clone());
+                    let ty = self.expand_aliases(&field.type_expr, &mut Vec::new())?;
+                    let name = Self::wrapper_key(&ty).unwrap_or_else(|| ty.to_string());
+                    if all_dt_names.contains(&name) && name != data_def.name {
+                        deps.push(name);
                     }
                 }
             }
@@ -1796,6 +1814,81 @@ impl<'r> Z3Backend<'r> {
         Ok(count)
     }
 
+    // A generic wrapper has one constructor whose fields directly store
+    // its parameters. Give each concrete vector instantiation a distinct Z3
+    // sort, shared by both spellings of the same width.
+    fn wrapper_key(ty: &TypeExpr) -> Option<String> {
+        let TypeExpr::Parametric(base, args) = ty else {
+            return None;
+        };
+        let widths = args
+            .iter()
+            .map(|a| {
+                Self::parse_bitvec_width(&a.to_string())
+                    .filter(|w| *w > 0)
+                    .map(|w| format!("BitVec{w}"))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(format!("{base}({})", widths.join(", ")))
+    }
+
+    fn collect_bitvec_wrappers(
+        &self,
+        ty: &TypeExpr,
+        instances: &mut HashMap<String, crate::kleis_ast::DataDef>,
+    ) {
+        match ty {
+            TypeExpr::Function(a, b) => {
+                self.collect_bitvec_wrappers(a, instances);
+                self.collect_bitvec_wrappers(b, instances);
+            }
+            TypeExpr::Product(types) => {
+                for field in types {
+                    self.collect_bitvec_wrappers(field, instances);
+                }
+            }
+            TypeExpr::Parametric(name, args) => {
+                for arg in args {
+                    self.collect_bitvec_wrappers(arg, instances);
+                }
+                let Some(def) = self.registry.get_data_type(name) else {
+                    return;
+                };
+                let [variant] = def.variants.as_slice() else {
+                    return;
+                };
+                let stores_parameters = def.type_params.iter().all(|param| {
+                    variant.fields.iter().any(|field| {
+                        matches!(&field.type_expr, TypeExpr::Named(n) | TypeExpr::Var(n) if n == &param.name)
+                    })
+                });
+                if args.len() != def.type_params.len() || !stores_parameters {
+                    return;
+                }
+                let Some(key) = Self::wrapper_key(ty) else {
+                    return;
+                };
+                instances.entry(key.clone()).or_insert_with(|| {
+                    let substitutions = def
+                        .type_params
+                        .iter()
+                        .zip(args)
+                        .map(|(p, arg)| (p.name.as_str(), arg))
+                        .collect();
+                    let mut concrete = def.clone();
+                    concrete.name = key;
+                    concrete.type_params.clear();
+                    for field in &mut concrete.variants[0].fields {
+                        field.type_expr =
+                            self.apply_type_substitution(&field.type_expr, &substitutions);
+                    }
+                    concrete
+                });
+            }
+            _ => {}
+        }
+    }
+
     /// Declare a single data type as a Z3 ADT
     ///
     /// Converts a Kleis DataDef into a Z3 DatatypeSort with constructors.
@@ -1824,10 +1917,14 @@ impl<'r> Z3Backend<'r> {
                     .iter()
                     .zip(field_names.iter())
                     .map(|(field, name)| {
-                        let accessor = self.type_expr_to_accessor(&field.type_expr);
-                        (name.as_str(), accessor)
+                        let ty = self.expand_aliases(&field.type_expr, &mut Vec::new())?;
+                        let accessor = match self.bitvec_sort(&ty)? {
+                            Some(sort) => DatatypeAccessor::sort(sort),
+                            None => self.type_expr_to_accessor(&ty),
+                        };
+                        Ok((name.as_str(), accessor))
                     })
-                    .collect();
+                    .collect::<Result<_, String>>()?;
 
                 builder = builder.variant(variant.name.as_str(), accessor_refs);
             }
@@ -1846,12 +1943,6 @@ impl<'r> Z3Backend<'r> {
     /// - Proper sort matching in Z3
     fn type_expr_to_accessor(&self, type_expr: &crate::kleis_ast::TypeExpr) -> DatatypeAccessor {
         use crate::kleis_ast::TypeExpr;
-
-        // Preserve concrete widths in parametric datatype fields (BitVec(8)).
-        // Falling back to the base name would silently declare an Int field.
-        if let Some(width) = Self::parse_bitvec_width(&type_expr.to_string()) {
-            return DatatypeAccessor::sort(Sort::bitvector(width));
-        }
 
         match type_expr {
             TypeExpr::Named(name) => self.type_name_to_accessor(name),
@@ -1942,13 +2033,6 @@ impl<'r> Z3Backend<'r> {
                     // Use DatatypeAccessor::datatype for forward-reference (mutual recursion)
                     // Note: This only works if the referenced type will be in the same batch
                     DatatypeAccessor::datatype(type_name)
-                } else if self.registry.has_type_alias(type_name) {
-                    // Type alias - resolve and recurse
-                    if let Some((_params, underlying)) = self.registry.get_type_alias(type_name) {
-                        self.type_expr_to_accessor(underlying)
-                    } else {
-                        DatatypeAccessor::sort(Sort::int())
-                    }
                 } else {
                     // Unknown type - use Int as uninterpreted
                     DatatypeAccessor::sort(Sort::int())
@@ -2034,73 +2118,110 @@ impl<'r> Z3Backend<'r> {
     /// Resolve a type alias to its underlying TypeExpr
     ///
     /// Recursively resolves aliases until reaching a non-alias type.
-    pub fn resolve_type_alias(
-        &self,
-        type_expr: &crate::kleis_ast::TypeExpr,
-    ) -> crate::kleis_ast::TypeExpr {
-        use crate::kleis_ast::TypeExpr;
+    pub fn resolve_type_alias(&self, ty: &TypeExpr) -> TypeExpr {
+        self.expand_aliases(ty, &mut Vec::new())
+            .unwrap_or_else(|_| ty.clone())
+    }
 
-        match type_expr {
-            TypeExpr::Named(name) => {
-                // Check if this name is a type alias
-                if let Some((params, underlying)) = self.registry.get_type_alias(name) {
-                    if params.is_empty() {
-                        // Simple alias - recursively resolve
-                        self.resolve_type_alias(underlying)
-                    } else {
-                        // Parameterized alias without args - can't resolve
-                        type_expr.clone()
-                    }
-                } else {
-                    // Not an alias
-                    type_expr.clone()
-                }
-            }
-            TypeExpr::Parametric(base_name, args) => {
-                // Check if base is a parameterized type alias
-                if let Some((params, underlying)) = self.registry.get_type_alias(base_name) {
-                    if params.len() == args.len() {
-                        // Substitute parameters
-                        let substituted = self.substitute_type_params(underlying, params, args);
-                        // Recursively resolve
-                        self.resolve_type_alias(&substituted)
-                    } else {
-                        // Arity mismatch - keep as is
-                        type_expr.clone()
-                    }
-                } else {
-                    // Not an alias, but resolve args
-                    TypeExpr::Parametric(
-                        base_name.clone(),
-                        args.iter().map(|a| self.resolve_type_alias(a)).collect(),
-                    )
-                }
-            }
-            TypeExpr::Function(domain, codomain) => TypeExpr::Function(
-                Box::new(self.resolve_type_alias(domain)),
-                Box::new(self.resolve_type_alias(codomain)),
+    // Resolve actual arguments before entering an alias so Id(Id(T)) is legal.
+    // A recursive definition must fail before constructing a Z3 declaration.
+    fn expand_aliases(&self, ty: &TypeExpr, active: &mut Vec<String>) -> Result<TypeExpr, String> {
+        use TypeExpr::*;
+        let (name, args) = match ty {
+            Named(name) | Var(name) => (name, Vec::new()),
+            Parametric(name, args) => (
+                name,
+                args.iter()
+                    .map(|arg| self.expand_aliases(arg, active))
+                    .collect::<Result<Vec<_>, _>>()?,
             ),
-            TypeExpr::Product(types) => {
-                TypeExpr::Product(types.iter().map(|t| self.resolve_type_alias(t)).collect())
+            Function(a, b) => {
+                return Ok(Function(
+                    Box::new(self.expand_aliases(a, active)?),
+                    Box::new(self.expand_aliases(b, active)?),
+                ));
             }
-            TypeExpr::Var(name) => {
-                // Check if this is a type alias
-                if let Some((params, underlying)) = self.registry.get_type_alias(name) {
-                    if params.is_empty() {
-                        self.resolve_type_alias(underlying)
-                    } else {
-                        type_expr.clone()
-                    }
-                } else {
-                    type_expr.clone()
-                }
+            Product(items) => {
+                return Ok(Product(
+                    items
+                        .iter()
+                        .map(|item| self.expand_aliases(item, active))
+                        .collect::<Result<_, _>>()?,
+                ));
             }
-            TypeExpr::ForAll { vars, body } => TypeExpr::ForAll {
-                vars: vars.clone(),
-                body: Box::new(self.resolve_type_alias(body)),
-            },
-            TypeExpr::DimExpr(_) => type_expr.clone(),
+            ForAll { vars, body } => {
+                return Ok(ForAll {
+                    vars: vars.clone(),
+                    body: Box::new(self.expand_aliases(body, active)?),
+                });
+            }
+            DimExpr(_) => return Ok(ty.clone()),
+        };
+        if let Some((params, body)) = self.registry.get_type_alias(name)
+            && params.len() == args.len()
+        {
+            if active.contains(name) {
+                return Err(format!("Recursive type alias '{name}'"));
+            }
+            active.push(name.clone());
+            let result =
+                self.expand_aliases(&self.substitute_type_params(body, params, &args), active);
+            active.pop();
+            return result;
         }
+        Ok(if matches!(ty, Parametric(..)) {
+            Parametric(name.clone(), args)
+        } else {
+            ty.clone()
+        })
+    }
+
+    /// Concrete bit-vector sorts, including sets of bit-vectors, share one
+    /// conversion across signatures, datatype fields and bound variables.
+    fn bitvec_sort(&self, ty: &TypeExpr) -> Result<Option<Sort>, String> {
+        if let TypeExpr::Parametric(base, _) = ty
+            && self.registry.has_data_type(base)
+            && let Some(key) = Self::wrapper_key(ty)
+        {
+            return self
+                .declared_data_types
+                .get(&key)
+                .map(|dt| Some(dt.sort.clone()))
+                .ok_or_else(|| format!("No concrete datatype sort for {ty}"));
+        }
+        match ty {
+            TypeExpr::Parametric(name, args) if name == "Set" && args.len() == 1 => {
+                Ok(self.bitvec_sort(&args[0])?.map(|sort| Sort::set(&sort)))
+            }
+            TypeExpr::Parametric(name, _) if name == "BV" || name == "BitVec" => {
+                let width = Self::parse_bitvec_width(&ty.to_string())
+                    .filter(|w| *w > 0)
+                    .ok_or_else(|| {
+                        format!("Expected a positive concrete bit-vector width in {ty}")
+                    })?;
+                Ok(Some(Sort::bitvector(width)))
+            }
+            TypeExpr::Named(name) | TypeExpr::Var(name) => match Self::parse_bitvec_width(name) {
+                Some(0) => Err(format!("Invalid zero bit-vector width in {name}")),
+                Some(width) => Ok(Some(Sort::bitvector(width))),
+                None if name
+                    .strip_prefix("BitVec")
+                    .or_else(|| name.strip_prefix("BV"))
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) =>
+                {
+                    Err(format!("Bit-vector width out of range in {name}"))
+                }
+                None => Ok(None),
+            },
+            _ => Ok(None),
+        }
+    }
+
+    fn annotation_sort(&self, annotation: &str) -> Result<Option<Sort>, String> {
+        let Ok(ty) = crate::kleis_parser::parse_type_expr(annotation) else {
+            return Ok(None);
+        };
+        self.bitvec_sort(&self.expand_aliases(&ty, &mut Vec::new())?)
     }
 
     /// Substitute type parameters in a type expression
@@ -2334,8 +2455,8 @@ impl<'r> Z3Backend<'r> {
 
                     type_name => {
                         // BitVec(N) / BV(N) — parse width generically
-                        if let Some(width) = Self::parse_bitvec_width(type_name) {
-                            Dynamic::fresh_const(&var.name, &Sort::bitvector(width))
+                        if let Some(sort) = self.annotation_sort(type_name)? {
+                            Dynamic::fresh_const(&var.name, &sort)
                         }
                         // Check if it's a declared data type (exact match)
                         else if let Some(dt_sort) = self.declared_data_types.get(type_name) {
@@ -2459,15 +2580,67 @@ impl<'r> Z3Backend<'r> {
             Ok(result)
         } else {
             // Uninterpreted function fallback
-            let nil_func = self.declare_uninterpreted("nil", 0);
+            let nil_func = self.declare_uninterpreted("nil", 0)?;
             let mut result = nil_func.apply(&[]);
             for item in items.iter().rev() {
                 let item_z3 = self.kleis_to_z3(item, vars)?;
-                let cons_func = self.declare_uninterpreted("cons", 2);
+                let cons_func = self.declare_uninterpreted("cons", 2)?;
                 result = cons_func.apply(&[&item_z3 as &dyn Ast, &result as &dyn Ast]);
             }
             Ok(result)
         }
+    }
+
+    fn expand_definition(
+        &mut self,
+        def: &crate::kleis_ast::FunctionDef,
+        args: &[Expression],
+        vars: &HashMap<String, Dynamic>,
+    ) -> Result<Dynamic, String> {
+        let mut subst = HashMap::new();
+        let mut bindings = None;
+        for (i, (name, arg)) in def.params.iter().zip(args).enumerate() {
+            let replacement;
+            if let Some(Some(ty)) = def.param_types.get(i)
+                && let Some(expected) =
+                    self.bitvec_sort(&self.expand_aliases(ty, &mut Vec::new())?)?
+            {
+                let actual = self.kleis_to_z3(arg, vars)?;
+                if actual.get_sort() != expected {
+                    return Err(format!(
+                        "Type mismatch in '{}': argument {} has type {} but expected {expected}",
+                        def.name,
+                        i + 1,
+                        actual.get_sort()
+                    ));
+                }
+                // An internal identifier outside the source grammar cannot capture a binder.
+                let local = bindings.get_or_insert_with(|| vars.clone());
+                let key = format!("#kleis-arg:{}", local.len());
+                local.insert(key.clone(), actual);
+                replacement = Expression::Object(key);
+            } else {
+                replacement = arg.clone();
+            }
+            subst.insert(name.clone(), replacement);
+        }
+        let value = if subst.is_empty() {
+            self.kleis_to_z3(&def.body, vars)?
+        } else {
+            let body = substitute_expr(&def.body, &subst);
+            self.kleis_to_z3(&body, bindings.as_ref().unwrap_or(vars))?
+        };
+        if let Some(ty) = &def.type_annotation
+            && let Some(expected) = self.bitvec_sort(&self.expand_aliases(ty, &mut Vec::new())?)?
+            && value.get_sort() != expected
+        {
+            return Err(format!(
+                "Type mismatch in '{}': return type {} but expected {expected}",
+                def.name,
+                value.get_sort()
+            ));
+        }
+        Ok(value)
     }
 
     /// Translate Kleis expression to Z3 Dynamic
@@ -2558,7 +2731,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some(func_def) = self.registry.get_function(name).cloned()
                     && func_def.params.is_empty()
                 {
-                    return self.kleis_to_z3(&func_def.body, vars);
+                    return self.expand_definition(&func_def, &[], vars);
                 }
 
                 // 5. Check already-created free variables
@@ -2571,7 +2744,7 @@ impl<'r> Z3Backend<'r> {
                 // constant, not an Int.
                 let sort = if let Some(sig) = self.registry.get_operation_signature(name).cloned() {
                     let (_args, ret) = self.extract_signature_types(&sig);
-                    self.type_expr_to_sort(&ret)
+                    self.type_expr_to_sort(&ret)?
                 } else {
                     if std::env::var("KLEIS_Z3_DEBUG").unwrap_or_default() == "1" {
                         eprintln!(
@@ -2633,7 +2806,7 @@ impl<'r> Z3Backend<'r> {
 
                 // Check if this is a defined function (not just an operation)
                 // If so, expand it at the Kleis level before translating to Z3
-                if let Some(func_def) = self.registry.get_function(name)
+                if let Some(func_def) = self.registry.get_function(name).cloned()
                     && func_def.params.len() == args.len()
                 {
                     if std::env::var("KLEIS_Z3_DEBUG").unwrap_or_default() == "1" {
@@ -2643,16 +2816,7 @@ impl<'r> Z3Backend<'r> {
                             func_def.params.len()
                         );
                     }
-                    // Create substitution map: param -> arg
-                    let subst: HashMap<String, Expression> = func_def
-                        .params
-                        .iter()
-                        .cloned()
-                        .zip(args.iter().cloned())
-                        .collect();
-                    // Substitute and translate
-                    let substituted_body = substitute_expr(&func_def.body, &subst);
-                    return self.kleis_to_z3(&substituted_body, vars);
+                    return self.expand_definition(&func_def, args, vars);
                 }
 
                 // Type-dispatched operations: check if we have type info for this operation
@@ -2835,8 +2999,8 @@ impl<'r> Z3Backend<'r> {
                             "String" | "Str" => z3::ast::String::fresh_const(&param.name).into(),
 
                             type_name => {
-                                if let Some(width) = Self::parse_bitvec_width(type_name) {
-                                    Dynamic::fresh_const(&param.name, &Sort::bitvector(width))
+                                if let Some(sort) = self.annotation_sort(type_name)? {
+                                    Dynamic::fresh_const(&param.name, &sort)
                                 } else {
                                     Int::fresh_const(&param.name).into()
                                 }
@@ -2864,26 +3028,42 @@ impl<'r> Z3Backend<'r> {
     fn translate_operation(&mut self, name: &str, args: &[Dynamic]) -> Result<Dynamic, String> {
         // Registered constructors must produce datatype values, not Int-valued
         // uninterpreted functions. Match accessors and recognizers depend on this.
-        if let Some((type_name, index)) = self.get_data_constructor_info(name) {
-            let datatype = &self.declared_data_types[type_name];
-            let variant = &datatype.variants[index];
+        let mut mismatch = None;
+        for datatype in self.declared_data_types.values() {
+            let Some(variant) = datatype
+                .variants
+                .iter()
+                .find(|v| v.constructor.name() == name)
+            else {
+                continue;
+            };
             if args.len() != variant.accessors.len() {
-                return Err(format!("Constructor arity mismatch: {name}"));
+                mismatch = Some("arity");
+                continue;
             }
             let sort_probe = Dynamic::fresh_const("constructor_sort", &datatype.sort);
-            let mut fields = Vec::with_capacity(args.len());
-            for (argument, accessor) in args.iter().zip(&variant.accessors) {
-                let expected = accessor.apply(&[&sort_probe]).get_sort();
-                if argument.get_sort() == expected {
-                    fields.push(argument.clone());
-                } else if expected == Sort::real() && argument.as_int().is_some() {
-                    fields.push(argument.as_int().unwrap().to_real().into());
-                } else {
-                    return Err(format!("Constructor field sort mismatch: {name}"));
-                }
+            let fields = args
+                .iter()
+                .zip(&variant.accessors)
+                .map(|(arg, accessor)| {
+                    let expected = accessor.apply(&[&sort_probe]).get_sort();
+                    if arg.get_sort() == expected {
+                        Some(arg.clone())
+                    } else if expected == Sort::real() {
+                        arg.as_int().map(|i| i.to_real().into())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Option<Vec<_>>>();
+            if let Some(fields) = fields {
+                let arguments: Vec<&dyn Ast> = fields.iter().map(|a| a as &dyn Ast).collect();
+                return Ok(variant.constructor.apply(&arguments));
             }
-            let arguments: Vec<&dyn Ast> = fields.iter().map(|a| a as &dyn Ast).collect();
-            return Ok(variant.constructor.apply(&arguments));
+            mismatch = Some("field sort");
+        }
+        if let Some(reason) = mismatch {
+            return Err(format!("Constructor {reason} mismatch: {name}"));
         }
 
         match name {
@@ -3114,7 +3294,7 @@ impl<'r> Z3Backend<'r> {
                     return Err("D requires at least 1 argument".to_string());
                 }
                 // Use uninterpreted function - axioms define behavior
-                let func_decl = self.declare_uninterpreted("D", args.len());
+                let func_decl = self.declare_uninterpreted("D", args.len())?;
                 let ast_args: Vec<&dyn z3::ast::Ast> =
                     args.iter().map(|a| a as &dyn z3::ast::Ast).collect();
                 Ok(func_decl.apply(&ast_args))
@@ -3126,7 +3306,7 @@ impl<'r> Z3Backend<'r> {
                     return Err("Dt requires at least 2 arguments".to_string());
                 }
                 // Use uninterpreted function - axioms define behavior
-                let func_decl = self.declare_uninterpreted("Dt", args.len());
+                let func_decl = self.declare_uninterpreted("Dt", args.len())?;
                 let ast_args: Vec<&dyn z3::ast::Ast> =
                     args.iter().map(|a| a as &dyn z3::ast::Ast).collect();
                 Ok(func_decl.apply(&ast_args))
@@ -3139,7 +3319,7 @@ impl<'r> Z3Backend<'r> {
                 if args.is_empty() {
                     return Err("Integrate requires at least 1 argument".to_string());
                 }
-                let func_decl = self.declare_uninterpreted("Integrate", args.len());
+                let func_decl = self.declare_uninterpreted("Integrate", args.len())?;
                 let ast_args: Vec<&dyn z3::ast::Ast> =
                     args.iter().map(|a| a as &dyn z3::ast::Ast).collect();
                 Ok(func_decl.apply(&ast_args))
@@ -3150,7 +3330,7 @@ impl<'r> Z3Backend<'r> {
                 if args.is_empty() {
                     return Err("DoubleIntegral requires at least 1 argument".to_string());
                 }
-                let func_decl = self.declare_uninterpreted("DoubleIntegral", args.len());
+                let func_decl = self.declare_uninterpreted("DoubleIntegral", args.len())?;
                 let ast_args: Vec<&dyn z3::ast::Ast> =
                     args.iter().map(|a| a as &dyn z3::ast::Ast).collect();
                 Ok(func_decl.apply(&ast_args))
@@ -3161,7 +3341,7 @@ impl<'r> Z3Backend<'r> {
                 if args.is_empty() {
                     return Err("TripleIntegral requires at least 1 argument".to_string());
                 }
-                let func_decl = self.declare_uninterpreted("TripleIntegral", args.len());
+                let func_decl = self.declare_uninterpreted("TripleIntegral", args.len())?;
                 let ast_args: Vec<&dyn z3::ast::Ast> =
                     args.iter().map(|a| a as &dyn z3::ast::Ast).collect();
                 Ok(func_decl.apply(&ast_args))
@@ -3172,7 +3352,7 @@ impl<'r> Z3Backend<'r> {
                 if args.is_empty() {
                     return Err("LineIntegral requires at least 1 argument".to_string());
                 }
-                let func_decl = self.declare_uninterpreted("LineIntegral", args.len());
+                let func_decl = self.declare_uninterpreted("LineIntegral", args.len())?;
                 let ast_args: Vec<&dyn z3::ast::Ast> =
                     args.iter().map(|a| a as &dyn z3::ast::Ast).collect();
                 Ok(func_decl.apply(&ast_args))
@@ -3183,7 +3363,7 @@ impl<'r> Z3Backend<'r> {
                 if args.is_empty() {
                     return Err("SurfaceIntegral requires at least 1 argument".to_string());
                 }
-                let func_decl = self.declare_uninterpreted("SurfaceIntegral", args.len());
+                let func_decl = self.declare_uninterpreted("SurfaceIntegral", args.len())?;
                 let ast_args: Vec<&dyn z3::ast::Ast> =
                     args.iter().map(|a| a as &dyn z3::ast::Ast).collect();
                 Ok(func_decl.apply(&ast_args))
@@ -3209,7 +3389,7 @@ impl<'r> Z3Backend<'r> {
                 if args.len() != 2 {
                     return Err("nth_root requires 2 arguments (index, radicand)".to_string());
                 }
-                let func_decl = self.declare_uninterpreted("nth_root", 2);
+                let func_decl = self.declare_uninterpreted("nth_root", 2)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -3409,7 +3589,7 @@ impl<'r> Z3Backend<'r> {
                         Ok(s.regex_matches(&re).into())
                     } else {
                         // Symbolic string — use uninterpreted function
-                        let func_decl = self.declare_uninterpreted("matchesRegex", 2);
+                        let func_decl = self.declare_uninterpreted("matchesRegex", 2)?;
                         let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                         Ok(func_decl.apply(&ast_args))
                     }
@@ -3792,7 +3972,7 @@ impl<'r> Z3Backend<'r> {
                     return Ok(i_value);
                 }
                 // Fallback to uninterpreted constant
-                let func_decl = self.declare_uninterpreted("i", 0);
+                let func_decl = self.declare_uninterpreted("i", 0)?;
                 Ok(func_decl.apply(&[]))
             }
 
@@ -3815,7 +3995,7 @@ impl<'r> Z3Backend<'r> {
                     Ok(cdt.constructor().apply(&[&re as &dyn Ast, &im as &dyn Ast]))
                 } else {
                     // Fallback to uninterpreted
-                    let func_decl = self.declare_uninterpreted("complex", 2);
+                    let func_decl = self.declare_uninterpreted("complex", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -3833,7 +4013,7 @@ impl<'r> Z3Backend<'r> {
                     return Ok(cdt.accessor_re().apply(&[&args[0] as &dyn Ast]));
                 }
                 // Fallback for symbolic complex
-                let func_decl = self.declare_uninterpreted("re", 1);
+                let func_decl = self.declare_uninterpreted("re", 1)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -3850,7 +4030,7 @@ impl<'r> Z3Backend<'r> {
                     return Ok(cdt.accessor_im().apply(&[&args[0] as &dyn Ast]));
                 }
                 // Fallback for symbolic complex
-                let func_decl = self.declare_uninterpreted("im", 1);
+                let func_decl = self.declare_uninterpreted("im", 1)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -3873,7 +4053,7 @@ impl<'r> Z3Backend<'r> {
                         .apply(&[&re_real as &dyn Ast, &neg_im as &dyn Ast]));
                 }
                 // Fallback
-                let func_decl = self.declare_uninterpreted("conj", 1);
+                let func_decl = self.declare_uninterpreted("conj", 1)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -3906,7 +4086,7 @@ impl<'r> Z3Backend<'r> {
                         .apply(&[&re_sum as &dyn Ast, &im_sum as &dyn Ast]));
                 }
                 // Fallback
-                let func_decl = self.declare_uninterpreted("complex_add", 2);
+                let func_decl = self.declare_uninterpreted("complex_add", 2)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -3957,7 +4137,7 @@ impl<'r> Z3Backend<'r> {
                         .apply(&[&re_result as &dyn Ast, &im_result as &dyn Ast]));
                 }
                 // Fallback
-                let func_decl = self.declare_uninterpreted("complex_mul", 2);
+                let func_decl = self.declare_uninterpreted("complex_mul", 2)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -3996,7 +4176,7 @@ impl<'r> Z3Backend<'r> {
                         .constructor()
                         .apply(&[&re_result as &dyn Ast, &im_result as &dyn Ast]));
                 }
-                let func_decl = self.declare_uninterpreted("complex_inverse", 1);
+                let func_decl = self.declare_uninterpreted("complex_inverse", 1)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -4037,7 +4217,7 @@ impl<'r> Z3Backend<'r> {
                         .constructor()
                         .apply(&[&re_diff as &dyn Ast, &im_diff as &dyn Ast]));
                 }
-                let func_decl = self.declare_uninterpreted("complex_sub", 2);
+                let func_decl = self.declare_uninterpreted("complex_sub", 2)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -4092,7 +4272,7 @@ impl<'r> Z3Backend<'r> {
                         .constructor()
                         .apply(&[&re_result as &dyn Ast, &im_result as &dyn Ast]));
                 }
-                let func_decl = self.declare_uninterpreted("complex_div", 2);
+                let func_decl = self.declare_uninterpreted("complex_div", 2)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -4121,7 +4301,7 @@ impl<'r> Z3Backend<'r> {
                         .constructor()
                         .apply(&[&neg_re as &dyn Ast, &neg_im as &dyn Ast]));
                 }
-                let func_decl = self.declare_uninterpreted("neg_complex", 1);
+                let func_decl = self.declare_uninterpreted("neg_complex", 1)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -4148,7 +4328,7 @@ impl<'r> Z3Backend<'r> {
                     let im_sq = Real::mul(&[&im, &im]);
                     return Ok(Real::add(&[&re_sq, &im_sq]).into());
                 }
-                let func_decl = self.declare_uninterpreted("abs_squared", 1);
+                let func_decl = self.declare_uninterpreted("abs_squared", 1)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -4284,14 +4464,14 @@ impl<'r> Z3Backend<'r> {
 
             // Numerator accessor (uninterpreted - Z3 doesn't expose this)
             "numer" => {
-                let func_decl = self.declare_uninterpreted("numer", 1);
+                let func_decl = self.declare_uninterpreted("numer", 1)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
 
             // Denominator accessor (uninterpreted - Z3 doesn't expose this)
             "denom" => {
-                let func_decl = self.declare_uninterpreted("denom", 1);
+                let func_decl = self.declare_uninterpreted("denom", 1)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -4372,7 +4552,7 @@ impl<'r> Z3Backend<'r> {
                 }
                 // Use uninterpreted function with axioms
                 // The actual GCD computation is done via axioms in stdlib/rational.kleis
-                let func_decl = self.declare_uninterpreted("gcd", 2);
+                let func_decl = self.declare_uninterpreted("gcd", 2)?;
                 let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                 Ok(func_decl.apply(&ast_args))
             }
@@ -4441,7 +4621,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvand(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvand", 2);
+                    let func_decl = self.declare_uninterpreted("bvand", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4455,7 +4635,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvor(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvor", 2);
+                    let func_decl = self.declare_uninterpreted("bvor", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4469,7 +4649,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvxor(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvxor", 2);
+                    let func_decl = self.declare_uninterpreted("bvxor", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4483,7 +4663,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some(a) = Self::dynamic_to_bv(&args[0]) {
                     Ok(a.bvnot().into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvnot", 1);
+                    let func_decl = self.declare_uninterpreted("bvnot", 1)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4497,7 +4677,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvadd(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvadd", 2);
+                    let func_decl = self.declare_uninterpreted("bvadd", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4511,7 +4691,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvsub(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvsub", 2);
+                    let func_decl = self.declare_uninterpreted("bvsub", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4525,7 +4705,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvmul(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvmul", 2);
+                    let func_decl = self.declare_uninterpreted("bvmul", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4539,7 +4719,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some(a) = Self::dynamic_to_bv(&args[0]) {
                     Ok(a.bvneg().into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvneg", 1);
+                    let func_decl = self.declare_uninterpreted("bvneg", 1)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4553,7 +4733,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvudiv(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvudiv", 2);
+                    let func_decl = self.declare_uninterpreted("bvudiv", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4567,7 +4747,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvsdiv(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvsdiv", 2);
+                    let func_decl = self.declare_uninterpreted("bvsdiv", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4581,7 +4761,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvurem(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvurem", 2);
+                    let func_decl = self.declare_uninterpreted("bvurem", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4595,7 +4775,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvshl(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvshl", 2);
+                    let func_decl = self.declare_uninterpreted("bvshl", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4609,7 +4789,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvlshr(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvlshr", 2);
+                    let func_decl = self.declare_uninterpreted("bvlshr", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4623,7 +4803,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvashr(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvashr", 2);
+                    let func_decl = self.declare_uninterpreted("bvashr", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4661,7 +4841,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvslt(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvslt", 2);
+                    let func_decl = self.declare_uninterpreted("bvslt", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4675,7 +4855,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(a.bvsle(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvsle", 2);
+                    let func_decl = self.declare_uninterpreted("bvsle", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4710,7 +4890,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(b.bvsle(&a).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvsge", 2);
+                    let func_decl = self.declare_uninterpreted("bvsge", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4723,7 +4903,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some((a, b)) = Self::coerce_bv_pair(&args[0], &args[1])? {
                     Ok(b.bvslt(&a).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvsgt", 2);
+                    let func_decl = self.declare_uninterpreted("bvsgt", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4743,7 +4923,7 @@ impl<'r> Z3Backend<'r> {
                     let ext_bits = (target_width as u32).saturating_sub(current_width);
                     Ok(bv.zero_ext(ext_bits).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("zext", 2);
+                    let func_decl = self.declare_uninterpreted("zext", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4763,7 +4943,7 @@ impl<'r> Z3Backend<'r> {
                     let ext_bits = (target_width as u32).saturating_sub(current_width);
                     Ok(bv.sign_ext(ext_bits).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("sext", 2);
+                    let func_decl = self.declare_uninterpreted("sext", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4784,7 +4964,7 @@ impl<'r> Z3Backend<'r> {
                 if let Some(bv) = Self::dynamic_to_bv(&args[2]) {
                     Ok(bv.extract(high as u32, low as u32).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("extract", 3);
+                    let func_decl = self.declare_uninterpreted("extract", 3)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4801,7 +4981,7 @@ impl<'r> Z3Backend<'r> {
                 {
                     Ok(a.concat(&b).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvconcat", 2);
+                    let func_decl = self.declare_uninterpreted("bvconcat", 2)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4820,7 +5000,7 @@ impl<'r> Z3Backend<'r> {
                 ) {
                     Ok(m.bvand(&x).bvor(m.bvnot().bvand(&y)).into())
                 } else {
-                    let func_decl = self.declare_uninterpreted("bvmux", 3);
+                    let func_decl = self.declare_uninterpreted("bvmux", 3)?;
                     let ast_args: Vec<&dyn Ast> = args.iter().map(|d| d as &dyn Ast).collect();
                     Ok(func_decl.apply(&ast_args))
                 }
@@ -4851,17 +5031,33 @@ impl<'r> Z3Backend<'r> {
                     self.declared_ops.insert(name.to_string(), (domain, range));
                     fd
                 } else {
-                    self.declare_uninterpreted(name, args.len())
+                    self.declare_uninterpreted(name, args.len())?
                 };
 
                 // Auto-promote Int→Real when the function expects Real
                 let mut promoted_args: Vec<Dynamic> = args.to_vec();
                 let arity = func_decl.arity();
+                if arity != args.len() {
+                    return Err(format!(
+                        "Wrong arity for '{name}': expected {arity}, got {}",
+                        args.len()
+                    ));
+                }
                 for i in 0..arity {
                     if let Some(expected_sort_kind) = func_decl.domain(i)
                         && let Some(arg) = promoted_args.get(i)
                     {
                         let actual_sort = arg.get_sort();
+                        if expected_sort_kind == actual_sort.kind()
+                            && let Some((domain, _)) = self.declared_ops.get(name)
+                            && domain[i] != actual_sort
+                        {
+                            return Err(format!(
+                                "Type mismatch in call to '{name}': argument {} has type {actual_sort} but expected {}",
+                                i + 1,
+                                domain[i]
+                            ));
+                        }
                         if expected_sort_kind != actual_sort.kind() {
                             if actual_sort.kind() == z3::SortKind::Int
                                 && expected_sort_kind == z3::SortKind::Real
@@ -4912,14 +5108,15 @@ impl<'r> Z3Backend<'r> {
     /// - ℂ/Complex → Complex datatype sort
     /// - ℝ/Scalar/Real → Real sort
     /// - Bool → Bool sort  
-    /// - Everything else → Int sort (uninterpreted as integers)
-    fn declare_uninterpreted(&mut self, name: &str, arity: usize) -> FuncDecl {
+    /// - Concrete bit-vectors and sets preserve their widths
+    /// - Remaining unknown types use the legacy Int fallback
+    fn declare_uninterpreted(&mut self, name: &str, arity: usize) -> Result<FuncDecl, String> {
         // Return from cached sort signature if we've seen this operation.
         // Z3 interns FuncDecl by (name, sorts), so re-creating with the
         // same sorts returns the same declaration object.
         if let Some((domain, range)) = self.declared_ops.get(name) {
             let domain_refs: Vec<&Sort> = domain.iter().collect();
-            return FuncDecl::new(name, &domain_refs, range);
+            return Ok(FuncDecl::new(name, &domain_refs, range));
         }
 
         // Try to get the operation signature from the registry
@@ -4939,7 +5136,7 @@ impl<'r> Z3Backend<'r> {
         let domain_refs: Vec<&Sort> = domain.iter().collect();
         let func_decl = FuncDecl::new(name, &domain_refs, &range);
         self.declared_ops.insert(name.to_string(), (domain, range));
-        func_decl
+        Ok(func_decl)
     }
 
     /// Declare a function with proper types from its signature
@@ -4948,13 +5145,14 @@ impl<'r> Z3Backend<'r> {
         name: &str,
         type_sig: &TypeExpr,
         arity: usize,
-    ) -> FuncDecl {
+    ) -> Result<FuncDecl, String> {
         if let Some((domain, range)) = self.declared_ops.get(name) {
             let domain_refs: Vec<&Sort> = domain.iter().collect();
-            return FuncDecl::new(name, &domain_refs, range);
+            return Ok(FuncDecl::new(name, &domain_refs, range));
         }
 
-        let (arg_types, ret_type) = self.extract_signature_types(type_sig);
+        let resolved = self.expand_aliases(type_sig, &mut Vec::new())?;
+        let (arg_types, ret_type) = self.extract_signature_types(&resolved);
 
         let domain: Vec<Sort> = if arg_types.is_empty() {
             (0..arity).map(|_| Sort::int()).collect()
@@ -4962,10 +5160,10 @@ impl<'r> Z3Backend<'r> {
             arg_types
                 .iter()
                 .map(|t| self.type_expr_to_sort(t))
-                .collect()
+                .collect::<Result<_, _>>()?
         };
 
-        let range = self.type_expr_to_sort(&ret_type);
+        let range = self.type_expr_to_sort(&ret_type)?;
 
         let domain_strs: Vec<String> = domain.iter().map(|s| format!("{}", s)).collect();
         eprintln!(
@@ -4978,7 +5176,7 @@ impl<'r> Z3Backend<'r> {
         let domain_refs: Vec<_> = domain.iter().collect();
         let func_decl = FuncDecl::new(name, &domain_refs, &range);
         self.declared_ops.insert(name.to_string(), (domain, range));
-        func_decl
+        Ok(func_decl)
     }
 
     /// Extract argument types and return type from a function signature
@@ -5003,8 +5201,12 @@ impl<'r> Z3Backend<'r> {
     }
 
     /// Convert a Kleis TypeExpr to a Z3 Sort
-    fn type_expr_to_sort(&self, type_expr: &TypeExpr) -> Sort {
-        match type_expr {
+    fn type_expr_to_sort(&self, type_expr: &TypeExpr) -> Result<Sort, String> {
+        let resolved = self.expand_aliases(type_expr, &mut Vec::new())?;
+        if let Some(sort) = self.bitvec_sort(&resolved)? {
+            return Ok(sort);
+        }
+        Ok(match &resolved {
             TypeExpr::Named(name) => self.type_name_to_sort(name),
             TypeExpr::Parametric(name, _) => {
                 // For parametric types like Vector(3, ℂ), use the base type name
@@ -5024,13 +5226,13 @@ impl<'r> Z3Backend<'r> {
             }
             TypeExpr::ForAll { body, .. } => {
                 // Polymorphic type - use body's sort
-                self.type_expr_to_sort(body)
+                self.type_expr_to_sort(body)?
             }
             TypeExpr::DimExpr(_) => {
                 // Dimension expression - use Int
                 Sort::int()
             }
-        }
+        })
     }
 
     /// Convert a type name string to Z3 Sort
@@ -5044,12 +5246,6 @@ impl<'r> Z3Backend<'r> {
         // 1. Check declared data types from registry
         if let Some(dt_sort) = self.declared_data_types.get(name) {
             return dt_sort.sort.clone();
-        }
-
-        // 2. Check type aliases from registry
-        if let Some((_params, underlying)) = self.registry.get_type_alias(name) {
-            // Resolve the alias (only for simple aliases without parameters)
-            return self.type_expr_to_sort(underlying);
         }
 
         // 3. Built-in primitive types
@@ -5146,8 +5342,8 @@ impl<'r> Z3Backend<'r> {
 
                     type_name => {
                         // BitVec(N) / BV(N) — parse width generically
-                        if let Some(width) = Self::parse_bitvec_width(type_name) {
-                            Dynamic::fresh_const(&var.name, &Sort::bitvector(width))
+                        if let Some(sort) = self.annotation_sort(type_name)? {
+                            Dynamic::fresh_const(&var.name, &sort)
                         }
                         // Check if it's a declared data type (exact match)
                         else if let Some(dt_sort) = self.declared_data_types.get(type_name) {
@@ -5348,14 +5544,12 @@ impl<'r> Z3Backend<'r> {
                 ))
             }
             Pattern::Constructor { name, args } => {
-                let (type_name, index) = self
-                    .get_data_constructor_info(name)
-                    .ok_or_else(|| format!("Unknown datatype constructor in pattern: {name}"))?;
-                let datatype = &self.declared_data_types[type_name];
-                if value.get_sort() != datatype.sort {
-                    return Err(format!("Datatype sort mismatch in pattern: {name}"));
-                }
-                let variant = &datatype.variants[index];
+                let variant = self
+                    .declared_data_types
+                    .values()
+                    .find(|dt| dt.sort == value.get_sort())
+                    .and_then(|dt| dt.variants.iter().find(|v| v.constructor.name() == *name))
+                    .ok_or_else(|| format!("Datatype sort mismatch in pattern: {name}"))?;
                 if args.len() != variant.accessors.len() {
                     return Err(format!("Constructor pattern arity mismatch: {name}"));
                 }
@@ -5715,7 +5909,6 @@ impl<'r> Z3Backend<'r> {
         where_clause: Option<&Expression>,
     ) -> Result<VerificationResult, String> {
         self.quantifier_vars.clear();
-        self.solver.push();
 
         // Flatten nested existentials: ∃a. ∃b. ∃c. P(a,b,c) → free vars {a,b,c}, body P
         // Without flattening, inner ∃ variables become Z3-bound (exists_const)
@@ -5765,8 +5958,8 @@ impl<'r> Z3Backend<'r> {
                     "String" | "Str" => z3::ast::String::fresh_const(&var.name).into(),
                     type_name => {
                         // BitVec(N) / BV(N) — parse width generically
-                        if let Some(width) = Self::parse_bitvec_width(type_name) {
-                            Dynamic::fresh_const(&var.name, &Sort::bitvector(width))
+                        if let Some(sort) = self.annotation_sort(type_name)? {
+                            Dynamic::fresh_const(&var.name, &sort)
                         } else if let Some(dt_sort) = self.declared_data_types.get(type_name) {
                             Dynamic::fresh_const(&var.name, &dt_sort.sort)
                         } else {
@@ -5786,6 +5979,7 @@ impl<'r> Z3Backend<'r> {
         // Translate the innermost body with ALL free variables.
         // Enable skolemization so inner ∃ (from define expansion) also use
         // free constants rather than Z3 bound variables — required for witness extraction.
+        self.solver.push();
         let saved_skolemize = self.skolemize_exists;
         self.skolemize_exists = true;
         let t_translate = std::time::Instant::now();
@@ -6665,7 +6859,13 @@ impl<'r> SolverBackend for Z3Backend<'r> {
             }
 
             // Compute sort before borrowing the structure map
-            let sort = self.type_expr_to_sort(type_expr);
+            let sort = match self.type_expr_to_sort(type_expr) {
+                Ok(sort) => sort,
+                Err(e) => {
+                    self.add_warning(e);
+                    return;
+                }
+            };
             let z3_const: Dynamic = Dynamic::fresh_const(name, &sort);
 
             // Collect distinctness constraints against same-structure elements
@@ -6718,7 +6918,13 @@ impl<'r> SolverBackend for Z3Backend<'r> {
 
         // No scope active — global registration (original behavior for ADT constructors, etc.)
         if !self.identity_elements.contains_key(name) {
-            let sort = self.type_expr_to_sort(type_expr);
+            let sort = match self.type_expr_to_sort(type_expr) {
+                Ok(sort) => sort,
+                Err(e) => {
+                    self.add_warning(e);
+                    return;
+                }
+            };
             let z3_const: Dynamic = Dynamic::fresh_const(name, &sort);
 
             // Assert distinct from all existing global identity elements of the same sort
@@ -6771,7 +6977,7 @@ impl<'r> SolverBackend for Z3Backend<'r> {
         let body_z3 = self.kleis_to_z3(body, &z3_vars)?;
 
         // Declare function
-        let func_decl = self.declare_uninterpreted(name, params.len());
+        let func_decl = self.declare_uninterpreted(name, params.len())?;
 
         // Create application and assert definition
         let ast_args: Vec<&dyn Ast> = param_ints.iter().map(|p| p as &dyn Ast).collect();
@@ -7919,3 +8125,7 @@ mod boolean_object_regressions {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "bitvec_tests.rs"]
+mod bitvec_tests;

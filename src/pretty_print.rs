@@ -56,31 +56,13 @@ impl PrettyPrinter {
     /// Format a function definition
     /// Note: Always use single-line format for valid round-trip parsing.
     pub fn format_function(&self, name: &str, closure: &Closure) -> String {
-        let params = closure.params.join(", ");
-        let body = self.format_expression(&closure.body);
-
-        // Use multi-line format if body contains newlines
-        if body.contains('\n') {
-            // Indent the body lines
-            let indented_body = body
-                .lines()
-                .enumerate()
-                .map(|(i, line)| {
-                    if i == 0 {
-                        line.to_string()
-                    } else {
-                        format!("{}{}", self.indent, line)
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            format!(
-                "define {}({}) =\n{}{}",
-                name, params, self.indent, indented_body
-            )
-        } else {
-            format!("define {}({}) = {}", name, params, body)
-        }
+        self.format_definition(
+            name,
+            &closure.params,
+            &closure.param_types,
+            closure.type_annotation.as_ref(),
+            &closure.body,
+        )
     }
 
     /// Format an expression to Kleis source code
@@ -861,10 +843,35 @@ impl PrettyPrinter {
     /// Example: define double(x) = x + x
     /// Example: define square(x: ℝ): ℝ = x * x
     pub fn format_function_def(&self, func: &FunctionDef) -> String {
-        let params = func.params.join(", ");
-        let body = self.format_expression(&func.body);
+        self.format_definition(
+            &func.name,
+            &func.params,
+            &func.param_types,
+            func.type_annotation.as_ref(),
+            &func.body,
+        )
+    }
 
-        let type_annotation = if let Some(ref ty) = func.type_annotation {
+    fn format_definition(
+        &self,
+        name: &str,
+        names: &[String],
+        types: &[Option<crate::kleis_ast::TypeExpr>],
+        result: Option<&crate::kleis_ast::TypeExpr>,
+        expr: &Expression,
+    ) -> String {
+        let params = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| match types.get(i) {
+                Some(Some(ty)) => format!("{name}: {}", Self::format_type_expr(ty)),
+                _ => name.clone(),
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let body = self.format_expression(expr);
+
+        let type_annotation = if let Some(ty) = result {
             format!(": {}", Self::format_type_expr(ty))
         } else {
             String::new()
@@ -885,13 +892,10 @@ impl PrettyPrinter {
                 .join("\n");
             format!(
                 "define {}({}){} =\n{}{}",
-                func.name, params, type_annotation, self.indent, indented_body
+                name, params, type_annotation, self.indent, indented_body
             )
         } else {
-            format!(
-                "define {}({}){} = {}",
-                func.name, params, type_annotation, body
-            )
+            format!("define {}({}){} = {}", name, params, type_annotation, body)
         }
     }
 
@@ -1267,6 +1271,8 @@ mod tests {
     fn test_format_function() {
         let pp = PrettyPrinter::new();
         let closure = Closure {
+            param_types: vec![None],
+            type_annotation: None,
             params: vec!["x".to_string()],
             body: Expression::Operation {
                 name: "plus".to_string(),
@@ -1331,9 +1337,26 @@ mod tests {
     }
 
     #[test]
+    fn typed_define_round_trips() {
+        let source = "define pick(x, y: BitVec(256)): BitVec256 = y";
+        let def = crate::kleis_parser::KleisParser::new(source)
+            .parse_function_def()
+            .unwrap();
+        let printer = PrettyPrinter::new();
+        assert_eq!(printer.format_function_def(&def), source);
+        let mut evaluator = crate::evaluator::Evaluator::new();
+        evaluator.load_function_def(&def).unwrap();
+        assert_eq!(
+            printer.format_function("pick", evaluator.get_function("pick").unwrap()),
+            source
+        );
+    }
+
+    #[test]
     fn test_format_function_def() {
         let pp = PrettyPrinter::new();
         let func = FunctionDef {
+            param_types: vec![None],
             name: "double".to_string(),
             params: vec!["x".to_string()],
             type_annotation: None,
@@ -1355,6 +1378,7 @@ mod tests {
         use crate::kleis_ast::TypeExpr;
         let pp = PrettyPrinter::new();
         let func = FunctionDef {
+            param_types: vec![None],
             name: "square".to_string(),
             params: vec!["x".to_string()],
             type_annotation: Some(TypeExpr::Named("ℝ".to_string())),

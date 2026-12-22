@@ -14,6 +14,7 @@ fn test_substitute_respects_quantifier_binder() {
     };
 
     let func_def = FunctionDef {
+        param_types: vec![None],
         name: "f".to_string(),
         params: vec!["x".to_string()],
         type_annotation: None,
@@ -61,6 +62,7 @@ fn test_substitute_respects_match_binder() {
     );
 
     let func_def = FunctionDef {
+        param_types: vec![None],
         name: "f".to_string(),
         params: vec!["x".to_string()],
         type_annotation: None,
