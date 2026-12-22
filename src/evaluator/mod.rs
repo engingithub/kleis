@@ -80,6 +80,9 @@ pub enum AssertResult {
 /// Represents a user-defined function as a closure
 #[derive(Debug, Clone)]
 pub struct Closure {
+    pub param_types: Vec<Option<crate::kleis_ast::TypeExpr>>,
+    pub type_annotation: Option<crate::kleis_ast::TypeExpr>,
+
     /// Parameter names
     pub params: Vec<String>,
 
@@ -415,6 +418,8 @@ impl Evaluator {
         file: Option<PathBuf>,
     ) -> Result<(), String> {
         let closure = Closure {
+            param_types: func_def.param_types.clone(),
+            type_annotation: func_def.type_annotation.clone(),
             params: func_def.params.clone(),
             body: func_def.body.clone(),
             env: HashMap::new(), // Empty environment for now

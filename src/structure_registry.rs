@@ -155,6 +155,11 @@ impl StructureRegistry {
         self.type_aliases.len()
     }
 
+    /// Concrete signatures needed when preparing solver datatype instances.
+    pub(crate) fn toplevel_signatures(&self) -> impl Iterator<Item = &crate::kleis_ast::TypeExpr> {
+        self.toplevel_operations.values()
+    }
+
     /// Register a top-level operation declaration
     pub fn register_toplevel_operation(
         &mut self,

@@ -390,7 +390,8 @@ impl Evaluator {
             let func_def = FunctionDef {
                 name: name.clone(),
                 params: closure.params.clone(),
-                type_annotation: None, // Closures don't preserve type annotations
+                param_types: closure.param_types.clone(),
+                type_annotation: closure.type_annotation.clone(),
                 body: closure.body.clone(),
                 span: closure.span.clone(),
             };
@@ -475,7 +476,13 @@ impl Evaluator {
                         if z3_debug {
                             eprintln!("[VERIFY_WITH_Z3] Z3 returned Err: {}", e);
                         }
-                        None
+                        // Quantified assertions have no concrete fallback. Preserve
+                        // the translation failure instead of reporting a timeout.
+                        if matches!(condition, Expression::Quantifier { .. }) {
+                            Some(AssertResult::Unknown(e.to_string()))
+                        } else {
+                            None
+                        }
                     }
                 }
             }

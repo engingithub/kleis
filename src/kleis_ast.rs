@@ -166,6 +166,8 @@ pub struct OperationDecl {
 /// Function definition
 #[derive(Debug, Clone, PartialEq)]
 pub struct FunctionDef {
+    /// Annotations in parameter order. Unannotated parameters have no entry or None.
+    pub param_types: Vec<Option<TypeExpr>>,
     pub name: String,
     pub params: Vec<String>,
     pub type_annotation: Option<TypeExpr>,

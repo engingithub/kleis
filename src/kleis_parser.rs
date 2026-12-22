@@ -3924,10 +3924,11 @@ impl KleisParser {
         self.skip_whitespace();
 
         // Check if this is a function with parameters or a simple definition
+        let mut param_types = Vec::new();
         let (params, type_annotation) = if self.peek() == Some('(') {
             // Function form: define f(x, y) = expr
             self.advance(); // consume '('
-            let params = self.parse_params()?;
+            let params = self.parse_params(&mut param_types)?;
             self.skip_whitespace();
 
             if self.advance() != Some(')') {
@@ -3979,6 +3980,7 @@ impl KleisParser {
         let body = self.parse_expression()?;
 
         Ok(FunctionDef {
+            param_types,
             name,
             params,
             type_annotation,
@@ -3992,7 +3994,10 @@ impl KleisParser {
     ///   x, y, z
     ///   x: ℝ, y: ℝ
     ///   (x y : ℝ)  -- multiple params with same type (future enhancement)
-    fn parse_params(&mut self) -> Result<Vec<String>, KleisParseError> {
+    fn parse_params(
+        &mut self,
+        types: &mut Vec<Option<TypeExpr>>,
+    ) -> Result<Vec<String>, KleisParseError> {
         let mut params = Vec::new();
 
         // Empty parameter list
@@ -4010,16 +4015,16 @@ impl KleisParser {
 
             self.skip_whitespace();
 
-            // Optional type annotation (we parse but don't store it in the simple Vec<String> for now)
-            if self.peek() == Some(':') {
-                self.advance(); // consume ':'
+            let annotation = if self.peek() == Some(':') {
+                self.advance();
                 self.skip_whitespace();
-                // Parse and discard type for now (stored in type_annotation on FunctionDef)
-                // TODO: Store parameter types individually when we extend FunctionDef
-                self.parse_type()?;
+                let ty = self.parse_type()?;
                 self.skip_whitespace();
-            }
-
+                Some(ty)
+            } else {
+                None
+            };
+            types.push(annotation);
             params.push(param_name);
 
             // Check for comma or end of parameter list
@@ -4271,7 +4276,7 @@ impl KleisParser {
                 // Check for parameters: operation name(params) = expr
                 let params = if self.peek() == Some('(') {
                     self.advance(); // consume '('
-                    let params = self.parse_params()?;
+                    let params = self.parse_params(&mut Vec::new())?;
                     self.skip_whitespace();
 
                     if self.advance() != Some(')') {
@@ -6355,6 +6360,20 @@ mod tests {
         assert_eq!(result.params[0], "x");
         assert_eq!(result.params[1], "y");
         assert!(result.type_annotation.is_none());
+    }
+
+    #[test]
+    fn define_preserves_mixed_param_annotations() {
+        let mut parser = KleisParser::new("define pick(x, y : BitVec(256)) : BitVec256 = y");
+        let def = parser.parse_function_def().unwrap();
+        assert_eq!(
+            def.param_types,
+            vec![None, Some(parse_type_expr("BitVec(256)").unwrap())]
+        );
+        assert_eq!(
+            def.type_annotation,
+            Some(parse_type_expr("BitVec256").unwrap())
+        );
     }
 
     #[test]
