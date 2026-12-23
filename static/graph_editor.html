@@ -167,6 +167,9 @@
         #graphCanvas .net-label { fill: #6c757d; font-size: 10px; font-family: monospace; }
         #graphCanvas .component-label { fill: #2c3e50; font-size: 11px; font-family: sans-serif; text-anchor: middle; }
 
+        #componentIdsLayer { fill: #21496b; font-family: sans-serif; pointer-events: none; user-select: none; }
+        .canvas-id-option { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+
         .zoom-indicator {
             position: absolute;
             bottom: 8px;
@@ -211,6 +214,13 @@
 
         .output-tab:hover { background: #e8ecf1; }
         .output-tab.active { border-bottom-color: #2c3e50; color: #2c3e50; font-weight: 600; }
+
+        #astOptions {
+            padding: 8px;
+            font-size: 12px;
+            border-bottom: 1px solid #dee2e6;
+        }
+        #astOptions input { vertical-align: middle; }
 
         .output-content {
             flex: 1;
@@ -526,6 +536,23 @@
         .scope-trace { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
         /* Simulate panel — draggable and resizable */
+        .state-explorer {
+            border-top: 1px solid #d7dee5; margin-top: 12px; padding-top: 10px;
+            font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+        }
+        .explore-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .state-explorer input { width: 72px; }
+        .state-explorer button, .state-explorer input, .state-explorer select {
+            border: 1px solid #bcc9d5; border-radius: 4px; padding: 5px;
+            font: inherit; background: white; color: #213d54; max-width: 100%;
+        }
+        .state-explorer button { cursor: pointer; margin: 2px 4px 2px 0; }
+        .state-explorer button:hover { background: #e6f1ff; }
+        .state-explorer button:disabled { opacity: .6; cursor: progress; }
+        .explore-summary:not(:empty) { margin: 8px 0; color: #184867; }
+        .explore-summary.warning { color: #884207; }
+        .explore-detail p { margin: 6px 0; max-height: 95px; overflow: auto; }
+
         #simulatePanel {
             display: none;
             position: absolute;
@@ -593,6 +620,9 @@
 
     <div class="main-layout">
         <div class="palette-panel">
+            <label class="palette-section canvas-id-option">
+                <input type="checkbox" id="showComponentIds" autocomplete="off">Show component IDs
+            </label>
             <div id="palettePanel"></div>
             <div class="property-panel" id="propertyPanel">
                 <h3>Properties</h3>
@@ -671,6 +701,7 @@
                 <rect id="gridRect" width="10000" height="10000" fill="url(#gridPattern)"/>
                 <g id="wiresLayer"></g>
                 <g id="componentsLayer"></g>
+                <g id="componentIdsLayer"></g>
                 <g id="simOverlayLayer"></g>
                 <g id="previewLayer"></g>
             </svg>
@@ -683,6 +714,10 @@
                 <div class="output-tab" data-tab="ast">AST</div>
                 <div class="output-tab" data-tab="typst">Typst</div>
             </div>
+            <label id="astOptions" hidden>
+                <input type="checkbox" id="astComponentIds" autocomplete="off">
+                Include component IDs
+            </label>
             <div class="output-content" id="outputContent"></div>
         </div>
     </div>

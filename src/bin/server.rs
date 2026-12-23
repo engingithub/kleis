@@ -3,6 +3,9 @@
 #![allow(dead_code)]
 #![allow(unused_variables)]
 #![allow(unused_imports)]
+#[path = "server/explore.rs"]
+mod explore;
+
 use axum::{
     Router,
     extract::{Query, State},
@@ -421,6 +424,7 @@ async fn main() {
         .route("/api/verify_graph", post(verify_graph_handler))
         .route("/api/simulate_setup", post(simulate_setup_handler))
         .route("/api/simulate_graph", post(simulate_graph_handler))
+        .route("/api/explore_graph", post(explore::handler))
         .route("/api/operations", get(operations_handler))
         .route("/api/templates", get(templates_handler))
         .route("/api/palette", get(palette_handler))
@@ -3114,13 +3118,31 @@ struct SimulateTimeSample {
 /// statements with nth-based lookup so the theory's sim_* functions can
 /// be evaluated concretely without Z3.
 fn build_sim_preamble(req: &SimulateGraphRequest, state: &[f64], theory_source: &str) -> String {
-    let nc = req.components.len();
-    let nn = req.incidence.v;
+    let mut source = build_sim_state_define(state);
+    source.push_str(&build_sim_structure(
+        &req.components,
+        &req.incidence,
+        &req.port_labels,
+        theory_source,
+    ));
+    source
+}
+
+// Playback and exploration must agree on component indices, port direction,
+// type codes and parameters. Only the current state changes between firings.
+fn build_sim_structure(
+    components: &[VerifyGraphComponent],
+    incidence: &VerifyGraphIncidence,
+    port_labels: &[String],
+    theory_source: &str,
+) -> String {
+    let nc = components.len();
+    let nn = incidence.v;
 
     // Type code mapping (same logic as build_graph_preamble)
     let mut type_map: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     let mut next_code: usize = 1;
-    for comp in &req.components {
+    for comp in components {
         let ct = comp
             .component_type
             .as_deref()
@@ -3148,7 +3170,7 @@ fn build_sim_preamble(req: &SimulateGraphRequest, state: &[f64], theory_source: 
 
     // Build component-level incidence matrix from port-level entries
     let port_to_comp = |port_idx: usize| -> Option<usize> {
-        req.port_labels
+        port_labels
             .get(port_idx)
             .and_then(|label| label.split(':').next())
             .and_then(|ci_str| ci_str.parse::<usize>().ok())
@@ -3156,7 +3178,7 @@ fn build_sim_preamble(req: &SimulateGraphRequest, state: &[f64], theory_source: 
 
     let mut inc: std::collections::BTreeMap<(usize, usize), i64> =
         std::collections::BTreeMap::new();
-    for entry in &req.incidence.entries {
+    for entry in &incidence.entries {
         if let Some(ci) = port_to_comp(entry.port) {
             *inc.entry((entry.net, ci)).or_insert(0) += entry.value;
         }
@@ -3165,26 +3187,12 @@ fn build_sim_preamble(req: &SimulateGraphRequest, state: &[f64], theory_source: 
     let mut preamble = String::new();
     preamble.push_str("// Simulation preamble — auto-generated concrete defines\n");
 
-    // State vector (f64 — supports both discrete integer tokens and continuous real values)
-    let state_str: Vec<String> = state
-        .iter()
-        .map(|v| {
-            if v.fract() == 0.0 && v.abs() < 1e15 {
-                format!("{}", *v as i64)
-            } else {
-                format!("{}", v)
-            }
-        })
-        .collect();
-    preamble.push_str(&format!("define sim_state = [{}]\n", state_str.join(", ")));
-
     // Graph dimensions
     preamble.push_str(&format!("define graph_nc_val = {nc}\n"));
     preamble.push_str(&format!("define graph_nn_val = {nn}\n"));
 
     // Component type codes as list
-    let ctype_list: Vec<String> = req
-        .components
+    let ctype_list: Vec<String> = components
         .iter()
         .map(|c| {
             let ct = c.component_type.as_deref().unwrap_or("Unknown").to_string();
@@ -3214,8 +3222,7 @@ fn build_sim_preamble(req: &SimulateGraphRequest, state: &[f64], theory_source: 
     }
 
     // Component parameters as nested lists (real-valued)
-    let max_params = req
-        .components
+    let max_params = components
         .iter()
         .map(|c| c.params.as_ref().map_or(0, |p| p.len()))
         .max()
@@ -3224,7 +3231,7 @@ fn build_sim_preamble(req: &SimulateGraphRequest, state: &[f64], theory_source: 
         preamble.push_str("define graph_param_val(c, p) = 0\n");
     } else {
         let mut param_rows: Vec<String> = Vec::new();
-        for comp in &req.components {
+        for comp in components {
             let mut vals: Vec<f64> = vec![0.0; max_params];
             if let Some(ref params) = comp.params {
                 let mut sorted_keys: Vec<&String> = params.keys().collect();
@@ -3268,9 +3275,9 @@ fn build_sim_preamble(req: &SimulateGraphRequest, state: &[f64], theory_source: 
 
     // Port-level net mapping: graph_port_net_val(p) = net index for port p
     // Port-to-net: for each port, find which net it connects to
-    let np = req.port_labels.len();
+    let np = port_labels.len();
     let mut port_net: Vec<i64> = vec![-1; np];
-    for entry in &req.incidence.entries {
+    for entry in &incidence.entries {
         if entry.port < np {
             port_net[entry.port] = entry.net as i64;
         }
@@ -3290,7 +3297,7 @@ fn build_sim_preamble(req: &SimulateGraphRequest, state: &[f64], theory_source: 
     {
         let mut curr_comp = 0;
         let mut first_port_of_comp = 0;
-        for (pi, label) in req.port_labels.iter().enumerate() {
+        for (pi, label) in port_labels.iter().enumerate() {
             if let Some(ci_str) = label.split(':').next() {
                 if let Ok(ci) = ci_str.parse::<usize>() {
                     if ci != curr_comp {
@@ -3427,7 +3434,12 @@ fn simulate_graph_core(req: SimulateGraphRequest) -> SimulateGraphResponse {
     };
 
     // Build structural preamble once (everything except sim_state)
-    let structural_preamble = build_sim_preamble(&req, &req.state, &theory_source);
+    let structural_preamble = build_sim_structure(
+        &req.components,
+        &req.incidence,
+        &req.port_labels,
+        &theory_source,
+    );
 
     // Build evaluator from state + pre-computed structural parts
     let make_evaluator = |state: &[f64]| -> Result<Evaluator, String> {
@@ -4544,6 +4556,60 @@ async fn list_graphs_handler(Query(query): Query<ListGraphsQuery>) -> impl IntoR
 mod verify_graph_tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn graph_ids_round_trip_without_changing_expression_or_tensor_indices() {
+        use kleis::editor_ast::EditorNode;
+        use kleis::editor_type_translator::EditorTypeTranslator;
+        use kleis::render::RenderTarget::*;
+        use serde_json::json;
+
+        let context = kleis::render::build_default_context();
+        for indices in [None, Some(json!({"indexStructure": ["down", "down"]}))] {
+            // Tensor detection has separate paths for absent and explicit metadata.
+            let mut child = json!({"Operation": {
+                "kind": "tensor", "name": "tensor",
+                "args": [{"Object":"g"}, {"Object":"i"}, {"Object":"j"}]
+            }});
+            if let Some(metadata) = indices {
+                child["Operation"]["metadata"] = metadata;
+            }
+            let mut graph = json!({"Operation": {"name": "graph", "args": [
+                {"Operation":{"name":"SparseMatrix","args":[{"Const":"0"},{"Const":"0"},{"List":[]}]}},
+                {"List":[child]}, {"List":[]}, {"List":[]}
+            ]}});
+            let original: EditorNode = serde_json::from_value(graph.clone()).unwrap();
+            graph["Operation"]["metadata"] = json!({
+                "kleis.graph": {"component_ids": ["fetch_fault"]},
+                "other.extension": {"component_ids": ["unrelated"]}
+            });
+            let tagged: EditorNode = serde_json::from_value(graph.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&tagged).unwrap(), graph);
+            let dimensions = |node: &EditorNode| {
+                let tensor = find_tensor_in_editor_node(node).unwrap();
+                (tensor.upper_count, tensor.lower_count)
+            };
+            assert_eq!(dimensions(&original), dimensions(&tagged));
+            assert_eq!(
+                EditorTypeTranslator::translate(&original),
+                EditorTypeTranslator::translate(&tagged)
+            );
+            assert_eq!(
+                editor_node_to_expression(&original).unwrap(),
+                editor_node_to_expression(&tagged).unwrap()
+            );
+            for target in [Unicode, LaTeX, HTML, Typst, Kleis] {
+                assert_eq!(
+                    kleis::render_editor::render_editor_node(&original, &target),
+                    kleis::render_editor::render_editor_node(&tagged, &target)
+                );
+                assert_eq!(
+                    kleis::render::render_editor_node(&original, &context, &target),
+                    kleis::render::render_editor_node(&tagged, &context, &target)
+                );
+            }
+        }
+    }
 
     fn comp(
         comp_type: &str,
@@ -5676,7 +5742,7 @@ mod simulate_graph_tests {
     /// Net 1: T0(+1) -- Place(-1)
     /// Net 2: Place(+1) -- T1(-1)
     /// Net 3: T1(+1) -- Sink(-1)
-    fn linear_workflow() -> SimulateGraphRequest {
+    pub(super) fn linear_workflow() -> SimulateGraphRequest {
         SimulateGraphRequest {
             domain: "petri_net".to_string(),
             components: vec![

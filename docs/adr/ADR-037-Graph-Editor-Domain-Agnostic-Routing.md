@@ -1,7 +1,7 @@
 # ADR-037: Graph Editor with Domain-Agnostic Routing and Verification
 
-**Status:** Accepted & Implemented (Phases 1–13)
-**Date:** 2026-04-27 (original), 2026-05-15 (Phase 11: Nonlinear MNA), 2026-05-16 (Phase 12: Sparse stamp assembly), 2026-05-17 (Phase 13: Save/Load)
+**Status:** Accepted & Implemented (Phases 1–15)
+**Date:** 2026-04-27 (original), 2026-05-15 (Phase 11: Nonlinear MNA), 2026-05-16 (Phase 12: Sparse stamp assembly), 2026-05-17 (Phase 13: Save/Load), 2026-12-22 (Phases 14–15)
 **Relates to:** ADR-005 (Visual Authoring), ADR-022 (Z3 Integration), ADR-023
 (Template Externalization), ADR-035 (Multi-Domain Template Compiler), ADR-036
 (Multi-Domain Template Generality)
@@ -90,6 +90,9 @@ graph(
   [port labels...]               // "componentIdx:portName" per column
 )
 ```
+
+Phase 15 describes optional component IDs on the root operation. The four
+arguments above are identical with either display option enabled or disabled.
 
 The dense V x P matrix can be materialized from COO when needed (e.g., for
 display or axiom evaluation), but the canonical AST representation is sparse.
@@ -599,7 +602,7 @@ must implement):
 | `sim_enabled(t)` | `true`/`false` | Is component `t` enabled to fire? |
 | `sim_fire(t, c)` | integer | New state value for component `c` after `t` fires |
 | `sim_halted()` | `true`/`false` | Are no components enabled? |
-| `sim_halt_reason()` | `"completed"`/`"deadlock"` | Why did simulation stop? |
+| `sim_halt_reason()` | Nonempty string | Why did simulation stop? The Petri net theory returns `"completed"` or `"deadlock"`. |
 
 **Recursive enumeration:** Since `eval_concrete` has no loop construct, the
 theory uses bounded recursion over `graph_nc_val` and `graph_nn_val` to
@@ -1161,6 +1164,94 @@ Tested against all existing `server.rs` test circuits:
 
 Seed files created in `examples/{domain}/graph-editor/` for immediate manual testing.
 
+### Phase 14 (Implemented): Discrete state-space exploration
+
+**Decision.** Keep the transition rules in the companion theory. The server
+enumerates reachable states and the browser presents paths and choices.
+This lets a new discrete domain reuse the explorer without teaching Rust or
+JavaScript what a token, a transition or a successful outcome means.
+
+**Explore from start** uses the graph's initial parameters even after a user
+has stepped through a simulation. Inspecting a path leaves the running
+simulation and its history unchanged. The browser discards a stale report
+when the graph snapshot or its component names change.
+
+- `POST /api/explore_graph` accepts `domain`, `components`, `incidence`,
+  `port_labels`, an initial `state` and a
+  `max_states` budget. The domain template must declare `sim_mode: "discrete"`.
+  Continuous simulation keeps its existing numerical methods.
+- The entire changing state must fit in one JavaScript-safe integer per
+  component. For a fixed state and action the theory must be deterministic.
+  The search reuses the Phase 8 graph structure and evaluates `sim_enabled(t)`
+  and `sim_fire(t, c)` for every enabled choice. Symbolic answers and
+  inconsistent halt conditions fail the request.
+- Breadth-first search merges identical state vectors while preserving distinct
+  action edges, including back edges. The first discovery edge gives a shortest
+  path from the initial state. The browser can follow individual edges, show a
+  nearest deadlock and detect cycles. A cycle permits repeated execution even
+  when an exit is also reachable.
+- `sim_halted()` must agree with the absence of enabled actions. The theory
+  supplies a nonempty `sim_halt_reason()`. The browser counts `"deadlock"`
+  separately within the terminal states. For example, the Petri net theory
+  distinguishes successful sink completion from a blocked marking.
+
+**Scope of the result.** A report with `limit = null` covers every state and
+edge reachable from the supplied start under these rules. A state, edge or
+time limit produces a partial report. An unexpanded state may still have
+successors. A discovered deadlock remains a witness, but a partial search
+with no deadlocks cannot establish deadlock freedom. The editor defaults
+to 256 states. The server allows up to 4,096 states and 32,768 edges with
+a cooperative 60-second budget. A single theory evaluation may run past
+the deadline. Z3 verification remains a separate operation.
+
+### Phase 15 (Implemented): Component identity in the AST and on the canvas
+
+**Decision.** Use the component ID already stored in Phase 13 graph files
+as the human-readable identity. Keep the component index for matrix columns,
+simulation vectors and action edges. Two instances of the same template can
+then have distinct names without changing the four arguments of `graph()`
+or the meaning of `componentIdx:portName`.
+
+The following controls default to off and operate independently. Neither
+setting is saved in the graph file or changes routing, Typst output,
+verification or simulation.
+
+| Control | Effect |
+|---------|--------|
+| **Include component IDs** in the AST tab | Adds an ordered ID list to the root `graph` operation in the displayed JSON. Leaving it off preserves the original AST. |
+| **Show component IDs** above the palette | Draws names on the SVG canvas and supplies full IDs as hover titles on component symbols. |
+
+For example, a graph with three components can include this field on its
+root `Operation` (other fields omitted).
+
+```json
+{
+  "metadata": {
+    "kleis.graph": {
+      "component_ids": ["request", "enter", "fetch"]
+    }
+  }
+}
+```
+
+`Operation.metadata["kleis.graph"].component_ids[i]` identifies
+`Operation.args[1].List[i]` in that snapshot. The editor rebuilds the list
+in component order and rejects blank or duplicate IDs when the option is
+enabled. Consumers must accept absent metadata. Keeping it on the root
+avoids collisions with child metadata such as tensor `indexStructure`.
+Editor AST equality includes metadata. Conversion to a core Kleis expression
+drops the metadata, so these names do not introduce solver bindings.
+
+**Placement trade-off.** The editor measures upright SVG text in a separate
+layer that ignores pointer events. It tries nearby positions against the
+viewport, symbols, template and net labels, previously placed IDs and routed
+wire segments, including multi-port legs. It recalculates placement after
+edits and view changes. If no candidate fits, the symbol still exposes its
+ID on hover. This keeps dense graphs editable without moving components or
+rerouting wires. Label visibility can vary with zoom, font metrics and
+component order.
+
+
 ### WASM Status
 
 WASM was initially prototyped for graph logic but removed from the active code
@@ -1205,15 +1296,10 @@ computationally intensive operations (e.g., large graph layout, real-time visual
 1. **Two editors to maintain.** The Graph Editor and Equation Editor share no
    rendering code. Future changes to common patterns (e.g., template loading)
    must be applied in both places.
-2. ~~**No bounded model checking.**~~ **Partially resolved by Phases 8–10,
-   extended by Phases 11–12.** The domain-agnostic simulation architecture
-   enables step-by-step state space exploration (discrete via
-   `sim_enabled`/`sim_fire`, linear continuous via Z3 state-space extraction
-   + RK4 integration with eigenvalue-adaptive timestep, nonlinear continuous
-   via Newton-Raphson MNA with sparse stamp assembly). Phase 12's 10x
-   speedup makes multi-hundred-step nonlinear simulations practical. Full
-   reachability analysis (e.g., all reachable markings of a Petri net) would
-   require a generic BFS framework as a future extension.
+2. **State-space growth.** Phase 14 can exhaust a finite discrete model
+   within its budgets. Large or unbounded models can return partial results.
+   Continuous simulations still follow numerical trajectories. Neither a
+   sampled trajectory nor a partial search establishes global safety.
 3. **No persistent trunk waypoints for multi-port nets.** Trunk routing is
    recomputed each time; users cannot manually adjust trunk segments of
    multi-port nets (only 2-port nets have persistent draggable waypoints).
@@ -1235,8 +1321,13 @@ computationally intensive operations (e.g., large graph layout, real-time visual
 | File | Role |
 |------|------|
 | `static/graph_editor.html` | Graph Editor HTML structure |
-| `static/js/graphEditorMain.js` | Core editor logic: interaction, routing, rendering, verification |
+| `static/js/graphEditorMain.js` | Interaction, routing, rendering, optional ID labels and AST metadata, verification |
 | `src/bin/server.rs` | `/api/verify_graph` + `/api/simulate_setup` + `/api/simulate_graph` + `/api/save_graph` + `/api/load_graph` + `/api/list_graphs` endpoints, domain-agnostic preamble generators |
+| `src/bin/server/explore.rs` | `POST /api/explore_graph`, discrete breadth-first search and search limits |
+| `static/js/graphExplorer.js` | State inspection, shortest paths, cycle detection and partial reports |
+| `tests/graph_explorer.cjs` | Browser checks for exploration and simulation |
+| `tests/graph_ast_metadata.cjs` | Cross-domain AST compatibility and ID ordering |
+| `tests/graph_component_ids.cjs` | Canvas placement, hover fallback and independent display controls |
 | **Template files (`.kleist`)** | |
 | `std_template_lib/electronics.kleist` | Electronics templates + `__domain_electronics` config |
 | `std_template_lib/bond_graph.kleist` | Bond graph templates + `__domain_bond_graph` config |
