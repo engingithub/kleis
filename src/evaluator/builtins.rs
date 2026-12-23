@@ -1,4 +1,7 @@
 use crate::ast::Expression;
+use num_bigint::BigInt;
+use std::cmp::Ordering;
+use std::ops::{Add, Mul, Sub};
 
 use super::{Evaluator, eval_numeric};
 
@@ -92,19 +95,21 @@ impl Evaluator {
                 ))))
             }
 
-            "plus" | "+" => self.builtin_arithmetic(args, |a, b| a + b),
-            "minus" | "-" => self.builtin_arithmetic(args, |a, b| a - b),
+            "plus" | "+" => self.builtin_arithmetic(args, Add::add, Add::add),
+            "minus" | "-" => self.builtin_arithmetic(args, Sub::sub, Sub::sub),
             "negate" => {
                 if args.len() != 1 {
                     return Ok(None);
                 }
-                if let Some(n) = self.as_number(&args[0]) {
+                if let Some(n) = Self::exact_integer(&args[0]) {
+                    Ok(Some(Expression::Const((-n).to_string())))
+                } else if let Some(n) = self.as_number(&args[0]) {
                     Ok(Some(Self::const_from_f64(-n)))
                 } else {
                     Ok(None)
                 }
             }
-            "times" | "*" | "mul" => self.builtin_arithmetic(args, |a, b| a * b),
+            "times" | "*" | "mul" => self.builtin_arithmetic(args, Mul::mul, Mul::mul),
             "divide" | "/" | "div" => {
                 if args.len() != 2 {
                     return Ok(None);
@@ -154,13 +159,13 @@ impl Evaluator {
                     None => Ok(None),
                 }
             }
-            "lt" | "<" | "less_than" => self.builtin_comparison(args, |a, b| a < b),
+            "lt" | "<" | "less_than" => self.builtin_comparison(args, Ordering::is_lt),
             "le" | "<=" | "≤" | "leq" | "less_or_equal" => {
-                self.builtin_comparison(args, |a, b| a <= b)
+                self.builtin_comparison(args, Ordering::is_le)
             }
-            "gt" | ">" | "greater_than" => self.builtin_comparison(args, |a, b| a > b),
+            "gt" | ">" | "greater_than" => self.builtin_comparison(args, Ordering::is_gt),
             "ge" | ">=" | "≥" | "geq" | "greater_or_equal" => {
-                self.builtin_comparison(args, |a, b| a >= b)
+                self.builtin_comparison(args, Ordering::is_ge)
             }
 
             "and" | "∧" | "logical_and" => {
@@ -3573,6 +3578,7 @@ impl Evaluator {
     fn builtin_arithmetic<F>(
         &self,
         args: &[Expression],
+        integer_op: fn(BigInt, BigInt) -> BigInt,
         op: F,
     ) -> Result<Option<Expression>, String>
     where
@@ -3580,6 +3586,9 @@ impl Evaluator {
     {
         if args.len() != 2 {
             return Ok(None);
+        }
+        if let Some((a, b)) = Self::integer_pair(&args[0], &args[1]) {
+            return Ok(Some(Expression::Const(integer_op(a, b).to_string())));
         }
         if let (Some(a), Some(b)) = (self.as_number(&args[0]), self.as_number(&args[1])) {
             let result = op(a, b);

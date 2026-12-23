@@ -1913,6 +1913,7 @@ dependencies = [
  "nalgebra",
  "ndarray",
  "ndarray-linalg",
+ "num-bigint",
  "ode_solvers",
  "regex",
  "reqwest",
