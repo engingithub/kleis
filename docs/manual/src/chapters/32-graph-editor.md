@@ -198,6 +198,13 @@ checks.
 The current zoom level is displayed as a percentage in the bottom-right corner
 of the canvas.
 
+Select **Show component IDs** above the palette to display names on the canvas.
+The editor looks for space near each component, avoiding wires and other labels.
+Hover over a symbol to read its full ID if space is tight, or zoom in to give
+labels more room. Names stay upright when you rotate a component.
+This display setting starts off and works independently of **Include component IDs**
+in the AST tab. It does not change saved graphs or Typst output.
+
 ## Keyboard Shortcuts
 
 | Key | Action |
@@ -231,6 +238,23 @@ subsequent connections are **−1** (red), and unconnected cells show **0**
 Shows the JSON representation of the graph as an editor AST node. This is the
 `graph(...)` expression that would be evaluated by the Kleis runtime —
 containing the `SparseMatrix` topology and per-component operation data.
+
+Select **Include component IDs** to keep the editor's component identifiers
+in the displayed JSON. This option starts off. It adds one field to the
+root `Operation`. For a graph with three components the field might look like
+
+```json
+{ "metadata": { "kleis.graph": { "component_ids": ["request", "enter", "fetch"] } } }
+```
+
+Read `Operation.metadata["kleis.graph"].component_ids[i]` alongside
+`Operation.args[1].List[i]`. The editor rebuilds the list in component order
+on each export. IDs must be unique, nonempty strings. The four graph
+arguments, child operations and numeric port labels stay unchanged.
+
+The checkbox only affects the AST view. Saved graph files already contain
+IDs. Verification and simulation still use component indices. The editor
+metadata does not create names in the core Kleis expression.
 
 ### Typst
 
@@ -307,6 +331,55 @@ Used by domains like Petri nets. Each step:
 4. A **history list** logs each step with the fired component name.
 
 If no component is enabled, the simulation reports **halted**.
+
+### Explore reachable states
+
+Open **Simulate** in a discrete domain, choose a **State limit** and select
+**Explore from start**. The explorer starts at the component parameters
+even if you have already stepped through the graph. Exploring leaves the
+live simulation and its history unchanged.
+
+Try the Petri net example `examples/petri-nets/graph-editor/linear.kleis`.
+One token can move through three states along two edges. With a limit of
+two states, the second state remains partly explored. Raise the limit to
+three to see the final state and its completion reason.
+
+The explorer visits states in breadth-first order. Each enabled action
+creates an edge. Different sequences that produce the same state share a
+destination. Use **Reachable state** to inspect a state or follow a button
+to its successor. The panel shows nonzero component values and a shortest
+path from S0. If the search finds deadlocks, it selects a nearest one.
+A cycle means that some sequence can repeat. Other choices may still exit
+that cycle.
+
+- **Complete search** means all reachable states and edges were examined.
+  The companion theory classifies terminal states. For the Petri net
+  theory, an empty set of enabled actions with a token in a sink means
+  completion. Otherwise the theory reports deadlock.
+- **Partial search** reports a state, edge or time limit. Findings apply
+  only to the explored portion. A state whose successors have not all
+  been examined is marked *not fully explored*. Zero observed deadlocks
+  in a partial search cannot establish deadlock freedom.
+
+#### Theory and API contract
+
+`POST /api/explore_graph` takes `domain`, `components`, `incidence`,
+`port_labels`, an initial `state` and `max_states`. The response contains
+`nodes`, `edges` and `limit` (null for a complete search). Each node's
+`via` is the index of its first incoming discovery edge, or null for S0.
+An edge names its source, action component and destination by index.
+
+The discrete theory must encode all changing state in one JavaScript-safe
+integer per component and be deterministic for a given state and action.
+It supplies `sim_enabled(t)`, `sim_fire(t,c)`, `sim_halted()` and
+`sim_halt_reason()`. A symbolic result or inconsistent halt condition
+fails the request. Verification through Z3 remains a separate operation.
+
+The editor defaults to 256 states. The server accepts 1–4096 states,
+up to 128 components, 256 nets, 2048 ports and 4096 incidence entries.
+Search stops before exceeding 32768 edges. The 60-second time budget is
+checked between evaluations and cannot interrupt a single long-running
+evaluation. Up to two searches run concurrently.
 
 ### Continuous Simulation
 

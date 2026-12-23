@@ -13,6 +13,8 @@
 // Component definitions — loaded from server at init
 // ---------------------------------------------------------------------------
 
+import { mountExplorer } from './graphExplorer.js';
+
 let COMPONENT_DEFS = {};
 let PALETTE_SECTIONS = [];
 
@@ -142,6 +144,8 @@ const palettePanel = document.getElementById('palettePanel');
 const outputContent = document.getElementById('outputContent');
 const statusBar = document.getElementById('statusBar');
 const gridRect = document.getElementById('gridRect');
+const showComponentIds = document.getElementById('showComponentIds');
+const componentIdsLayer = document.getElementById('componentIdsLayer');
 const zoomIndicator = document.getElementById('zoomIndicator');
 
 // ---------------------------------------------------------------------------
@@ -165,6 +169,7 @@ function applyViewBox() {
     gridRect.setAttribute('y', viewState.y - 200);
     gridRect.setAttribute('width', w + 400);
     gridRect.setAttribute('height', h + 400);
+    scheduleComponentIds();
     if (zoomIndicator) zoomIndicator.textContent = `${Math.round(viewState.zoom * 100)}%`;
 }
 
@@ -538,6 +543,21 @@ function getSimMode() {
     return domainConfig.sim_mode || null;
 }
 
+let explorer;
+
+function initialState() {
+    return graphState.components.map(c => {
+        const sp = COMPONENT_DEFS[c.type]?.stateParam;
+        return sp && c.params?.[sp] != null ? Number(c.params[sp]) : 0;
+    });
+}
+
+function explorationSnapshot() {
+    const { domain, components, incidence, port_labels } = buildSimRequest();
+    const graph = { domain, components, incidence, port_labels, state: initialState() };
+    return { graph, names: graphState.components.map(c => c.id) };
+}
+
 function buildSimRequest(action) {
     const components = graphState.components.map(c => ({
         type: c.type,
@@ -552,11 +572,7 @@ function buildSimRequest(action) {
         components,
         incidence: incData.incidence,
         port_labels: incData.port_labels,
-        state: simState.state || graphState.components.map(c => {
-            const def = COMPONENT_DEFS[c.type];
-            const sp = def?.stateParam;
-            return sp && c.params?.[sp] != null ? Number(c.params[sp]) : 0;
-        }),
+        state: simState.state || initialState(),
         action,
         last_fired: simState.lastFired,
     };
@@ -754,11 +770,7 @@ async function simulateReset() {
         return simulateResetContinuous();
     }
     // Discrete reset (Petri nets, etc.)
-    const initState = graphState.components.map(c => {
-        const def = COMPONENT_DEFS[c.type];
-        const sp = def?.stateParam;
-        return sp && c.params?.[sp] != null ? Number(c.params[sp]) : 0;
-    });
+    const initState = initialState();
     const req = buildSimRequest({ type: 'Reset' });
     req.state = initState;
     try {
@@ -842,11 +854,7 @@ async function simulateResetContinuous() {
 function openSimPanel() {
     simState.active = true;
     // Initialize state from component params
-    simState.state = graphState.components.map(c => {
-        const def = COMPONENT_DEFS[c.type];
-        const sp = def?.stateParam;
-        return sp && c.params?.[sp] != null ? Number(c.params[sp]) : 0;
-    });
+    simState.state = initialState();
     simState.history = [];
     simState.stepCount = 0;
     simState.enabled = [];
@@ -881,6 +889,15 @@ function openSimPanel() {
         <div class="sim-history" id="simHistory"></div>
     `;
     panel.classList.add('visible');
+
+    explorer?.clear();
+    explorer = null;
+    if (getSimMode() === 'discrete') {
+        const container = document.createElement('section');
+        container.className = 'state-explorer';
+        panel.insertBefore(container, document.getElementById('simHistory'));
+        explorer = mountExplorer(container, explorationSnapshot);
+    }
 
     document.getElementById('simStep').addEventListener('click', () => { stopPlayback(); simulateStep(); });
     document.getElementById('simPlay').addEventListener('click', togglePlayback);
@@ -924,6 +941,8 @@ function openSimPanel() {
 }
 
 function closeSimPanel() {
+    explorer?.clear();
+    explorer = null;
     stopPlayback();
     simState.active = false;
     const panel = document.getElementById('simulatePanel');
@@ -2140,8 +2159,92 @@ function clearAll() {
 
 function renderAll() {
     renderComponents();
-    renderWires();
+    routedSegments = renderWires();
+    scheduleComponentIds();
 }
+
+// Reuse the routed segments, including multi-terminal legs. Measuring SVG
+// text after all DOM writes keeps one layout pass per animation frame.
+let routedSegments = [];
+let labelFrame = null;
+function scheduleComponentIds() {
+    if (!showComponentIds.checked || labelFrame !== null) return;
+    labelFrame = requestAnimationFrame(() => {
+        labelFrame = null;
+        if (showComponentIds.checked) drawComponentIds();
+    });
+}
+
+showComponentIds.addEventListener('change', () => {
+    renderComponents(); // Add or remove native hover titles without changing the graph.
+    componentIdsLayer.replaceChildren();
+    scheduleComponentIds();
+});
+
+function drawComponentIds() {
+    componentIdsLayer.replaceChildren();
+    const scale = canvas.getScreenCTM()?.a;
+    if (!scale) return;
+    // Work in graph coordinates. Keep text readable at Fit and modest at high zoom.
+    const px = 1 / scale;
+    componentIdsLayer.setAttribute('font-size', Math.min(18 * px, Math.max(12 * px, 12)));
+    const groups = [...componentsLayer.querySelectorAll('.component-group')];
+    const labels = groups.map(group => {
+        const text = document.createElementNS(canvas.namespaceURI, 'text');
+        text.textContent = group.dataset.id;
+        componentIdsLayer.appendChild(text);
+        return text;
+    });
+    const sizes = labels.map(text => text.getBBox());
+    const nodes = groups.map(group => {
+        // Group bounds include the rotated symbol, its template label and its ports.
+        const box = group.getBBox();
+        const { e, f } = group.transform.baseVal.getItem(0).matrix;
+        return new DOMRect(box.x + e, box.y + f, box.width, box.height);
+    });
+    const obstacles = [
+        ...nodes,
+        ...[...wiresLayer.querySelectorAll('.net-label')].map(el => DOMRect.fromRect(el.getBBox())),
+        ...routedSegments.map(({ p1, p2 }) =>
+            new DOMRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y)),
+    ];
+    const view = canvas.viewBox.baseVal;
+    const gap = 4 * px + 1;
+    const margin = 1.5 * px + 1;
+    const fits = box => box.left >= view.x && box.right <= view.x + view.width &&
+        box.top >= view.y && box.bottom <= view.y + view.height &&
+        !obstacles.some(other => box.left < other.right + margin && box.right > other.left - margin &&
+            box.top < other.bottom + margin && box.bottom > other.top - margin);
+
+    // Prefer centered captions. Offset to either side when a wire leaves a port.
+    // If no nearby space is free, the component's title still gives the full ID.
+    labels.forEach((text, i) => {
+        const node = nodes[i];
+        const { x, y, width, height } = sizes[i];
+        const cx = node.x + node.width / 2;
+        const cy = node.y + node.height / 2;
+        const positions = [];
+        for (const top of [node.bottom + gap, node.top - gap - height]) {
+            for (const left of [cx - width / 2, cx + gap, cx - gap - width]) {
+                positions.push(new DOMRect(left, top, width, height));
+            }
+        }
+        for (const left of [node.right + gap, node.left - gap - width]) {
+            for (const top of [cy - height / 2, cy + gap, cy - gap - height]) {
+                positions.push(new DOMRect(left, top, width, height));
+            }
+        }
+        const box = positions.find(fits);
+        if (!box) {
+            text.remove();
+            return;
+        }
+        text.setAttribute('x', box.x - x);
+        text.setAttribute('y', box.y - y);
+        obstacles.push(box);
+    });
+}
+
 
 function renderComponents() {
     componentsLayer.innerHTML = '';
@@ -2173,6 +2276,11 @@ function renderComponents() {
             imgGroup.setAttribute('transform',
                 `translate(${w / 2}, ${h / 2}) rotate(${rot}) translate(${-def.w / 2}, ${-def.h / 2})`
             );
+        }
+        if (showComponentIds.checked) {
+            const title = document.createElementNS(canvas.namespaceURI, 'title');
+            title.textContent = comp.id;
+            imgGroup.appendChild(title);
         }
         const img = document.createElementNS('http://www.w3.org/2000/svg', 'image');
         img.setAttribute('href', def.svg);
@@ -2374,6 +2482,7 @@ function renderWires() {
             }
         }
     }
+    return allSegs;
 }
 
 function clearPreview() {
@@ -2825,26 +2934,37 @@ document.getElementById('btnFit').addEventListener('click', fitToContent);
 // ---------------------------------------------------------------------------
 
 let activeTab = 'matrix';
+const astOptions = document.getElementById('astOptions');
+const astComponentIds = document.getElementById('astComponentIds');
+astComponentIds.addEventListener('change', updateOutput);
 
 document.querySelectorAll('.output-tab').forEach(tab => {
     tab.addEventListener('click', () => {
         document.querySelectorAll('.output-tab').forEach(t => t.classList.remove('active'));
         tab.classList.add('active');
         activeTab = tab.dataset.tab;
+        astOptions.hidden = activeTab !== 'ast';
         updateOutput();
     });
 });
 
 function updateOutput() {
+    explorer?.graphChanged();
     try {
         if (activeTab === 'matrix') outputContent.innerHTML = renderMatrixHTML();
         else if (activeTab === 'ast') {
-            const ast = buildEditorAST();
-            outputContent.innerHTML = `<pre>${JSON.stringify(ast, null, 2)}</pre>`;
+            const ast = buildEditorAST({ includeComponentIds: astComponentIds.checked });
+            // IDs from loaded graphs are text, including any markup-like characters.
+            const pre = document.createElement('pre');
+            pre.textContent = JSON.stringify(ast, null, 2);
+            outputContent.replaceChildren(pre);
         }
         else if (activeTab === 'typst') outputContent.innerHTML = `<pre>${generateTypst()}</pre>`;
     } catch (e) {
-        outputContent.innerHTML = `<pre style="color:#dc3545">Error: ${e.message}\n${e.stack || ''}</pre>`;
+        const error = document.createElement('pre');
+        error.style.color = '#dc3545';
+        error.textContent = `Error: ${e.message}`;
+        outputContent.replaceChildren(error);
     }
 }
 
@@ -2937,8 +3057,18 @@ function renderMatrixHTML() {
 // EditorNode AST generation
 // ---------------------------------------------------------------------------
 
-function buildEditorAST() {
-    return buildEditorASTJS();
+function buildEditorAST({ includeComponentIds = false } = {}) {
+    const ast = buildEditorASTJS();
+    if (!includeComponentIds) return ast;
+
+    // ADR-037: keep graph's four arguments and every child operation unchanged.
+    // Rebuild in the same order as args[1].List after every edit or load.
+    const ids = graphState.components.map(c => c.id);
+    if (ids.some(id => typeof id !== 'string' || !id.trim()) || new Set(ids).size !== ids.length) {
+        throw new Error('Component IDs must be nonempty, unique strings to include them in the AST.');
+    }
+    ast.Operation.metadata = { 'kleis.graph': { component_ids: ids } };
+    return ast;
 }
 
 function buildEditorASTJS() {
