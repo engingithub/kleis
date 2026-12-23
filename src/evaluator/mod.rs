@@ -1060,6 +1060,8 @@ impl Evaluator {
 
 mod builtins;
 mod helpers;
+#[cfg(test)]
+mod integer_tests;
 mod plotting;
 
 mod substitute;

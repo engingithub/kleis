@@ -647,6 +647,23 @@ impl Evaluator {
                     return AssertResult::Passed;
                 }
 
+                // Exact integer inequality must never pass the real-number
+                // tolerance below. Preserve the original resolved condition
+                // for the solver, including the function and its branch guard.
+                if Self::integer_pair(&left_val, &right_val).is_some() {
+                    let equality = Expression::Operation {
+                        name: "equals".to_string(),
+                        args: vec![left_resolved, right_resolved],
+                        span: None,
+                    };
+                    return self.verify_with_z3(&equality).unwrap_or_else(|| {
+                        AssertResult::Failed {
+                            expected: Box::new(right_val),
+                            actual: Box::new(left_val),
+                        }
+                    });
+                }
+
                 // For numeric comparisons, also try floating-point equality
                 // (handles cases like 1.0 vs 1 or floating point rounding)
                 if let (Some(left_num), Some(right_num)) =
@@ -789,6 +806,9 @@ impl Evaluator {
             return l == r;
         }
 
+        if let Some((a, b)) = Self::integer_pair(left, right) {
+            return a == b;
+        }
         match (left, right) {
             (Expression::Const(a), Expression::Const(b)) => {
                 // Try numeric comparison for constants

@@ -1,4 +1,6 @@
 use crate::ast::Expression;
+use num_bigint::BigInt;
+use std::cmp::Ordering;
 
 use super::{Evaluator, eval_numeric};
 
@@ -181,24 +183,35 @@ impl Evaluator {
         Err(format!("Expected list of numbers, got: {:?}", evaluated))
     }
 
-    pub(crate) fn builtin_comparison<F>(
+    // Kleis integer literals are decimal text, with no machine-word bound.
+    // Never infer an integer from a rounded float. Decimal and mixed inputs
+    // continue through the evaluator's existing real-number path.
+    pub(super) fn exact_integer(expr: &Expression) -> Option<BigInt> {
+        match expr {
+            Expression::Const(s) => s.parse().ok(),
+            _ => None,
+        }
+    }
+
+    pub(super) fn integer_pair(a: &Expression, b: &Expression) -> Option<(BigInt, BigInt)> {
+        Some((Self::exact_integer(a)?, Self::exact_integer(b)?))
+    }
+
+    pub(crate) fn builtin_comparison(
         &self,
         args: &[Expression],
-        op: F,
-    ) -> Result<Option<Expression>, String>
-    where
-        F: Fn(f64, f64) -> bool,
-    {
-        if args.len() != 2 {
-            return Ok(None);
-        }
-        if let (Some(a), Some(b)) = (self.as_number(&args[0]), self.as_number(&args[1])) {
-            Ok(Some(Expression::Object(
-                if op(a, b) { "true" } else { "false" }.to_string(),
-            )))
+        test: fn(Ordering) -> bool,
+    ) -> Result<Option<Expression>, String> {
+        let [left, right] = args else { return Ok(None) };
+        let result = if let Some((a, b)) = Self::integer_pair(left, right) {
+            test(a.cmp(&b))
+        } else if let (Some(a), Some(b)) = (self.as_number(left), self.as_number(right)) {
+            // An unordered comparison (NaN) is false for all four relations.
+            a.partial_cmp(&b).is_some_and(test)
         } else {
-            Ok(None)
-        }
+            return Ok(None);
+        };
+        Ok(Some(Expression::Object(result.to_string())))
     }
 
     pub(crate) fn as_number(&self, expr: &Expression) -> Option<f64> {
@@ -414,6 +427,9 @@ impl Evaluator {
     }
 
     pub(crate) fn values_equal(&self, a: &Expression, b: &Expression) -> Option<bool> {
+        if let Some((x, y)) = Self::integer_pair(a, b) {
+            return Some(x == y);
+        }
         match (a, b) {
             (Expression::Const(x), Expression::Const(y)) => Some(x == y),
             (Expression::String(x), Expression::String(y)) => Some(x == y),
